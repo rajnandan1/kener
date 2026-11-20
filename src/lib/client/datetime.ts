@@ -26,5 +26,10 @@ export function getStartOfDayAtTz(timezone: string): number {
  * @returns End of day in the given timezone as Unix timestamp (seconds)
  */
 export function getEndOfDayAtTz(timezone: string): number {
-  return getStartOfDayAtTz(timezone) + 86400;
+  const tz = resolveTimezone(timezone);
+  // Extract the tz wall-clock date components and build tomorrow's midnight.
+  // Avoids addDays/setDate, which use host-local rules and can land off by an
+  // hour when host tz ≠ selected tz on a DST changeover day.
+  const z = toZonedTime(new Date(), tz);
+  return getUnixTime(fromZonedTime(new Date(z.getFullYear(), z.getMonth(), z.getDate() + 1), tz));
 }

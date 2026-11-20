@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { getEndOfDayAtTz } from "./datetime";
 
 describe("getEndOfDayAtTz", () => {
@@ -8,5 +8,22 @@ describe("getEndOfDayAtTz", () => {
 
   it("falls back to UTC for a zone date-fns-tz cannot resolve", () => {
     expect(getEndOfDayAtTz("Etc/Unknown")).toBe(getEndOfDayAtTz("UTC"));
+  });
+
+  // #939: a day with a daylight-saving change is 23 or 25 hours long, not 86400 seconds.
+  describe("on a daylight-saving change day", () => {
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("ends at the next local midnight on a 23-hour day", () => {
+      vi.useFakeTimers({ now: new Date("2026-03-08T16:00:00Z") });
+      expect(getEndOfDayAtTz("America/New_York")).toBe(Date.parse("2026-03-09T04:00:00Z") / 1000);
+    });
+
+    it("ends at the next local midnight on a 25-hour day", () => {
+      vi.useFakeTimers({ now: new Date("2026-11-01T16:00:00Z") });
+      expect(getEndOfDayAtTz("America/New_York")).toBe(Date.parse("2026-11-02T05:00:00Z") / 1000);
+    });
   });
 });
