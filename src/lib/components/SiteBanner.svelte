@@ -75,8 +75,8 @@
 
 {#if visible}
   <div class="bg-background relative flex w-full flex-col gap-0 rounded-3xl border border-{typeClasses} px-4 pt-2 pb-4">
-    <div class="relative flex items-center justify-between gap-2 pr-2">
-      <span class="text-foreground text-base text-{typeClasses} font-medium">{announcement.title}</span>
+    <div class="relative flex items-center justify-between gap-2 pe-2">
+      <span class="text-foreground text-base text-{typeClasses} font-medium" dir="auto">{announcement.title}</span>
       {#if announcement.ctaURL && announcement.ctaText}
         <div>
           <Button
@@ -92,11 +92,11 @@
       {/if}
     </div>
 
-    <p class="text-muted-foreground text-sm">{announcement.message}</p>
+    <p class="text-muted-foreground text-sm" dir="auto">{announcement.message}</p>
     {#if announcement.cancellable}
       <Button
         variant="outline"
-        class="rounded-btn text-muted-foreground bg-background! border-{typeClasses} absolute -top-2.5 -right-2.5 "
+        class="rounded-btn text-muted-foreground bg-background! border-{typeClasses} absolute -end-2.5 -top-2.5 "
         size="icon-sm"
         onclick={dismiss}
       >

@@ -2,6 +2,7 @@
   import "../layout.css";
   import "../kener.css";
   import { ModeWatcher } from "mode-watcher";
+  import DocumentDirection from "$lib/components/DocumentDirection.svelte";
   import KenerNav from "$lib/components/KenerNav.svelte";
   import KenerFooter from "$lib/components/KenerFooter.svelte";
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
@@ -19,6 +20,11 @@
     return clientResolver(resolve, "/rss.xml");
   });
 </script>
+
+<DocumentDirection
+  defaultLocale={data.languageSetting.defaultLocale}
+  localeCodes={data.languageSetting.locales.map((l) => l.code)}
+/>
 
 <ModeWatcher defaultMode={data.defaultSiteTheme as "light" | "dark" | "system"} />
 

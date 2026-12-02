@@ -43,9 +43,9 @@
         onclick={trackBrandClick}
       >
         {#if logo}
-          <img src={clientResolver(resolve, logo)} alt={siteName} class="mr-2 h-6 w-6 rounded-full object-cover" />
+          <img src={clientResolver(resolve, logo)} alt={siteName} class="me-2 h-6 w-6 rounded-full object-cover" />
         {/if}
-        {siteName}
+        <bdi>{siteName}</bdi>
       </a>
 
       <!-- Desktop Nav Links -->
@@ -68,10 +68,10 @@
                       <img
                         src={clientResolver(resolve, item.iconURL)}
                         alt={item.name}
-                        class="mr-2 h-4 w-4 object-cover"
+                        class="me-2 h-4 w-4 object-cover"
                       />
                     {/if}
-                    {item.name}
+                    <bdi>{item.name}</bdi>
                   </a>
                 {/snippet}
               </NavigationMenu.Link>
@@ -108,9 +108,9 @@
                 onclick={() => trackNavClick(item)}
               >
                 {#if item.iconURL}
-                  <img src={clientResolver(resolve, item.iconURL)} alt={item.name} class="mr-2 h-4 w-4 object-cover" />
+                  <img src={clientResolver(resolve, item.iconURL)} alt={item.name} class="me-2 h-4 w-4 object-cover" />
                 {/if}
-                {item.name}
+                <bdi>{item.name}</bdi>
               </Button>
             {/each}
           </Dropdown.Content>
