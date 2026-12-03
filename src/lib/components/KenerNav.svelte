@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { documentDirection } from "$lib/stores/i18n";
   import * as NavigationMenu from "$lib/components/ui/navigation-menu/index.js";
   import * as Dropdown from "$lib/components/ui/dropdown-menu/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
@@ -49,7 +50,7 @@
       </a>
 
       <!-- Desktop Nav Links -->
-      <NavigationMenu.Root class="hidden sm:block">
+      <NavigationMenu.Root class="hidden sm:block" dir={$documentDirection}>
         <NavigationMenu.List>
           {#each navItems as item (item.url)}
             <NavigationMenu.Item>
