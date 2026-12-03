@@ -33,11 +33,11 @@
 
       <div class="flex gap-3">
         <Button variant="outline" onclick={() => history.back()} class="rounded-full">
-          <ArrowLeft class="mr-2 size-4" />
+          <ArrowLeft class="me-2 size-4 rtl:rotate-180" />
           Go Back
         </Button>
         <Button href={clientResolver(resolve, "/")} class="rounded-full">
-          <Home class="mr-2 size-4" />
+          <Home class="me-2 size-4" />
           Home
         </Button>
       </div>

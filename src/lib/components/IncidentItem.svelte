@@ -48,7 +48,7 @@
       </span>
       <span class="text-xs font-medium text-{incident.state.toLowerCase()}">{$t(incident.state)}</span>
       <Item.Title class="min-w-0 text-base wrap-break-word break-all">
-        <a {target} class="hover:underline" href={clientResolver(resolve, `/incidents/${incident.id}`)}>
+        <a {target} class="hover:underline" dir="auto" href={clientResolver(resolve, `/incidents/${incident.id}`)}>
           {incident.title}
         </a>
       </Item.Title>
@@ -64,7 +64,7 @@
                   variant="outline"
                   class="border-{monitor.monitor_impact.toLowerCase()}   max-w-full cursor-pointer rounded-none border-0 border-b px-0 text-sm font-normal wrap-anywhere whitespace-normal"
                 >
-                  {monitor.monitor_name}
+                  <bdi>{monitor.monitor_name}</bdi>
                 </Badge>
               </Popover.Trigger>
               <Popover.Content
@@ -79,7 +79,7 @@
                       <Avatar.Fallback>{GetInitials(monitor.monitor_name)}</Avatar.Fallback>
                     </Avatar.Root>
                     <div class="flex flex-col">
-                      <span class="font-medium">{monitor.monitor_name}</span>
+                      <span class="font-medium" dir="auto">{monitor.monitor_name}</span>
                       <span class="text-muted-foreground text-xs">{monitor.monitor_tag}</span>
                     </div>
                   </div>
@@ -93,7 +93,7 @@
                       size="icon-sm"
                       href={clientResolver(resolve, `/monitors/${monitor.monitor_tag}`)}
                     >
-                      <ArrowRight class="size-3" />
+                      <ArrowRight class="size-3 rtl:rotate-180" />
                     </Button>
                   </div>
                 </div>
@@ -112,7 +112,7 @@
       </span>
       <span class="relative w-full text-center sm:flex-1">
         <span
-          class="absolute top-0 bottom-0 left-1/2 border-l sm:top-1/2 sm:right-0 sm:bottom-auto sm:left-0 sm:border-t sm:border-l-0"
+          class="absolute start-1/2 top-0 bottom-0 border-s sm:start-0 sm:end-0 sm:top-1/2 sm:bottom-auto sm:border-s-0 sm:border-t"
         ></span>
         <span class="bg-background relative rounded-full px-0 py-1 sm:px-2">
           {$formatDuration(incident.start_date_time, endTimeForDuration)}
@@ -153,10 +153,10 @@
           <Button
             variant="outline"
             size="icon-sm"
-            class="rounded-btn -mr-2 {isEmbedded ? 'hidden' : ''}"
+            class="rounded-btn -me-2 {isEmbedded ? 'hidden' : ''}"
             onclick={() => (showComments = !showComments)}
           >
-            <ArrowRight class={`transition-transform duration-200 ${showComments ? "rotate-90" : ""}`} />
+            <ArrowRight class={`transition-transform duration-200 ${showComments ? "rotate-90" : "rtl:rotate-180"}`} />
           </Button>
         </div>
       </div>
@@ -176,6 +176,7 @@
             <div
               class="prose prose-sm dark:prose-invert max-w-none min-w-0 overflow-x-auto wrap-break-word"
               style="font-size: 14px;"
+              dir="auto"
             >
               <SveltePurify html={mdToHTML(comment.comment)} />
             </div>

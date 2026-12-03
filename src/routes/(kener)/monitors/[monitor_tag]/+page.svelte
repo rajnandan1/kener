@@ -69,7 +69,7 @@
       />
     {/if}
     <Item.Root class="px-0 py-0 ">
-      <Item.Content>
+      <Item.Content dir="auto">
         {#if data.monitorName}
           <h1>
             <Item.Title class="text-3xl">{data.monitorName}</Item.Title>
@@ -79,6 +79,7 @@
           <h2 class="">
             <Item.Description
               class="text-muted-foreground w-full {descriptionExpanded ? 'line-clamp-none' : ''} text-pretty"
+              dir="auto"
             >
               {#if data.monitorDescription.length > 150 && !descriptionExpanded}
                 {data.monitorDescription.slice(0, 150)}...
@@ -115,7 +116,7 @@
         <Button
           variant="outline"
           size="icon-sm"
-          class="rounded-btn absolute top-0 right-0"
+          class="rounded-btn absolute end-0 top-0"
           href={data.externalUrl}
           target="_blank"
           rel="noopener noreferrer"
@@ -134,24 +135,24 @@
       </div>
       {#if isSsl}
         <div class="flex flex-col items-end gap-1">
-          <p class="text-right text-2xl font-semibold {SslSecurityTextClass(sslSecurity)}">
+          <p class="text-end text-2xl font-semibold {SslSecurityTextClass(sslSecurity)}">
             {$t(SslSecurityLabelKey(sslSecurity))}
           </p>
           {#if sslRemaining}
-            <p class="text-muted-foreground text-right text-xs">{$t("Time Remaining")}: {sslRemaining}</p>
+            <p class="text-muted-foreground text-end text-xs">{$t("Time Remaining")}: {sslRemaining}</p>
           {/if}
           {#if data.monitorSslExpiresAt}
-            <p class="text-muted-foreground text-right text-xs">
+            <p class="text-muted-foreground text-end text-xs">
               {$t("Expires At")}: {$formatDate(data.monitorSslExpiresAt, "MMMM d, yyyy HH:mm:ss")}
             </p>
           {/if}
           {#if sslIssuer}
-            <p class="text-muted-foreground text-right text-xs">{$t("Issued By")}: {sslIssuer}</p>
+            <p class="text-muted-foreground text-end text-xs">{$t("Issued By")}: {sslIssuer}</p>
           {/if}
         </div>
       {:else if !!data.monitorLastLatency}
         <div class="flex flex-col items-end gap-1">
-          <p class="text-right text-2xl font-semibold">
+          <p class="text-end text-2xl font-semibold">
             {data.monitorLastLatency}
           </p>
           <p class="text-muted-foreground text-xs">{$t("Latest Latency")}</p>

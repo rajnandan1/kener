@@ -22,7 +22,15 @@ function getLocaleFromModules(locale: string): Record<string, string> | null {
   return localeModules[key]?.mappings ?? null;
 }
 
-const LOCALE_STORAGE_KEY = "kener_preferred_locale";
+export const LOCALE_STORAGE_KEY = "kener_preferred_locale";
+
+/** Locales whose script runs right to left. */
+export const RTL_LOCALES = ["ar", "fa"];
+
+/** Text direction for a locale code, such as "ar" or "pt-BR". */
+export function getLocaleDirection(locale: string): "rtl" | "ltr" {
+  return RTL_LOCALES.includes(locale.split("-")[0]) ? "rtl" : "ltr";
+}
 
 export interface LocaleInfo {
   code: string;
@@ -161,6 +169,18 @@ export const i18n = createI18nStore();
  * Derived store for easy access to current locale
  */
 export const currentLocale = derived(i18n, ($i18n) => $i18n.currentLocale);
+
+/**
+ * Derived store for the text direction of the current locale ("rtl" or "ltr")
+ */
+export const textDirection = derived(currentLocale, ($locale) => getLocaleDirection($locale));
+
+/**
+ * Direction of the page document. The public layouts set it from the current locale and reset it to
+ * "ltr" when they unmount, so the English admin pages stay left to right. Popovers, selects, tooltips
+ * and menus read it, because bits-ui lays them out left to right unless it is told otherwise.
+ */
+export const documentDirection = writable<"ltr" | "rtl">("ltr");
 
 /**
  * Derived store for translations

@@ -333,12 +333,12 @@
           <div class="flex flex-col gap-2">
             <Label for="email">{$t("Email address")}</Label>
             <div class="relative">
-              <Mail class="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
+              <Mail class="text-muted-foreground absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2" />
               <Input
                 id="email"
                 type="email"
                 placeholder="you@example.com"
-                class="pl-10"
+                class="ps-10"
                 bind:value={email}
                 disabled={isSubmitting}
                 onkeydown={(e) => e.key === "Enter" && handleLogin()}
@@ -358,7 +358,7 @@
 
           <Button onclick={handleLogin} disabled={isSubmitting || (captchaRequired && !captchaToken)} class="w-full">
             {#if isSubmitting}
-              <Loader2 class="mr-2 h-4 w-4 animate-spin" />
+              <Loader2 class="me-2 h-4 w-4 animate-spin" />
               {$t("Sending...")}
             {:else}
               {$t("Continue")}
@@ -390,12 +390,12 @@
 
           <div class="flex gap-2">
             <Button variant="outline" onclick={handleBackToEmail} disabled={isSubmitting} class="flex-1">
-              <ArrowLeft class="mr-2 h-4 w-4" />
+              <ArrowLeft class="me-2 h-4 w-4 rtl:rotate-180" />
               {$t("Back")}
             </Button>
             <Button onclick={handleVerifyOTP} disabled={isSubmitting || otpValue.length !== 6} class="flex-1">
               {#if isSubmitting}
-                <Loader2 class="mr-2 h-4 w-4 animate-spin" />
+                <Loader2 class="me-2 h-4 w-4 animate-spin" />
                 {$t("Verifying")}...
               {:else}
                 {$t("Verify")}

@@ -377,8 +377,8 @@
       <span class="text-muted-foreground">@</span>
       {$formatDate(hoveredBar.data.ts, page.data.dateAndTimeFormat.dateOnly)}
       {#if hoveredBar.data.avgLatency > 0}
-        <span class="text-muted-foreground ml-1">|</span>
-        <span class="ml-1">{ParseLatency(hoveredBar.data.avgLatency)}</span>
+        <span class="text-muted-foreground ms-1">|</span>
+        <span class="ms-1">{ParseLatency(hoveredBar.data.avgLatency)}</span>
       {/if}
     </div>
   {/if}

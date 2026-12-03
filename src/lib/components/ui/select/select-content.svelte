@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { documentDirection } from "$lib/stores/i18n";
   import { Select as SelectPrimitive } from "bits-ui";
   import SelectPortal from "./select-portal.svelte";
   import SelectScrollUpButton from "./select-scroll-up-button.svelte";
@@ -22,6 +23,7 @@
 
 <SelectPortal {...portalProps}>
   <SelectPrimitive.Content
+    dir={$documentDirection}
     bind:ref
     {sideOffset}
     {preventScroll}

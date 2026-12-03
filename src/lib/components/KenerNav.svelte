@@ -1,5 +1,6 @@
 <script lang="ts">
   import { page } from "$app/state";
+  import { documentDirection } from "$lib/stores/i18n";
   import * as NavigationMenu from "$lib/components/ui/navigation-menu/index.js";
   import * as Dropdown from "$lib/components/ui/dropdown-menu/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
@@ -43,13 +44,13 @@
         onclick={trackBrandClick}
       >
         {#if logo}
-          <img src={clientResolver(resolve, logo)} alt={siteName} class="mr-2 h-6 w-6 rounded-full object-cover" />
+          <img src={clientResolver(resolve, logo)} alt={siteName} class="me-2 h-6 w-6 rounded-full object-cover" />
         {/if}
-        {siteName}
+        <bdi>{siteName}</bdi>
       </a>
 
       <!-- Desktop Nav Links -->
-      <NavigationMenu.Root class="hidden sm:block">
+      <NavigationMenu.Root class="hidden sm:block" dir={$documentDirection}>
         <NavigationMenu.List>
           {#each navItems as item (item.url)}
             <NavigationMenu.Item>
@@ -68,10 +69,10 @@
                       <img
                         src={clientResolver(resolve, item.iconURL)}
                         alt={item.name}
-                        class="mr-2 h-4 w-4 object-cover"
+                        class="me-2 h-4 w-4 object-cover"
                       />
                     {/if}
-                    {item.name}
+                    <bdi>{item.name}</bdi>
                   </a>
                 {/snippet}
               </NavigationMenu.Link>
@@ -108,9 +109,9 @@
                 onclick={() => trackNavClick(item)}
               >
                 {#if item.iconURL}
-                  <img src={clientResolver(resolve, item.iconURL)} alt={item.name} class="mr-2 h-4 w-4 object-cover" />
+                  <img src={clientResolver(resolve, item.iconURL)} alt={item.name} class="me-2 h-4 w-4 object-cover" />
                 {/if}
-                {item.name}
+                <bdi>{item.name}</bdi>
               </Button>
             {/each}
           </Dropdown.Content>

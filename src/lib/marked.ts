@@ -35,6 +35,11 @@ markedHTML.use({
       }
       return `<a href="${href}"${titleAttr}${target}${rel}>${text}</a>`;
     },
+    // Each paragraph takes the direction of its own text, so an Arabic paragraph after an English one
+    // (or the other way round) reads correctly whatever the page language is.
+    paragraph({ tokens }: { tokens: any[] }) {
+      return `<p dir="auto">${this.parser.parseInline(tokens)}</p>\n`;
+    },
   },
 });
 markedHTML.setOptions({

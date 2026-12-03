@@ -199,18 +199,18 @@
         </div>
       </div>
 
-      <!-- Status Bar Calendar -->
-      <div class="flex flex-col gap-1">
+      <!-- Status Bar Calendar: oldest to newest from left to right in every language, like its date labels -->
+      <div class="flex flex-col gap-1" dir="ltr">
         <StatusBarCalendar data={displayData} {monitorTag} barHeight={40} radius={8} />
 
         <!-- Date labels -->
         <div class="flex justify-between">
-          <p class="text-muted-foreground text-xs font-medium">
+          <p class="text-muted-foreground text-xs font-medium" dir="auto">
             {#if displayData.length > 0}
               {$formatDate(displayData[0].ts, page.data.dateAndTimeFormat.dateOnly)}
             {/if}
           </p>
-          <p class="text-muted-foreground text-xs font-medium">
+          <p class="text-muted-foreground text-xs font-medium" dir="auto">
             {#if displayData.length > 0}
               {$formatDate(displayData[displayData.length - 1].ts, page.data.dateAndTimeFormat.dateOnly)}
             {/if}

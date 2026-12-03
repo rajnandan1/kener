@@ -156,7 +156,7 @@
       />
     {/if}
     <Item.Root class="px-0 py-0">
-      <Item.Content>
+      <Item.Content dir="auto">
         {#if data.pageDetails?.page_header}
           <h1>
             <Item.Title class="text-2xl sm:text-3xl">{data.pageDetails.page_header}</Item.Title>
@@ -164,7 +164,7 @@
         {/if}
         {#if data.pageDetails?.page_subheader}
           <h2 class="">
-            <div class="prose prose-sm dark:prose-invert max-w-none">
+            <div class="prose prose-sm dark:prose-invert max-w-none" dir="auto">
               <SveltePurify html={mdToHTML(data.pageDetails.page_subheader)} />
             </div>
           </h2>

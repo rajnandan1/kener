@@ -81,12 +81,13 @@
         <Skeleton class="mb-2 h-5 w-full" />
         <Skeleton class="h-4 w-full" />
       </Item.Content>
-      <Item.Content class="order-3 w-full text-left sm:order-0 sm:w-auto sm:flex-none sm:text-center">
+      <Item.Content class="order-3 w-full text-start sm:order-0 sm:w-auto sm:flex-none sm:text-center">
         <Skeleton class="h-8 w-full" />
       </Item.Content>
     </Item.Root>
     {#if !compact}
-      <div class="mx-auto flex w-full flex-col gap-1 px-4">
+      <!-- The bars run oldest to newest from left to right in every language, so their date labels do too. -->
+      <div class="mx-auto flex w-full flex-col gap-1 px-4" dir="ltr">
         <div class="flex justify-end overflow-hidden rounded-full">
           {#each Array(54) as _, i (i)}
             <Skeleton
@@ -124,16 +125,16 @@
           </Avatar.Root>
         </Item.Media>
       {/if}
-      <Item.Content class="min-w-0 flex-1">
+      <Item.Content class="min-w-0 flex-1" dir="auto">
         <Item.Title class="w-full truncate">
           <a class="hover:underline" href={clientResolver(resolve, `/monitors/${tag}`)}>{data.name}</a>
         </Item.Title>
         {#if data.description}
-          <Item.Description class="line-clamp-2 wrap-break-word">{data.description}</Item.Description>
+          <Item.Description class="line-clamp-2 wrap-break-word" dir="auto">{data.description}</Item.Description>
         {/if}
       </Item.Content>
 
-      <Item.Content class="order-3 w-full text-left sm:order-0 sm:w-auto sm:flex-none sm:text-center">
+      <Item.Content class="order-3 w-full text-start sm:order-0 sm:w-auto sm:flex-none sm:text-center">
         <Item.Title class="items-start text-2xl">
           <StatusIcon class="{STATUS_STROKE[data.currentStatus]} {grid ? 'mt-1 size-5' : 'mt-1.5 size-6'}" />
           <div class="flex flex-col items-start gap-1 sm:items-end">
@@ -145,17 +146,17 @@
               >
                 {$t(SslSecurityLabelKey(sslSecurity))}
               </span>
-              <span class="text-muted-foreground text-right text-xs">
+              <span class="text-muted-foreground text-end text-xs">
                 {$t("Time Remaining")}: {sslRemainingLive || "—"}
               </span>
               {#if data.sslExpiresAt}
-                <span class="text-muted-foreground text-right text-[10px] leading-tight sm:text-xs">
+                <span class="text-muted-foreground text-end text-[10px] leading-tight sm:text-xs">
                   {$t("Expires At")}: {$formatDate(data.sslExpiresAt, "MMMM d, yyyy HH:mm:ss")}
                 </span>
               {/if}
             {:else}
               <span class={grid ? "text-base sm:text-lg" : "text-lg sm:text-xl"}>{data.uptime}%</span>
-              <span class="text-muted-foreground text-right text-xs">
+              <span class="text-muted-foreground text-end text-xs">
                 {data.avgLatency}
               </span>
             {/if}
@@ -164,14 +165,15 @@
       </Item.Content>
     </Item.Root>
     {#if !compact}
-      <div class="mx-auto flex w-full flex-col gap-1 px-4">
+      <!-- The bars run oldest to newest from left to right in every language, so their date labels do too. -->
+      <div class="mx-auto flex w-full flex-col gap-1 px-4" dir="ltr">
         <StatusBarCalendar data={data.uptimeData} monitorTag={tag} barHeight={40} radius={8} />
         <div class="flex min-w-0 justify-between gap-3">
-          <p class="text-muted-foreground min-w-0 truncate text-xs font-medium">
+          <p class="text-muted-foreground min-w-0 truncate text-xs font-medium" dir="auto">
             {$formatDate(new Date(data.fromTimeStamp * 1000), page.data.dateAndTimeFormat.dateOnly)}
           </p>
 
-          <p class="text-muted-foreground min-w-0 truncate text-right text-xs font-medium">
+          <p class="text-muted-foreground min-w-0 truncate text-right text-xs font-medium" dir="auto">
             {$formatDate(new Date(data.toTimeStamp * 1000), page.data.dateAndTimeFormat.dateOnly)}
           </p>
         </div>
