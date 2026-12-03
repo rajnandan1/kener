@@ -101,6 +101,8 @@ function createI18nStore() {
         }
 
         if (translations) {
+          // Keep <html lang> in sync so :lang() font rules (e.g. Arabic) apply
+          if (typeof document !== "undefined") document.documentElement.lang = locale;
           update((state) => ({
             ...state,
             currentLocale: locale,

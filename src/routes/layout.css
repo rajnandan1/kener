@@ -123,3 +123,9 @@
     @apply bg-background text-foreground;
   }
 }
+
+/* Arabic: system fonts with Arabic glyphs first, no web font download. */
+html:lang(ar) {
+  font-family: "Geeza Pro", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, system-ui, sans-serif;
+  letter-spacing: 0;
+}
