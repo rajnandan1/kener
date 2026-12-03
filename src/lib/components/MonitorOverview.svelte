@@ -10,7 +10,7 @@
   import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
   import type { GroupMemberDisplay } from "$lib/server/types/monitor";
   import { Button } from "$lib/components/ui/button";
-  import { t } from "$lib/stores/i18n";
+  import { t, currentLocale } from "$lib/stores/i18n";
   import { selectedTimezone } from "$lib/stores/timezone";
   import { getEndOfDayAtTz } from "$lib/client/datetime";
   import { formatDate } from "$lib/stores/datetime";
@@ -48,7 +48,7 @@
     filtered.sort((a, b) => b - a);
     return filtered.map((d) => ({
       days: d,
-      text: `${d} ${d === 1 ? $t("Day") : $t("Days")}`
+      text: new Intl.NumberFormat($currentLocale, { style: "unit", unit: "day", unitDisplay: "long" }).format(d)
     }));
   });
 
