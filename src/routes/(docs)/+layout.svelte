@@ -2,6 +2,11 @@
   import "../layout.css";
   import "../kener.css";
   import "../docs.css";
+  import { onMount } from "svelte";
+  // Docs are English-only and do not load translations: reset the document language.
+  onMount(() => {
+    document.documentElement.lang = "en";
+  });
   import "../prose.css";
   import "highlight.js/styles/github-dark.css";
   import { ModeWatcher } from "mode-watcher";

@@ -165,6 +165,14 @@ export const i18n = createI18nStore();
 export const currentLocale = derived(i18n, ($i18n) => $i18n.currentLocale);
 
 /**
+ * Map Kener locale codes to BCP 47 tags that Intl understands.
+ * Kener uses "dk" for Danish; the BCP 47 tag is "da".
+ */
+export function toIntlLocale(code: string): string {
+  return code === "dk" ? "da" : code;
+}
+
+/**
  * Derived store for translations
  */
 export const translations = derived(i18n, ($i18n) => $i18n.translations);

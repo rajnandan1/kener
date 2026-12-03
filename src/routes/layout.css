@@ -129,3 +129,7 @@ html:lang(ar) {
   font-family: "Geeza Pro", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, system-ui, sans-serif;
   letter-spacing: 0;
 }
+/* Site-configured --font-family is set on body, so override it here for Arabic content. */
+html:lang(ar) body {
+  --font-family: "Geeza Pro", "Noto Sans Arabic", "Segoe UI", Tahoma, Arial, system-ui, sans-serif;
+}
