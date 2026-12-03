@@ -1,5 +1,5 @@
 {
-  "name": "Arabic",
+  "name": "العربية",
   "mappings": {
     "%latency %metric latency": "%latency زمن الاستجابة (%metric)",
     "Affected Monitors (%count)": "المراقِبون المتأثرون (%count)",
@@ -84,7 +84,7 @@
     "No monitors available.": "لا يوجد مراقِبون متاحون.",
     "No ongoing maintenances": "لا توجد عمليات صيانة جارية",
     "No past maintenances": "لا توجد عمليات صيانة سابقة",
-    "No Status Available": "لا تتوفر حالة",
+    "No Status Available": "لا تتوفر معلومات عن الحالة",
     "No upcoming maintenances": "لا توجد عمليات صيانة قادمة",
     "No Updates": "لا توجد تحديثات",
     "No updates yet": "لا توجد تحديثات بعد",
