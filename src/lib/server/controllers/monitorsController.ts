@@ -141,6 +141,15 @@ export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Pro
     data.deviation ?? 0,
   );
 
+  // A NONE monitor that copies its last manual status forward: a write in the past must reach the
+  // rows the scheduler already filled in after it, or the newer copies keep the old status (#949).
+  if (data.type === GC.MANUAL) {
+    const [monitor] = await GetMonitorsParsed({ tag: data.monitor_tag, monitor_type: "NONE" });
+    if (monitor?.type_data?.overrideWithLastKnownStatus) {
+      await db.carryManualStatusForward(data.monitor_tag, end, data.newStatus, data.latency ?? 0);
+    }
+  }
+
   const latestData = await db.getLatestMonitoringData(data.monitor_tag);
   if (latestData) {
     await SetLastMonitoringValue(data.monitor_tag, latestData);

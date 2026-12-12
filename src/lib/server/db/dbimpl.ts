@@ -61,6 +61,7 @@ class DbImpl {
   getLastHeartbeat!: MonitoringRepository["getLastHeartbeat"];
   getAggregatedMonitoringData!: MonitoringRepository["getAggregatedMonitoringData"];
   getLastStatusBefore!: MonitoringRepository["getLastStatusBefore"];
+  carryManualStatusForward!: MonitoringRepository["carryManualStatusForward"];
   getLastStatusBeforeAll!: MonitoringRepository["getLastStatusBeforeAll"];
   getDataGroupByDayAlternative!: MonitoringRepository["getDataGroupByDayAlternative"];
   getLastStatusBeforeCombined!: MonitoringRepository["getLastStatusBeforeCombined"];
@@ -437,6 +438,7 @@ class DbImpl {
     this.getLastHeartbeat = this.monitoring.getLastHeartbeat.bind(this.monitoring);
     this.getAggregatedMonitoringData = this.monitoring.getAggregatedMonitoringData.bind(this.monitoring);
     this.getLastStatusBefore = this.monitoring.getLastStatusBefore.bind(this.monitoring);
+    this.carryManualStatusForward = this.monitoring.carryManualStatusForward.bind(this.monitoring);
     this.getLastStatusBeforeAll = this.monitoring.getLastStatusBeforeAll.bind(this.monitoring);
     this.getDataGroupByDayAlternative = this.monitoring.getDataGroupByDayAlternative.bind(this.monitoring);
     this.getLastStatusBeforeCombined = this.monitoring.getLastStatusBeforeCombined.bind(this.monitoring);
