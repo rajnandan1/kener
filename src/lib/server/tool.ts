@@ -178,7 +178,8 @@ function IsValidRecordType(recordType: string): boolean {
   return AllRecordTypes.hasOwnProperty(recordType);
 }
 function ReplaceAllOccurrences(originalString: string, searchString: string, replacement: string): string {
-  const regex = new RegExp(`\\${searchString}`, "g");
+  const wholeName = /\w$/.test(searchString) ? "(?!\\w)" : "";
+  const regex = new RegExp(`\\${searchString}${wholeName}`, "g");
   // Use a function replacer so replacement metacharacters ($&, $1, $$, ...) in
   // secret values are inserted literally instead of being expanded.
   const replacedString = originalString.replace(regex, () => replacement);

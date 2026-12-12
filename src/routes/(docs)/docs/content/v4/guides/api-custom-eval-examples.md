@@ -72,7 +72,7 @@ async function (statusCode, responseTime, responseRaw) {
 ```
 
 ```env
-SECRET_PARAM=your_real_secret_value
+KENER_VAR_SECRET_PARAM=your_real_secret_value
 ```
 
 > [!IMPORTANT]

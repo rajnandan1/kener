@@ -373,6 +373,13 @@ describe("string helpers", () => {
     expect(ReplaceAllOccurrences("a $X b $X", "$X", "y")).toBe("a y b y");
   });
 
+  it("replaces whole names only, so $USER leaves $USER_PASSWORD alone", () => {
+    expect(ReplaceAllOccurrences("pg://$USER:$USER_PASSWORD@db", "$USER", "alice")).toBe(
+      "pg://alice:$USER_PASSWORD@db",
+    );
+    expect(ReplaceAllOccurrences("Hi {{name}}s", "{{name}}", "Ann")).toBe("Hi Anns");
+  });
+
   it("ReplaceAllOccurrences inserts replacement text literally, without metacharacter expansion", () => {
     // $&, $1, $$ in the replacement must not be expanded by String.replace.
     expect(ReplaceAllOccurrences("x $KEY y", "$KEY", "a$&b")).toBe("x a$&b y");
