@@ -505,13 +505,16 @@ export async function VerifySubscriberOTP(
     return { success: false, error: "User not found" };
   }
 
-  // Check verification code
-  if (user.verification_code !== code) {
+  if (
+    typeof code !== "string" ||
+    !user.verification_code ||
+    !user.verification_expires_at ||
+    user.verification_code !== code
+  ) {
     return { success: false, error: "Invalid verification code" };
   }
 
-  // Check expiry
-  if (user.verification_expires_at && new Date(user.verification_expires_at) < new Date()) {
+  if (new Date(user.verification_expires_at) < new Date()) {
     return { success: false, error: "Verification code expired" };
   }
 

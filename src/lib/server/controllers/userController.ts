@@ -283,7 +283,7 @@ export const GetLoggedInSession = async (cookies: Cookies): Promise<UserRecordPu
     return null;
   }
   const tokenUser = await VerifyToken(tokenData);
-  if (!tokenUser) {
+  if (!tokenUser || tokenUser.type !== "session") {
     return null;
   }
   const userDB = await db.getUserByEmail(tokenUser.email);

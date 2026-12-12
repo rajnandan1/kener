@@ -19,7 +19,7 @@ const { subscriberQueue } = vi.hoisted(() => ({ subscriberQueue: { push: vi.fn()
 vi.mock("$lib/server/queues/subscriberQueue", () => ({ default: subscriberQueue }));
 
 import db from "$lib/server/db/db";
-import { GenerateToken } from "$lib/server/controllers/commonController";
+import { GenerateSessionToken } from "$lib/server/controllers/commonController";
 import { GetLayoutServerData, type LayoutServerData } from "$lib/server/controllers/layoutController";
 import { GetPageDashboardData } from "$lib/server/controllers/dashboardController";
 import {
@@ -163,7 +163,7 @@ beforeAll(async () => {
         await knex("users").insert({ email, name: role, password_hash: "x", is_active: 1, is_verified: 1 }, ["id"])
       ).map((r: { id: number }) => r.id);
       await knex("users_roles").insert({ users_id: userId, roles_id: role });
-      token = await GenerateToken((await db.getUserByEmail(email))!);
+      token = await GenerateSessionToken((await db.getUserByEmail(email))!);
     }
     cookies[viewer] = sessionCookie(token) as unknown as Cookies;
     layouts[viewer] = await GetLayoutServerData(cookies[viewer], new Request("http://localhost/"));
