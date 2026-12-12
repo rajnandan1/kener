@@ -21,7 +21,7 @@ const { listContainers } = vi.hoisted(() => ({ listContainers: vi.fn(async () =>
 vi.mock("$lib/server/docker", async (importOriginal) => ({ ...(await importOriginal<object>()), listContainers }));
 
 import db from "$lib/server/db/db";
-import { GenerateToken } from "$lib/server/controllers/commonController";
+import { GenerateSessionToken } from "$lib/server/controllers/commonController";
 import { seed as seedPermissions } from "../../../../../seeds/permissions";
 import { seed as seedRoles } from "../../../../../seeds/roles";
 import { POST } from "./+server";
@@ -138,7 +138,7 @@ beforeAll(async () => {
     await knex("users").insert({ email, name: role, password_hash: "x", is_active: 1, is_verified: 1 });
     const user = (await db.getUserByEmail(email))!;
     await knex("users_roles").insert({ users_id: user.id, roles_id: role });
-    const token = await GenerateToken(user);
+    const token = await GenerateSessionToken(user);
     cookies[role] = { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
   }
   const monitor = { status: "ACTIVE", is_hidden: "NO", default_status: "UP", cron: "* * * * *" };
