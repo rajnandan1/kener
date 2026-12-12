@@ -178,25 +178,33 @@ function IsValidRecordType(recordType: string): boolean {
   return AllRecordTypes.hasOwnProperty(recordType);
 }
 function ReplaceAllOccurrences(originalString: string, searchString: string, replacement: string): string {
-  const regex = new RegExp(`\\${searchString}`, "g");
+  const wholeName = /\w$/.test(searchString) ? "(?!\\w)" : "";
+  const regex = new RegExp(`\\${searchString}${wholeName}`, "g");
   // Use a function replacer so replacement metacharacters ($&, $1, $$, ...) in
   // secret values are inserted literally instead of being expanded.
   const replacedString = originalString.replace(regex, () => replacement);
   return replacedString;
 }
 
+const SECRET_ENV_PREFIX = "KENER_VAR_";
+const warnedSecretNames = new Set<string>();
+
+/**
+ * Resolves each `$NAME` in `str` from the environment variable `KENER_VAR_NAME`, or from `NAME` when it already starts
+ * with `KENER_VAR_`. No other variable is read, so a stored value cannot pull out `KENER_SECRET_KEY` or any host secret.
+ */
 function GetRequiredSecrets(str: string): Array<{ find: string; replace: string | undefined }> {
-  let envSecrets: Array<{ find: string; replace: string | undefined }> = [];
-  const requiredSecrets = GetWordsStartingWithDollar(str).map((x: string) => x.substr(1));
-  for (const [key, value] of Object.entries(process.env)) {
-    if (requiredSecrets.indexOf(key) !== -1) {
-      envSecrets.push({
-        find: `$${key}`,
-        replace: value,
-      });
+  const names = new Set(GetWordsStartingWithDollar(str).map((word) => word.slice(1)));
+  return [...names].flatMap((name) => {
+    const envName = name.startsWith(SECRET_ENV_PREFIX) ? name : SECRET_ENV_PREFIX + name;
+    const value = process.env[envName];
+    if (value !== undefined) return [{ find: `$${name}`, replace: value }];
+    if (process.env[name] !== undefined && name !== envName && !warnedSecretNames.has(name)) {
+      warnedSecretNames.add(name);
+      console.warn(`$${name} is not replaced: Kener reads only ${envName}, never ${name}.`);
     }
-  }
-  return envSecrets;
+    return [];
+  });
 }
 
 /**
