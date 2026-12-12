@@ -349,7 +349,7 @@ REDIS_URL=redis://localhost:6379
 
 Beyond built-in variables, Kener supports custom environment variables for use in monitors and alert triggers. This keeps sensitive credentials secure and out of your configuration.
 
-Kener reads only environment variables whose names start with `KENER_VAR_`. A reference `$NAME` reads `KENER_VAR_NAME`, so `$API_TOKEN` reads `KENER_VAR_API_TOKEN`. A reference that already starts with `KENER_VAR_` reads that variable as written. Any other reference, such as `$KENER_SECRET_KEY` or `$DATABASE_URL`, stays as literal text, because anyone who can edit a monitor or trigger could otherwise send that value to their own server. For the same reason, never copy a server variable such as `KENER_SECRET_KEY` into a `KENER_VAR_` name.
+Kener reads only environment variables whose names start with `KENER_VAR_`. A reference `$NAME` reads `KENER_VAR_NAME`, so `$API_TOKEN` reads `KENER_VAR_API_TOKEN`. A reference that already starts with `KENER_VAR_` reads that variable as written. No reference reads a variable without the prefix: `$KENER_SECRET_KEY` reads `KENER_VAR_KENER_SECRET_KEY`, never `KENER_SECRET_KEY`, because anyone who can edit a monitor or trigger could otherwise send a server secret to their own server. For the same reason, never copy a server variable such as `KENER_SECRET_KEY` into a `KENER_VAR_` name.
 
 ### Where Custom Variables Work {#where-custom-variables-work}
 
