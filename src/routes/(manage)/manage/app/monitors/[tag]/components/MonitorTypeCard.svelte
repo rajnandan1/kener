@@ -106,7 +106,8 @@
       monitors,
       latencyCalculation,
       executionDelay,
-      memberDisplay: ResolveGroupMemberDisplay(candidate.memberDisplay)
+      memberDisplay: ResolveGroupMemberDisplay(candidate.memberDisplay),
+      linkMembers: candidate.linkMembers !== false
     };
   }
 
