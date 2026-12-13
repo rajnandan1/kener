@@ -25,5 +25,21 @@ describe("getEndOfDayAtTz", () => {
       vi.useFakeTimers({ now: new Date("2026-11-01T16:00:00Z") });
       expect(getEndOfDayAtTz("America/New_York")).toBe(Date.parse("2026-11-02T05:00:00Z") / 1000);
     });
+
+    it("ends when the next day starts in a zone that skips midnight", () => {
+      vi.useFakeTimers({ now: new Date("2026-09-05T16:00:00Z") });
+      expect(getEndOfDayAtTz("America/Santiago")).toBe(Date.parse("2026-09-06T04:00:00Z") / 1000);
+    });
+
+    it("does not use the browser's zone when it differs from the selected one", () => {
+      const browserZone = process.env.TZ;
+      process.env.TZ = "America/Santiago";
+      try {
+        vi.useFakeTimers({ now: new Date("2026-09-05T16:00:00Z") });
+        expect(getEndOfDayAtTz("UTC")).toBe(Date.parse("2026-09-06T00:00:00Z") / 1000);
+      } finally {
+        process.env.TZ = browserZone;
+      }
+    });
   });
 });
