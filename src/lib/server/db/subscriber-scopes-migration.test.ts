@@ -12,6 +12,7 @@ describe("subscriber scopes migration", () => {
     await db.schema.createTable("subscriber_users", (table) => table.increments("id").primary());
     await db.schema.createTable("pages", (table) => table.increments("id").primary());
     await db.schema.createTable("monitors", (table) => table.string("tag", 255).primary());
+    await db("subscriber_users").insert({ id: 1 });
     await up(db);
   });
 
@@ -19,7 +20,12 @@ describe("subscriber scopes migration", () => {
     await db.destroy();
   });
 
-  it("defaults existing and new subscribers to site-wide", async () => {
+  it("keeps existing subscribers and makes them site-wide", async () => {
+    const [subscriber] = await db("subscriber_users").where({ id: 1 }).select("is_site_wide");
+    expect(subscriber.is_site_wide).toBe("YES");
+  });
+
+  it("makes new subscribers site-wide", async () => {
     const [id] = await db("subscriber_users").insert({});
     const [subscriber] = await db("subscriber_users").where({ id }).select("is_site_wide");
     expect(subscriber.is_site_wide).toBe("YES");
