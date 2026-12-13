@@ -76,6 +76,7 @@ Group latency uses selected mode:
 | `executionDelay`     | `number`               | `1000`   | ms to wait before aggregating; must be >= 1000 |
 | `latencyCalculation` | `AVG\|MAX\|MIN`        | `AVG`    |                                                |
 | `memberDisplay`      | `DRAWER\|INLINE`       | `DRAWER` | How the member list opens on public pages      |
+| `linkMembers`        | `boolean`              | `true`   | `false` lists included monitors without links  |
 
 ## Example {#example}
 

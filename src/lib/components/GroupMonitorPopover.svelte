@@ -12,6 +12,7 @@
 
   interface Props {
     tags: string[];
+    linkMembers?: boolean;
     days: number;
     endOfDayTodayAtTz: number;
     display?: GroupMemberDisplay;
@@ -19,7 +20,15 @@
     children: Snippet;
   }
 
-  let { tags, days, endOfDayTodayAtTz, display = "DRAWER", compactMembers = false, children }: Props = $props();
+  let {
+    tags,
+    linkMembers = true,
+    days,
+    endOfDayTodayAtTz,
+    display = "DRAWER",
+    compactMembers = false,
+    children
+  }: Props = $props();
   const panelId = $props.id();
   let isOpen = $state(false);
   let openCount = $state(0);
@@ -43,14 +52,19 @@
       <div class="{i < tags.length - 1 ? 'border-b' : ''} py-2 pb-4">
         {#if monitorBarPromiseByTag[tag]}
           {#await monitorBarPromiseByTag[tag]}
-            <MonitorBar {tag} {...rowProps} />
+            <MonitorBar {tag} link={linkMembers} {...rowProps} />
           {:then monitorBarData}
-            <MonitorBar {tag} prefetchedData={monitorBarData} {...rowProps} />
+            <MonitorBar {tag} prefetchedData={monitorBarData} link={linkMembers} {...rowProps} />
           {:catch err}
-            <MonitorBar {tag} prefetchedError={err instanceof Error ? err.message : "Unknown error"} {...rowProps} />
+            <MonitorBar
+              {tag}
+              prefetchedError={err instanceof Error ? err.message : "Unknown error"}
+              link={linkMembers}
+              {...rowProps}
+            />
           {/await}
         {:else}
-          <MonitorBar {tag} {...rowProps} />
+          <MonitorBar {tag} link={linkMembers} {...rowProps} />
         {/if}
       </div>
     {/each}
