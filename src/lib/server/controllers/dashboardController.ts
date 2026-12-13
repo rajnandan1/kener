@@ -2,7 +2,7 @@ import db from "../db/db.js";
 import { GetMinuteStartNowTimestampUTC, BeginningOfMinute, BeginningOfDay } from "../tool.js";
 import { GetPageByPathWithMonitors, GetLatestMonitoringDataAllActive } from "./controller.js";
 import { GetMonitorsParsed } from "./monitorsController.js";
-import { GetStatusSummary, GetStatusBgColor } from "../../clientTools";
+import { GetStatusSummary, GetStatusBgColor, ResolveGroupMemberDisplay } from "../../clientTools";
 
 import type {
   IncidentRecord,
@@ -14,7 +14,7 @@ import type {
   PageSettingsType,
   IncidentMonitorDetailRecord,
 } from "../types/db.js";
-import type { GroupMonitorTypeData } from "../types/monitor.js";
+import type { GroupMemberDisplay, GroupMonitorTypeData } from "../types/monitor.js";
 import GC from "../../global-constants.js";
 import type { LayoutServerData } from "./layoutController.js";
 import type { NotificationEvent } from "../../types/notifications.js";
@@ -157,6 +157,7 @@ export interface PageDashboardData {
   monitorTags: string[];
   monitorGroupMembersByTag: Record<string, string[]>;
   monitorGroupLinkMembersByTag: Record<string, boolean>;
+  monitorGroupMemberDisplayByTag: Record<string, GroupMemberDisplay>;
   pageDetails: PageRecordTyped;
   socialPagePreviewImage?: string;
   metaPageTitle?: string;
@@ -365,6 +366,7 @@ export const GetPageDashboardData = async (
       monitorTags,
       monitorGroupMembersByTag: {},
       monitorGroupLinkMembersByTag: {},
+      monitorGroupMemberDisplayByTag: {},
       pageDetails: pageDetailsTyped,
       socialPagePreviewImage,
       metaPageTitle,
@@ -399,6 +401,7 @@ export const GetPageDashboardData = async (
   const pageStatus = BuildPageStatus(latestData, nowTs);
   const monitorGroupMembersByTag: Record<string, string[]> = {};
   const monitorGroupLinkMembersByTag: Record<string, boolean> = {};
+  const monitorGroupMemberDisplayByTag: Record<string, GroupMemberDisplay> = {};
 
   for (const monitor of parsedMonitors) {
     if (monitor.monitor_type !== "GROUP") continue;
@@ -408,6 +411,7 @@ export const GetPageDashboardData = async (
 
     monitorGroupMembersByTag[monitor.tag] = groupData.monitors.map((member) => member.tag);
     monitorGroupLinkMembersByTag[monitor.tag] = groupData.linkMembers !== false;
+    monitorGroupMemberDisplayByTag[monitor.tag] = ResolveGroupMemberDisplay(groupData.memberDisplay);
   }
 
   return {
@@ -418,6 +422,7 @@ export const GetPageDashboardData = async (
     monitorTags,
     monitorGroupMembersByTag,
     monitorGroupLinkMembersByTag,
+    monitorGroupMemberDisplayByTag,
     pageDetails: pageDetailsTyped,
     socialPagePreviewImage,
     metaPageTitle,

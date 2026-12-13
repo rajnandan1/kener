@@ -8,6 +8,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
+  import type { GroupMemberDisplay } from "$lib/server/types/monitor";
   import { Button } from "$lib/components/ui/button";
   import { t } from "$lib/stores/i18n";
   import { selectedTimezone } from "$lib/stores/timezone";
@@ -25,9 +26,17 @@
     maxDays?: number;
     groupTags?: string[];
     groupLinkMembers?: boolean;
+    groupMemberDisplay?: GroupMemberDisplay;
   }
 
-  let { monitorTag, class: className = "", maxDays = 90, groupTags = [], groupLinkMembers = true }: Props = $props();
+  let {
+    monitorTag,
+    class: className = "",
+    maxDays = 90,
+    groupTags = [],
+    groupLinkMembers = true,
+    groupMemberDisplay
+  }: Props = $props();
 
   // State
   let loading = $state(true);
@@ -219,9 +228,17 @@
       <!-- Add group GroupMonitorPopover here -->
       {#if groupTags.length > 0}
         <div class="flex justify-center">
-          <GroupMonitorPopover tags={groupTags} linkMembers={groupLinkMembers} days={selectedDays} {endOfDayTodayAtTz}>
+          <GroupMonitorPopover
+            tags={groupTags}
+            linkMembers={groupLinkMembers}
+            days={selectedDays}
+            {endOfDayTodayAtTz}
+            display={groupMemberDisplay}
+          >
             {$t("Included Monitors (%count)", { count: String(groupTags.length) })}
-            <ArrowUp class="size-3" />
+            {#if groupMemberDisplay !== "INLINE"}
+              <ArrowUp class="size-3" />
+            {/if}
           </GroupMonitorPopover>
         </div>
       {/if}

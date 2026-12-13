@@ -17,6 +17,7 @@
   } from "$lib/clientTools.js";
   import { getSslNowMs } from "$lib/client/sslClock.svelte";
   import GroupMonitorPopover from "./GroupMonitorPopover.svelte";
+  import type { GroupMemberDisplay } from "$lib/server/types/monitor";
   import { t } from "$lib/stores/i18n";
   import { page } from "$app/state";
 
@@ -27,6 +28,7 @@
     groupChildTags?: string[];
     groupLinkMembers?: boolean;
     link?: boolean;
+    groupMemberDisplay?: GroupMemberDisplay;
     days?: number;
     endOfDayTodayAtTz?: number;
     compact?: boolean;
@@ -40,6 +42,7 @@
     groupChildTags = [],
     groupLinkMembers = true,
     link = true,
+    groupMemberDisplay,
     days,
     endOfDayTodayAtTz,
     compact = false,
@@ -189,6 +192,8 @@
           linkMembers={groupLinkMembers}
           days={days as number}
           endOfDayTodayAtTz={endOfDayTodayAtTz as number}
+          display={groupMemberDisplay}
+          compactMembers={compact && grid}
         >
           {$t("Included Monitors (%count)", { count: String(groupChildTags.length) })}
         </GroupMonitorPopover>

@@ -206,7 +206,9 @@
 
 <Dialog.Root bind:open>
   <Dialog.Overlay class="backdrop-blur-[2px]" />
-  <Dialog.Content class="max-h-[90vh] overflow-y-auto rounded-3xl p-4 sm:max-w-[46.5rem] sm:p-6">
+  <Dialog.Content
+    class="max-h-[90vh] overflow-y-auto rounded-3xl p-4 [scrollbar-gutter:stable] sm:max-w-[46.5rem] sm:p-6"
+  >
     <Dialog.Header>
       <Dialog.Title class="flex items-center gap-2 text-base sm:text-lg">
         <span class="truncate">

@@ -11,9 +11,15 @@ import {
 import type { TimestampStatusCount } from "$lib/server/types/db";
 import { GetNowTimestampUTC, UptimeCalculator } from "$lib/server/tool";
 import GC from "$lib/global-constants.js";
-import { GetStatusColor, GetStatusSummary, ParseLatency, ResolveSslExpiresAtMs } from "$lib/clientTools";
+import {
+  GetStatusColor,
+  GetStatusSummary,
+  ParseLatency,
+  ResolveGroupMemberDisplay,
+  ResolveSslExpiresAtMs,
+} from "$lib/clientTools";
 import { AttachSslCacheFields, GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
-import type { GroupMonitorTypeData } from "$lib/server/types/monitor";
+import type { GroupMemberDisplay, GroupMonitorTypeData } from "$lib/server/types/monitor";
 
 export const load: PageServerLoad = async ({ params, parent }) => {
   const { monitor_tag } = params;
@@ -64,11 +70,13 @@ export const load: PageServerLoad = async ({ params, parent }) => {
   let extendedTags: string[] = [];
   let groupLinkMembers = true;
   let monitorGroupMembersByTag: Record<string, string[]> = {};
+  let groupMemberDisplay: GroupMemberDisplay | undefined;
   if (monitor.monitor_type === "GROUP") {
     const groupData = monitor.type_data as GroupMonitorTypeData;
     const memberTags = groupData.monitors.map((m) => m.tag);
     extendedTags = extendedTags.concat(memberTags);
     groupLinkMembers = groupData.linkMembers !== false;
+    groupMemberDisplay = ResolveGroupMemberDisplay(groupData.memberDisplay);
   }
 
   if (extendedTags.length > 0) {
@@ -114,6 +122,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
       extendedTags,
       groupLinkMembers,
       monitorGroupMembersByTag,
+      groupMemberDisplay,
       maxDays,
       monitorSharingOptions: {
         showShareBadgeMonitor: monitor.monitor_settings_json?.sharing_options?.showShareBadgeMonitor ?? true,

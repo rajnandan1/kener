@@ -51,19 +51,19 @@ describe("buildBaseURL", () => {
 
 describe("resolveConnection", () => {
   afterEach(() => {
-    delete process.env.KENER_TEST_DOCKER_HOST;
-    delete process.env.KENER_TEST_DOCKER_KEY;
+    delete process.env.KENER_VAR_TEST_DOCKER_HOST;
+    delete process.env.KENER_VAR_TEST_DOCKER_KEY;
   });
 
   it("substitutes $SECRET references from the environment", () => {
-    process.env.KENER_TEST_DOCKER_HOST = "10.0.0.5:2376";
-    process.env.KENER_TEST_DOCKER_KEY = "-----BEGIN PRIVATE KEY-----";
+    process.env.KENER_VAR_TEST_DOCKER_HOST = "10.0.0.5:2376";
+    process.env.KENER_VAR_TEST_DOCKER_KEY = "-----BEGIN PRIVATE KEY-----";
     expect(
       resolveConnection({
         connectionType: "tls",
-        daemon: "$KENER_TEST_DOCKER_HOST",
+        daemon: "$TEST_DOCKER_HOST",
         tlsCert: "cert-pem",
-        tlsKey: "$KENER_TEST_DOCKER_KEY",
+        tlsKey: "$TEST_DOCKER_KEY",
       }),
     ).toEqual({
       connectionType: "tls",
@@ -182,15 +182,13 @@ describe("buildRequestConfig", () => {
   });
 
   it("carries no TLS material for plain tcp, and honours the env proxy on both connection types", () => {
-    // Every axios call site opts out of axios's own env-proxy handling (plaintext, no CONNECT)
-    // and lets Node agents tunnel via proxyEnv; daemons use the process env only.
     const tcp = buildRequestConfig(connection("h"), "/_ping", 1000);
-    expect(tcp.proxy).toBe(false);
+    expect(tcp).not.toHaveProperty("proxy");
     expect(tcp.httpAgent.options.proxyEnv).toBe(process.env);
     expect(tcp.httpsAgent.options.ca).toBeUndefined();
     expect(tcp.httpsAgent.options.cert).toBeUndefined();
     const tls = buildRequestConfig(connection("h", "tls"), "/_ping", 1000);
-    expect(tls.proxy).toBe(false);
+    expect(tls).not.toHaveProperty("proxy");
     expect(tls.httpsAgent.options.proxyEnv).toBe(process.env);
   });
 });

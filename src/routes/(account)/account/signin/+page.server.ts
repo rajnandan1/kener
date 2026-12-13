@@ -6,7 +6,7 @@ import {
   GetUserPasswordHashById,
   CreateFirstUser,
 } from "$lib/server/controllers/userController";
-import { VerifyPassword, GenerateToken, CookieConfig } from "$lib/server/controllers/commonController";
+import { VerifyPassword, GenerateSessionToken, CookieConfig } from "$lib/server/controllers/commonController";
 import { GetOidcSettings } from "$lib/server/controllers/oidcController";
 import serverResolve from "$lib/server/resolver.js";
 import GC from "$lib/global-constants";
@@ -114,7 +114,7 @@ export const actions: Actions = {
       });
     }
 
-    const token = await GenerateToken(userDB);
+    const token = await GenerateSessionToken(userDB);
     const cookieConfig = CookieConfig();
     cookies.set(cookieConfig.name, token, {
       path: cookieConfig.path,
@@ -156,7 +156,7 @@ export const actions: Actions = {
       return fail(500, { error: "Failed to create user", values: { name, email } });
     }
 
-    const token = await GenerateToken(userDB);
+    const token = await GenerateSessionToken(userDB);
     const cookieConfig = CookieConfig();
     cookies.set(cookieConfig.name, token, {
       path: cookieConfig.path,

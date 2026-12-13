@@ -9,14 +9,13 @@ Environment variables allow you to configure Kener without modifying code. They'
 
 ### KENER_SECRET_KEY {#kener-secret-key}
 
-**Purpose**: Secret key for signing JWT tokens and encrypting sensitive data.
+**Purpose**: Secret key for signing JWT tokens and hashing API keys.
 
 **Used For**:
 
-- User session tokens and authentication
-- API key generation and validation
-- Password hashing and verification
-- Cookie signing for secure sessions
+- User session tokens
+- Password reset, invitation, and email verification links
+- API key validation
 
 **Requirements**:
 
@@ -42,7 +41,10 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 ```
 
 > [!WARNING]
-> Without `KENER_SECRET_KEY`, Kener will use a default key which is **not secure for production**. You'll see warnings in the console if running without this variable.
+> Kener has no fallback key. When `KENER_SECRET_KEY` is unset or empty, the sign-in page shows **Set up not completed**, and sign-in, password reset, and API keys stay off. Kener also logs a startup warning when the key is unset or is an example value from these docs, such as `replace_me_with_a_random_string`.
+
+> [!IMPORTANT]
+> Changing `KENER_SECRET_KEY` signs everyone out and stops every existing API key. Create new API keys after the change.
 
 ### ORIGIN {#origin}
 
@@ -347,6 +349,8 @@ REDIS_URL=redis://localhost:6379
 
 Beyond built-in variables, Kener supports custom environment variables for use in monitors and alert triggers. This keeps sensitive credentials secure and out of your configuration.
 
+Kener reads only environment variables whose names start with `KENER_VAR_`. A reference `$NAME` reads `KENER_VAR_NAME`, so `$API_TOKEN` reads `KENER_VAR_API_TOKEN`. A reference that already starts with `KENER_VAR_` reads that variable as written. No reference reads a variable without the prefix: `$KENER_SECRET_KEY` reads `KENER_VAR_KENER_SECRET_KEY`, never `KENER_SECRET_KEY`, because anyone who can edit a monitor or trigger could otherwise send a server secret to their own server. For the same reason, never copy a server variable such as `KENER_SECRET_KEY` into a `KENER_VAR_` name.
+
 ### Where Custom Variables Work {#where-custom-variables-work}
 
 Custom variables (format: `$VARIABLE_NAME`) can be used in:
@@ -358,20 +362,24 @@ Custom variables (format: `$VARIABLE_NAME`) can be used in:
 5. **Alert Trigger URLs**
 6. **Alert Trigger Headers**
 7. **Alert Trigger Bodies**
+8. **Monitor Proxy URLs** (API and Prometheus monitors)
+9. **Docker TLS Fields** (`tlsCa`, `tlsCert`, `tlsKey`)
 
 ### Variable Syntax {#variable-syntax}
 
-Use `$VARIABLE_NAME` format (dollar sign + uppercase name):
+Define `KENER_VAR_NAME` in the environment, and write `$NAME` in the monitor or trigger:
 
 ```bash
 # In .env file
-API_TOKEN=abc123xyz
-WEBHOOK_SECRET=secret-key-here
-DB_PASSWORD=secure-password
+KENER_VAR_API_TOKEN=abc123xyz
+KENER_VAR_WEBHOOK_SECRET=secret-key-here
+KENER_VAR_DB_PASSWORD=secure-password
 ```
 
+Then write `Bearer $API_TOKEN` in a header.
+
 > [!IMPORTANT]
-> Variable names are **case-sensitive** and must match exactly in your .env file.
+> Variable names are **case-sensitive**. Kener v4.2.2 and earlier read `$API_TOKEN` from `API_TOKEN`. Later versions read only `KENER_VAR_API_TOKEN`, so rename the variable when you upgrade. Kener logs a warning when it finds only the old name.
 
 ### Examples {#custom-variable-examples}
 
@@ -380,8 +388,8 @@ DB_PASSWORD=secure-password
 **Environment Variables**:
 
 ```bash
-API_KEY=sk_live_abc123...
-API_SECRET=secret_xyz789...
+KENER_VAR_API_KEY=sk_live_abc123...
+KENER_VAR_API_SECRET=secret_xyz789...
 ```
 
 **Monitor Configuration**:
@@ -402,17 +410,17 @@ API_SECRET=secret_xyz789...
 }
 ```
 
-**At Runtime**: Kener replaces `$API_KEY` and `$API_SECRET` with actual values from your environment.
+**At Runtime**: Kener replaces `$API_KEY` and `$API_SECRET` with the values of `KENER_VAR_API_KEY` and `KENER_VAR_API_SECRET`.
 
 #### 2. SQL Monitor with Secure Credentials {#sql-credentials-example}
 
 **Environment Variables**:
 
 ```bash
-DB_USER=kener_monitor
-DB_PASSWORD=secure_db_password
-DB_HOST=db.production.com
-DB_NAME=production
+KENER_VAR_DB_USER=kener_monitor
+KENER_VAR_DB_PASSWORD=secure_db_password
+KENER_VAR_DB_HOST=db.production.com
+KENER_VAR_DB_NAME=production
 ```
 
 **Monitor Configuration**:
@@ -428,8 +436,8 @@ DB_NAME=production
 **Environment Variables**:
 
 ```bash
-TELEGRAM_BOT_TOKEN=123456789:ABCdefGHIjklMNOpqrsTUVwxyz
-PAGERDUTY_TOKEN=y_NbAkKc66ryYTWUXYEu
+KENER_VAR_TELEGRAM_BOT_TOKEN=123456789:ABCdefGHIjklMNOpqrsTUVwxyz
+KENER_VAR_PAGERDUTY_TOKEN=y_NbAkKc66ryYTWUXYEu
 ```
 
 **Trigger URL**:
@@ -454,10 +462,10 @@ https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage
 **Environment Variables**:
 
 ```bash
-API_PROTOCOL=https
-API_DOMAIN=api.example.com
-API_VERSION=v2
-API_KEY=secret123
+KENER_VAR_API_PROTOCOL=https
+KENER_VAR_API_DOMAIN=api.example.com
+KENER_VAR_API_VERSION=v2
+KENER_VAR_API_KEY=secret123
 ```
 
 **Monitor URL**:
@@ -492,14 +500,14 @@ https://api.example.com/v2/status?key=secret123
 
 ```bash
 # Production Database
-PROD_DB_USER=kener
-PROD_DB_PASS=secret123
-PROD_DB_HOST=db.prod.com
+KENER_VAR_PROD_DB_USER=kener
+KENER_VAR_PROD_DB_PASS=secret123
+KENER_VAR_PROD_DB_HOST=db.prod.com
 
 # Staging Database
-STAGING_DB_USER=kener_test
-STAGING_DB_PASS=test123
-STAGING_DB_HOST=db.staging.com
+KENER_VAR_STAGING_DB_USER=kener_test
+KENER_VAR_STAGING_DB_PASS=test123
+KENER_VAR_STAGING_DB_HOST=db.staging.com
 ```
 
 #### Never Commit .env Files {#never-commit-env}
@@ -518,11 +526,11 @@ Create `.env.example` with placeholders:
 
 ```bash
 # Required for production API monitoring
-PRODUCTION_API_KEY=your-key-here
-PRODUCTION_API_SECRET=your-secret-here
+KENER_VAR_PRODUCTION_API_KEY=your-key-here
+KENER_VAR_PRODUCTION_API_SECRET=your-secret-here
 
 # Required for database monitoring
-DB_ADMIN_PASSWORD=your-password-here
+KENER_VAR_DB_ADMIN_PASSWORD=your-password-here
 ```
 
 #### Rotate Secrets Regularly {#rotate-secrets}
@@ -635,8 +643,8 @@ After setting environment variables:
 
 4. **Warning Signs**:
     ```
-    ⚠ KENER_SECRET_KEY not set, using default (INSECURE)
-    ⚠ Variable $API_KEY not found in environment
+    KENER_SECRET_KEY is not set. Sign-in, password reset, and API keys stay off until you set it, ...
+    $API_KEY is not replaced: Kener reads only KENER_VAR_API_KEY, never API_KEY.
     ```
 
 ## Troubleshooting {#troubleshooting}
@@ -649,20 +657,20 @@ After setting environment variables:
 
 1. **Check .env file location**: Must be in project root (same directory as `package.json`)
 2. **Restart Kener**: Changes to `.env` require restart
-3. **Check variable name**: Must be exact match (case-sensitive)
+3. **Check variable name**: `$NAME` reads `KENER_VAR_NAME`, and the match is case-sensitive. Kener v4.2.2 and earlier read `NAME`
 4. **Verify .env format**: Use `KEY=value` format (no spaces around `=`)
 
 ### Secret Key Warnings {#secret-key-warnings}
 
-**Warning**: `KENER_SECRET_KEY not set, using default`
+**Warning**: `KENER_SECRET_KEY is not set. Sign-in, password reset, and API keys stay off until you set it, ...`
 
-**Impact**:
+**Impact**: The sign-in page shows **Set up not completed**, and `/api/v4` requests that send a Bearer key return HTTP 500.
 
-- Sessions can be hijacked
-- Authentication is insecure
-- Not suitable for production
+**Warning**: `KENER_SECRET_KEY is a published example value, so anyone can forge sign-in sessions for this instance. ...`
 
-**Solution**: Set `KENER_SECRET_KEY` immediately.
+**Impact**: The example values in these docs are public, so anyone can forge a sign-in session for your instance.
+
+**Solution**: Set `KENER_SECRET_KEY` to the output of `openssl rand -base64 32`, then restart Kener. Changing the key signs everyone out and stops every existing API key.
 
 ### Database Connection Fails {#database-connection-fails}
 
