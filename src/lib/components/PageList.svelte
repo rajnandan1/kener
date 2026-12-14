@@ -67,12 +67,12 @@
               {/if}
               <Item.Content>
                 <Item.Title class="line-clamp-1">
-                  {page.page_title}
+                  <bdi>{page.page_title}</bdi>
                 </Item.Title>
-                <Item.Description>{page.page_header}</Item.Description>
+                <Item.Description dir="auto">{page.page_header}</Item.Description>
               </Item.Content>
               <Item.Actions>
-                <ChevronRight class="size-4" />
+                <ChevronRight class="size-4 rtl:rotate-180" />
               </Item.Actions>
             </a>
           {/snippet}

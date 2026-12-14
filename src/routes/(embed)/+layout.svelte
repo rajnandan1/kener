@@ -3,10 +3,16 @@
   import "../kener.css";
   import "../embed.css";
   import { ModeWatcher } from "mode-watcher";
+  import DocumentDirection from "$lib/components/DocumentDirection.svelte";
   import { Toaster } from "$lib/components/ui/sonner/index.js";
 
   let { children, data } = $props();
 </script>
+
+<DocumentDirection
+  defaultLocale={data.languageSetting.defaultLocale}
+  localeCodes={data.languageSetting.locales.map((l) => l.code)}
+/>
 
 <ModeWatcher defaultMode={data.defaultSiteTheme as "light" | "dark" | "system"} />
 <Toaster />

@@ -47,7 +47,7 @@
         {...props}
         variant="outline"
         size={compact ? "icon-sm" : "sm"}
-        class="bg-background/80 dark:bg-background/70 border-foreground/10 relative mr-2 rounded-full border text-xs shadow-none backdrop-blur-md"
+        class="bg-background/80 dark:bg-background/70 border-foreground/10 relative me-2 rounded-full border text-xs shadow-none backdrop-blur-md"
         aria-label={$t("Notifications")}
       >
         {#if loading}
@@ -56,7 +56,7 @@
           <ICONS.Bell class="h-4 w-4" />
           {#if notifications.length > 0}
             <span
-              class="bg-accent-foreground text-accent absolute -top-1 -right-1 min-w-4 rounded-full px-1 text-[10px] leading-4"
+              class="bg-accent-foreground text-accent absolute -end-1 -top-1 min-w-4 rounded-full px-1 text-[10px] leading-4"
             >
               {notifications.length}
             </span>
