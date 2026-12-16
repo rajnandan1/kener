@@ -2,6 +2,11 @@
   import "../layout.css";
   import "../kener.css";
   import "../manage.css";
+  import { onMount } from "svelte";
+  // Admin pages are English-only and do not load translations: reset the document language.
+  onMount(() => {
+    document.documentElement.lang = "en";
+  });
   import { ModeWatcher } from "mode-watcher";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";

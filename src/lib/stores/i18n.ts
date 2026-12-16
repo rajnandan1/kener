@@ -101,6 +101,8 @@ function createI18nStore() {
         }
 
         if (translations) {
+          // Keep <html lang> in sync so :lang() font rules (e.g. Arabic) apply
+          if (typeof document !== "undefined") document.documentElement.lang = locale;
           update((state) => ({
             ...state,
             currentLocale: locale,
@@ -161,6 +163,14 @@ export const i18n = createI18nStore();
  * Derived store for easy access to current locale
  */
 export const currentLocale = derived(i18n, ($i18n) => $i18n.currentLocale);
+
+/**
+ * Map Kener locale codes to BCP 47 tags that Intl understands.
+ * Kener uses "dk" for Danish; the BCP 47 tag is "da".
+ */
+export function toIntlLocale(code: string): string {
+  return code === "dk" ? "da" : code;
+}
 
 /**
  * Derived store for translations
