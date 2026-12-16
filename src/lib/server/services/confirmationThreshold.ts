@@ -1,5 +1,6 @@
 import GC from "../../global-constants.js";
 import db from "../db/db.js";
+import { ForgetPastDayCounts } from "../cache/setGet.js";
 
 export type Side = "UP" | "DOWN" | null;
 
@@ -55,10 +56,7 @@ const LOOKBACK_BUFFER = 10;
  * Overlay rows act as a hard boundary: the pending run never crosses one, so monitoring
  * resumes with a fresh count after an incident/maintenance window.
  */
-export async function resolveConfirmedStatus(
-  input: ResolveInput,
-  deps: ConfirmationDeps = db,
-): Promise<ResolveResult> {
+export async function resolveConfirmedStatus(input: ResolveInput, deps: ConfirmationDeps = db): Promise<ResolveResult> {
   const { monitor_tag, ts, rawStatus, threshold } = input;
   const observedSide = sideOf(rawStatus);
 
@@ -99,6 +97,7 @@ export async function resolveConfirmedStatus(
     // Unhealthy confirm passes the count so the backfill can write a per-row severity note
     // ("Down"/"Degraded confirmed after N…"); recovery passes null (clears the held error text).
     await deps.backfillConfirmedStatus(monitor_tag, pendingTimestamps, observedSide === "DOWN" ? threshold : null);
+    await ForgetPastDayCounts(Math.min(...pendingTimestamps));
     return { status: rawStatus, pendingHold: false };
   }
 

@@ -29,6 +29,8 @@ So realtime checks do not override an active maintenance or incident state.
 
 Monitors run from cron expressions (for example `* * * * *` for every minute). Use tighter schedules for critical services and relaxed schedules for low-risk dependencies.
 
+Kener runs at most 50 checks at once. When 50 checks already run, the next check waits for a free slot.
+
 ## Uptime calculation {#uptime-calculation}
 
 Default uptime formula:

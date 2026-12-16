@@ -13,6 +13,7 @@ let monitorExecuteQueue: Queue | null = null;
 let worker: Worker | null = null;
 const queueName = "monitorExecuteQueue";
 const jobNamePrefix = "monitorExecuteJob";
+const CHECKS_AT_ONCE = 50;
 
 interface JobData {
   monitor: MonitorRecordTyped;
@@ -120,7 +121,7 @@ async function manualIncident(
 const addWorker = () => {
   if (worker) return worker;
 
-  worker = q.createWorker(getQueue(), async (job: Job): Promise<MonitoringResultTS> => {
+  const runCheck = async (job: Job): Promise<MonitoringResultTS> => {
     const { monitor, ts } = job.data as JobData;
     const serviceClient = new Service(monitor as MonitorWithType);
 
@@ -241,7 +242,8 @@ const addWorker = () => {
     }
 
     return mergedData;
-  });
+  };
+  worker = q.createWorker(getQueue(), runCheck, { concurrency: CHECKS_AT_ONCE });
 
   worker.on("completed", (job: Job, returnvalue: any) => {
     // const { monitor, ts } = job.data as JobData;
