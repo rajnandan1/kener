@@ -34,6 +34,9 @@ import {
   SetLastHeartbeat,
   SetLastMonitoringValue,
   DeleteMonitorCaches,
+  ForgetPastDayCounts,
+  GetPastDayCounts,
+  PAST_COUNTS_DAYS,
 } from "../cache/setGet.js";
 import alertingQueue from "../queues/alertingQueue.js";
 import { CollapseStatusCounts } from "../../clientTools.js";
@@ -118,7 +121,7 @@ export const InsertMonitoringData = async (data: MonitoringDataInput): Promise<M
     throw new Error("Invalid data");
   }
 
-  return await db.insertMonitoringData({
+  const record = await db.insertMonitoringData({
     monitor_tag: data.monitor_tag,
     timestamp: data.timestamp,
     status: data.status,
@@ -127,6 +130,19 @@ export const InsertMonitoringData = async (data: MonitoringDataInput): Promise<M
     error_message: data.error_message,
     raw_status: data.raw_status,
   });
+  await ForgetPastDayCounts(data.timestamp);
+  return record;
+};
+
+export const DeleteMonitoringData = async (
+  tag?: string,
+  start?: number,
+  end?: number,
+  status?: MonitoringStatus,
+): Promise<number> => {
+  const deletedRows = await db.deleteMonitorDataByTag(tag, start, end, status);
+  await ForgetPastDayCounts(start);
+  return deletedRows;
 };
 
 export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Promise<unknown[]> => {
@@ -140,6 +156,7 @@ export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Pro
     data.latency ?? 0,
     data.deviation ?? 0,
   );
+  await ForgetPastDayCounts(data.start);
 
   const latestData = await db.getLatestMonitoringData(data.monitor_tag);
   if (latestData) {
@@ -627,7 +644,7 @@ async function removeTagFromGroupMonitors(tag: string): Promise<void> {
 }
 
 export const DeleteMonitorCompletelyUsingTag = async (tag: string): Promise<number> => {
-  await db.deleteMonitorDataByTag(tag);
+  await DeleteMonitoringData(tag);
   await db.deleteIncidentMonitorsByTag(tag);
   await db.deleteMonitorAlertsByTag(tag);
   await db.deleteMonitorAlertConfigsByMonitorTag(tag);
@@ -921,6 +938,35 @@ export const IsUptimeLessThanXPercent = async (
   const uptimePercent = await CalculateUptimeForLastNRows(tag, lastX, numeratorStr, denominatorStr);
   return uptimePercent < threshold;
 };
+const DAY = 86400;
+const RECOUNTED_DAYS = 2;
+
+// Time zone offsets are multiples of 15 minutes, so a visitor can ask for at most about 100 different day ends.
+const IsEndOfTodaySomewhere = (timestamp: number): boolean => {
+  const now = GetNowTimestampUTC();
+  return timestamp % 900 === 0 && timestamp > now && timestamp <= now + DAY;
+};
+
+const CountDays = async (
+  monitorTags: string[],
+  endOfToday: number,
+  days: number,
+): Promise<TimestampStatusCountByMonitor[]> => {
+  const pastEnd = endOfToday - RECOUNTED_DAYS * DAY;
+  const [past, recent] = await Promise.all([
+    GetPastDayCounts(monitorTags, endOfToday, (missingTags) =>
+      db.getStatusCountsByIntervalGroupedByMonitor(
+        missingTags,
+        endOfToday - PAST_COUNTS_DAYS * DAY,
+        DAY,
+        PAST_COUNTS_DAYS - RECOUNTED_DAYS,
+      ),
+    ),
+    db.getStatusCountsByIntervalGroupedByMonitor(monitorTags, pastEnd, DAY, RECOUNTED_DAYS),
+  ]);
+  return [...past, ...recent].filter((row) => row.ts >= endOfToday - days * DAY);
+};
+
 export const GetStatusCountsByIntervalGroupedByMonitor = async (
   monitorTags: string[],
   startTimestamp: number,
@@ -934,12 +980,16 @@ export const GetStatusCountsByIntervalGroupedByMonitor = async (
     return cached;
   }
 
-  const result = await db.getStatusCountsByIntervalGroupedByMonitor(
-    monitorTags,
-    startTimestamp,
-    intervalInSeconds,
-    numberOfPoints,
-  );
+  const end = startTimestamp + numberOfPoints * intervalInSeconds;
+  const result =
+    intervalInSeconds === DAY && numberOfPoints <= PAST_COUNTS_DAYS && IsEndOfTodaySomewhere(end)
+      ? await CountDays(monitorTags, end, numberOfPoints)
+      : await db.getStatusCountsByIntervalGroupedByMonitor(
+          monitorTags,
+          startTimestamp,
+          intervalInSeconds,
+          numberOfPoints,
+        );
   await setCache(cacheKey, result, 60);
   return result;
 };

@@ -1,6 +1,7 @@
 import { Queue, Worker, Job, type JobSchedulerTemplateOptions } from "bullmq";
 import q from "../queues/q.js";
 import db from "../db/db.js";
+import { ForgetPastDayCounts, PAST_COUNTS_DAYS } from "../cache/setGet.js";
 import type { DataRetentionPolicy } from "../../types/site.js";
 
 let dailyCleanupQueue: Queue | null = null;
@@ -57,6 +58,7 @@ const runDailyCleanup = async (): Promise<DailyCleanupResult> => {
   }
 
   const deletedRows = await db.background(retentionDays);
+  if (deletedRows > 0 && retentionDays < PAST_COUNTS_DAYS) await ForgetPastDayCounts();
 
   return {
     skipped: false,

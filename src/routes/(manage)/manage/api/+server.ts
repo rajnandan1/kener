@@ -7,6 +7,7 @@ import type { MonitoringStatus } from "$lib/types/status.js";
 import {
   CreateUpdateMonitor,
   UpdateMonitoringData,
+  DeleteMonitoringData,
   InsertKeyValue,
   GetMonitors,
   CreateUpdateTrigger,
@@ -234,7 +235,7 @@ export async function POST({ request, cookies }) {
         }
         status = data.status;
       }
-      await db.deleteMonitorDataByTag(data.tag || undefined, data.start, data.end, status);
+      await DeleteMonitoringData(data.tag || undefined, data.start, data.end, status);
       resp = { success: true };
     } else if (action == "cloneMonitor") {
       resp = await CloneMonitor({
