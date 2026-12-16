@@ -464,6 +464,8 @@ export class MonitoringRepository extends BaseRepository {
       status: newStatus,
       type,
       latency: generateLatency(),
+      // NULL marks a direct manual write; copies made by the scheduler carry the status they copied (#949).
+      raw_status: null,
     }));
 
     const batchSize = 500;
@@ -477,7 +479,7 @@ export class MonitoringRepository extends BaseRepository {
         const result = await trx("monitoring_data")
           .insert(batch)
           .onConflict(["monitor_tag", "timestamp"])
-          .merge(["status", "type", "latency"]);
+          .merge(["status", "type", "latency", "raw_status"]);
         results.push(result);
       }
 
@@ -705,6 +707,30 @@ export class MonitoringRepository extends BaseRepository {
   }
 
   //get the last known status for a monitor
+  /**
+   * Carry a manual status written at `after` over the later rows a NONE monitor filled in by itself
+   * (default-status fill, or a copy of the last manual status), up to the next direct manual write (#949).
+   */
+  async carryManualStatusForward(monitor_tag: string, after: number, status: string, latency: number): Promise<number> {
+    const nextWrite = await this.knex("monitoring_data")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", ">", after)
+      .where("type", GC.MANUAL)
+      .whereNull("raw_status")
+      .min("timestamp as ts")
+      .first();
+    const query = this.knex("monitoring_data")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", ">", after)
+      .where((rows) =>
+        rows
+          .where("type", GC.DEFAULT_STATUS)
+          .orWhere((copies) => copies.where("type", GC.MANUAL).whereNotNull("raw_status")),
+      );
+    if (nextWrite?.ts !== null && nextWrite?.ts !== undefined) query.where("timestamp", "<", Number(nextWrite.ts));
+    return await query.update({ status, latency, type: GC.MANUAL, raw_status: status, error_message: null });
+  }
+
   async getLastKnownStatus(monitor_tag: string): Promise<MonitoringData | undefined> {
     return await this.knex("monitoring_data").where("monitor_tag", monitor_tag).orderBy("timestamp", "desc").first();
   }

@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach } from "vitest";
 import Knex from "knex";
 import type { Knex as KnexType } from "knex";
 import { MonitoringRepository } from "./monitoring.js";
@@ -65,5 +65,77 @@ describe("MonitoringRepository.getLatestMonitoringDataAllActive", () => {
 
   it("returns [] for an empty tag list", async () => {
     expect(await repo.getLatestMonitoringDataAllActive([])).toEqual([]);
+  });
+});
+
+// #949: a manual write in the past on a NONE monitor that copies its last manual status forward.
+describe("MonitoringRepository.carryManualStatusForward", () => {
+  const tag = "none-monitor";
+  let db: KnexType;
+  let repo: MonitoringRepository;
+
+  const row = (timestamp: number, status: string, type: string, raw_status: string | null = null) => ({
+    monitor_tag: tag,
+    timestamp,
+    status,
+    type,
+    raw_status,
+    latency: 0,
+  });
+
+  const rows = async () =>
+    (await db("monitoring_data").orderBy("timestamp")).map((r) => [r.timestamp, r.status, r.type, r.raw_status]);
+
+  beforeEach(async () => {
+    db = Knex({ client: "better-sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    await db.schema.createTable("monitoring_data", (table) => {
+      table.string("monitor_tag").notNullable();
+      table.integer("timestamp").notNullable();
+      table.string("status");
+      table.float("latency");
+      table.string("type");
+      table.text("error_message");
+      table.text("raw_status");
+      table.primary(["monitor_tag", "timestamp"]);
+    });
+    repo = new MonitoringRepository(db);
+  });
+
+  afterEach(async () => {
+    await db.destroy();
+  });
+
+  it("rewrites the default fill after a past manual write", async () => {
+    await db("monitoring_data").insert([60, 120, 180].map((ts) => row(ts, "UP", "DEFAULT")));
+
+    await repo.updateMonitoringData(tag, 60, 60, "DEGRADED", "MANUAL", 100);
+    await repo.carryManualStatusForward(tag, 60, "DEGRADED", 100);
+
+    expect(await rows()).toEqual([
+      [60, "DEGRADED", "MANUAL", null],
+      [120, "DEGRADED", "MANUAL", "DEGRADED"],
+      [180, "DEGRADED", "MANUAL", "DEGRADED"],
+    ]);
+  });
+
+  it("rewrites copies of an older manual status, skips overlays, and stops at the next manual write", async () => {
+    await db("monitoring_data").insert([
+      row(60, "UP", "MANUAL", "UP"),
+      row(120, "DOWN", "INCIDENT"),
+      row(180, "UP", "MANUAL", "UP"),
+      row(240, "DOWN", "MANUAL"),
+      row(300, "DOWN", "MANUAL", "DOWN"),
+    ]);
+
+    await repo.updateMonitoringData(tag, 60, 60, "DEGRADED", "MANUAL");
+    await repo.carryManualStatusForward(tag, 60, "DEGRADED", 0);
+
+    expect(await rows()).toEqual([
+      [60, "DEGRADED", "MANUAL", null],
+      [120, "DOWN", "INCIDENT", null],
+      [180, "DEGRADED", "MANUAL", "DEGRADED"],
+      [240, "DOWN", "MANUAL", null],
+      [300, "DOWN", "MANUAL", "DOWN"],
+    ]);
   });
 });
