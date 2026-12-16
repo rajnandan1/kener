@@ -944,7 +944,7 @@ const RECOUNTED_DAYS = 2;
 // Time zone offsets are multiples of 15 minutes, so a visitor can ask for at most about 100 different day ends.
 const IsEndOfTodaySomewhere = (timestamp: number): boolean => {
   const now = GetNowTimestampUTC();
-  return timestamp % 900 === 0 && timestamp >= now - 3600 && timestamp <= now + DAY;
+  return timestamp % 900 === 0 && timestamp > now && timestamp <= now + DAY;
 };
 
 const CountDays = async (

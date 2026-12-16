@@ -18,7 +18,10 @@ vi.mock("$lib/server/db/db", async () => {
 
 const { cache, createWorker } = vi.hoisted(() => ({ cache: new Map<string, string>(), createWorker: vi.fn() }));
 vi.mock("$lib/server/cache/cache", () => ({
-  getCache: async (key: string) => JSON.parse(cache.get(key) ?? "null"),
+  getCache: async (key: string, fetcher?: () => unknown) => {
+    if (!cache.has(key) && fetcher) cache.set(key, JSON.stringify(await fetcher()));
+    return JSON.parse(cache.get(key) ?? "null");
+  },
   setCache: async (key: string, value: unknown) => void cache.set(key, JSON.stringify(value)),
   deleteCache: async (key: string) => void cache.delete(key),
 }));
@@ -129,6 +132,7 @@ describe("status bar counts", () => {
 
   it.each([
     ["is not a multiple of 15 minutes", endOfToday - 60],
+    ["has just passed", Math.floor(now / 900) * 900],
     ["is long past", endOfToday - 5 * DAY],
     ["is in the future", endOfToday + 5 * DAY],
   ])("store no past days when the day end %s", async (_name, end) => {
@@ -206,9 +210,18 @@ describe("status bar counts follow a write to old rows", () => {
     expect(sorted(await bars())).not.toEqual(sorted(before));
   });
 
+  it("even when Redis evicts the version key after the write", async () => {
+    await DeleteMonitoringData("api", tenDaysAgo, now);
+    await bars();
+    cache.delete("past_day_counts_version");
+    waitOneMinute();
+    await expectBarsToMatchTheTable();
+  });
+
   it("but a check result for the current minute keeps the stored days", async () => {
+    const version = cache.get("past_day_counts_version");
     await InsertMonitoringData({ monitor_tag: "api", timestamp: now, status: GC.DOWN, type: GC.REALTIME });
     await expectBarsToMatchTheTable();
-    expect(cache.has("past_day_counts_version")).toBe(false);
+    expect(cache.get("past_day_counts_version")).toBe(version);
   });
 });

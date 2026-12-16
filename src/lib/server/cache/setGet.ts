@@ -5,7 +5,6 @@ import { setCache, getCache, deleteCache } from "./cache.js";
 
 const DAY = 86400;
 export const PAST_COUNTS_DAYS = 90;
-const PAST_COUNTS_TTL = DAY;
 const PAST_COUNTS_VERSION_KEY = "past_day_counts_version";
 
 export async function SetLastMonitoringValue(tag: string, value: MonitoringData): Promise<void> {
@@ -43,7 +42,7 @@ export async function GetPastDayCounts(
   endOfToday: number,
   count: (missingTags: string[]) => Promise<TimestampStatusCountByMonitor[]>,
 ): Promise<TimestampStatusCountByMonitor[]> {
-  const version = await getCache<string>(PAST_COUNTS_VERSION_KEY);
+  const version = await getCache(PAST_COUNTS_VERSION_KEY, () => randomUUID(), 7 * DAY);
   const keyOf = (tag: string) => `past_day_counts:${version}:${endOfToday}:${tag}`;
 
   const stored = await Promise.all(tags.map((tag) => getCache<TimestampStatusCountByMonitor[]>(keyOf(tag))));
@@ -52,17 +51,15 @@ export async function GetPastDayCounts(
 
   const counted = await count(missingTags);
   const fresh = missingTags.map((tag) => counted.filter((row) => row.monitor_tag === tag));
-  await Promise.all(
-    fresh.map((rows, i) => (rows.length > 0 ? setCache(keyOf(missingTags[i]), rows, PAST_COUNTS_TTL) : undefined)),
-  );
+  await Promise.all(fresh.map((rows, i) => (rows.length > 0 ? setCache(keyOf(missingTags[i]), rows, DAY) : undefined)));
   return [...stored.flatMap((rows) => rows ?? []), ...fresh.flat()];
 }
 
 /**
- * Call after a write to monitoring_data commits. Drops the stored past counts when the write
- * reached rows that they can include. The version outlives every entry stored under an older one.
+ * Call after a write to monitoring_data commits.
+ * Drops the stored past counts when the write reached rows that they can include.
  */
 export async function ForgetPastDayCounts(oldestChangedTimestamp: number = 0): Promise<void> {
   if (oldestChangedTimestamp > GetNowTimestampUTC() - 23 * 3600) return;
-  await setCache(PAST_COUNTS_VERSION_KEY, randomUUID(), 2 * PAST_COUNTS_TTL);
+  await deleteCache(PAST_COUNTS_VERSION_KEY);
 }
