@@ -149,6 +149,23 @@ SMTP_FROM_EMAIL=noreply@yourdomain.com
 
 See [Groundmail SMTP docs](https://docs.groundmail.dev/smtp).
 
+### Mailtrap {#mailtrap}
+
+```env
+SMTP_HOST=live.smtp.mailtrap.io
+SMTP_PORT=587
+SMTP_SECURE=0
+SMTP_USER=api
+SMTP_PASS=your-mailtrap-api-token
+SMTP_FROM_EMAIL=noreply@yourdomain.com
+```
+
+- These are Mailtrap **Live Sending** credentials (not Sandbox). `SMTP_USER` is always `api`. `SMTP_PASS` is a Mailtrap API token with access to your sending domain.
+- For an EU account, use `SMTP_HOST=live.smtp.eu.mailtrap.io`.
+- The domain in `SMTP_FROM_EMAIL` must be verified in Mailtrap under **Domains**.
+
+See [Mailtrap SMTP docs](https://docs.mailtrap.io/email-live-sending/setup/smtp-integration).
+
 ## Troubleshooting {#troubleshooting}
 
 ### Email not sending {#email-not-sending}
