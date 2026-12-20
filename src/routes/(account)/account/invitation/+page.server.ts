@@ -4,10 +4,6 @@ import db from "$lib/server/db/db.js";
 import { GetUserPasswordHashById } from "$lib/server/controllers/userController.js";
 
 export const load: PageServerLoad = async ({ url, cookies }) => {
-  // Clear any existing session
-  const { name, ...options } = CookieConfig();
-  cookies.delete(name, options);
-
   const view = url.searchParams.get("view") || "";
   const token = url.searchParams.get("token") || "";
 
@@ -67,6 +63,10 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
       token: "",
     };
   }
+
+  // Clear any existing session only after confirming a valid, pending invitation
+  const { name, ...options } = CookieConfig();
+  cookies.delete(name, options);
 
   return {
     valid: true,
