@@ -156,4 +156,44 @@ describe("MaintenancesRepository public maintenance lists with a hidden monitor"
     const billingOnly = await repo.getMaintenanceEventsForEventsByDateRange(0, 2000, ["billing-db"]);
     expect(billingOnly.map((event) => event.id)).toEqual([11, 12, 13]);
   });
+
+  it("limits by distinct upcoming maintenance events rather than joined monitor rows (#973)", async () => {
+    await db("monitors").insert({ tag: "web", name: "Public Web", is_hidden: "NO" });
+    await db("maintenances").insert([
+      { id: 101, title: "Near multi-monitor maintenance", is_global: "NO" },
+      { id: 102, title: "Far future maintenance (45d)", is_global: "NO" },
+    ]);
+    await db("maintenance_monitors").insert([
+      { maintenance_id: 101, monitor_tag: "api", monitor_impact: "MAINTENANCE" },
+      { maintenance_id: 101, monitor_tag: "web", monitor_impact: "MAINTENANCE" },
+      { maintenance_id: 102, monitor_tag: "api", monitor_impact: "MAINTENANCE" },
+    ]);
+    await db("maintenances_events").insert([
+      { id: 201, maintenance_id: 101, start_date_time: ts + 86400, end_date_time: ts + 90000, status: "SCHEDULED" },
+      {
+        id: 202,
+        maintenance_id: 102,
+        start_date_time: ts + 45 * 86400,
+        end_date_time: ts + 45 * 86400 + 3600,
+        status: "SCHEDULED",
+      },
+    ]);
+
+    try {
+      // Event 17 is at ts + 500 (1 monitor), event 201 is at ts + 86400 (2 monitors),
+      // event 202 is at ts + 45d (1 monitor): total 4 monitor rows across 3 events.
+      // A limit of 3 events must still include the 45-day event and both monitors of 201.
+      const events = await repo.getUpcomingMaintenanceEventsForMonitorList(ts, ["api", "web"], 3, 90);
+      expect(summarize(events)).toEqual([
+        { id: 17, monitors: ["api"] },
+        { id: 201, monitors: ["api", "web"] },
+        { id: 202, monitors: ["api"] },
+      ]);
+    } finally {
+      await db("maintenances_events").whereIn("id", [201, 202]).del();
+      await db("maintenance_monitors").whereIn("maintenance_id", [101, 102]).del();
+      await db("maintenances").whereIn("id", [101, 102]).del();
+      await db("monitors").where({ tag: "web" }).del();
+    }
+  });
 });
