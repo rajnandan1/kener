@@ -49,28 +49,31 @@ afterEach(() => {
 });
 
 describe.each(deployments)("cookies deleted on $name", ({ origin, base, path, secure }) => {
-  it.each(routes)("$name deletes with the attributes the cookie was set with", async ({ cookies, search = "", run }) => {
-    vi.stubEnv("ORIGIN", origin);
-    vi.stubEnv("KENER_BASE_PATH", base);
-    state.tokenData = { email: "invitee@example.com", validTill: Date.now() + 60_000 };
-    state.user = { id: 1, email: "invitee@example.com", name: "Invitee" };
-    state.passwordHash = { password_hash: "" };
-    const deleted: Record<string, unknown> = {};
-    const event = {
-      url: new URL(`${origin}${base}${search}`),
-      cookies: {
-        get: () => undefined,
-        delete: (name: string, { path, secure = true }: { path: string; secure?: boolean }) => {
-          deleted[name] = { path, secure };
+  it.each(routes)(
+    "$name deletes with the attributes the cookie was set with",
+    async ({ cookies, search = "", run }) => {
+      vi.stubEnv("ORIGIN", origin);
+      vi.stubEnv("KENER_BASE_PATH", base);
+      state.tokenData = { email: "invitee@example.com", validTill: Date.now() + 60_000 };
+      state.user = { id: 1, email: "invitee@example.com", name: "Invitee" };
+      state.passwordHash = { password_hash: "" };
+      const deleted: Record<string, unknown> = {};
+      const event = {
+        url: new URL(`${origin}${base}${search}`),
+        cookies: {
+          get: () => undefined,
+          delete: (name: string, { path, secure = true }: { path: string; secure?: boolean }) => {
+            deleted[name] = { path, secure };
+          },
         },
-      },
-    };
+      };
 
-    // logout ends in a redirect and the callback in a 400; only the cookies matter here
-    await Promise.resolve(run(event as never)).catch(() => {});
+      // logout ends in a redirect and the callback in a 400; only the cookies matter here
+      await Promise.resolve(run(event as never)).catch(() => {});
 
-    expect(deleted).toEqual(Object.fromEntries(cookies.map((name) => [name, { path, secure }])));
-  });
+      expect(deleted).toEqual(Object.fromEntries(cookies.map((name) => [name, { path, secure }])));
+    },
+  );
 });
 
 describe("invitation route preserves kener-user on invalid invitations", () => {
