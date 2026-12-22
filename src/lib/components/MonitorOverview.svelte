@@ -94,7 +94,7 @@
     error = null;
 
     try {
-      overviewData = await requestMonitorBar(monitorTag, days, endOfDayTodayAtTz);
+      overviewData = await requestMonitorBar(monitorTag, days, endOfDayTodayAtTz, $selectedTimezone);
     } catch (e) {
       console.error("Failed to fetch monitor data:", e);
       error = e instanceof Error ? e.message : "Failed to load data";
