@@ -7,6 +7,8 @@
   import type { TimestampStatusCount } from "$lib/server/types/db";
   import { t } from "$lib/stores/i18n";
   import { formatDate } from "$lib/stores/datetime";
+  import { selectedTimezone } from "$lib/stores/timezone";
+  import { getEndOfDayAtTz } from "$lib/client/datetime";
   import trackEvent from "$lib/beacon";
   import {
     GetStatusBarGeometry,
@@ -73,7 +75,7 @@
 
   // Dialog state for day detail
   let dialogOpen = $state(false);
-  let selectedDay = $state<{ timestamp: number; status: string } | null>(null);
+  let selectedDay = $state<{ timestamp: number; end: number; status: string } | null>(null);
 
   // Colors from page data
   const colorUp = $derived(page.data.siteStatusColors?.UP || "#22c55e");
@@ -312,7 +314,8 @@
       status,
       timestamp: barData.ts
     });
-    selectedDay = { timestamp: barData.ts, status };
+    const end = data[hoveredBar.index + 1]?.ts ?? getEndOfDayAtTz($selectedTimezone, barData.ts);
+    selectedDay = { timestamp: barData.ts, end, status };
     dialogOpen = true;
   }
 

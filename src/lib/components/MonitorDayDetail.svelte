@@ -44,6 +44,7 @@
     monitorTag: string;
     selectedDay: {
       timestamp: number;
+      end: number;
       status: string;
     } | null;
   }
@@ -93,7 +94,7 @@
           tag: monitorTag,
           dayTimestamp: selectedDay.timestamp,
           startOfDayTodayAtTz: selectedDay.timestamp,
-          nowAtTz: Math.min(selectedDay.timestamp + 86400 - 60, page.data.nowAtTz)
+          nowAtTz: Math.min(selectedDay.end - 60, page.data.nowAtTz)
         })
       });
       if (response.ok) {
@@ -119,7 +120,7 @@
         body: JSON.stringify({
           tag: monitorTag,
           startOfDayTodayAtTz: selectedDay.timestamp,
-          nowAtTz: Math.min(selectedDay.timestamp + 86400 - 60, page.data.nowAtTz)
+          nowAtTz: Math.min(selectedDay.end - 60, page.data.nowAtTz)
         })
       });
       if (response.ok) {
@@ -145,7 +146,7 @@
         body: JSON.stringify({
           tag: monitorTag,
           startOfDayTodayAtTz: selectedDay.timestamp,
-          nowAtTz: Math.min(selectedDay.timestamp + 86400 - 60, page.data.nowAtTz)
+          nowAtTz: Math.min(selectedDay.end - 60, page.data.nowAtTz)
         })
       });
       if (response.ok) {
@@ -172,7 +173,7 @@
         body: JSON.stringify({
           tag: monitorTag,
           startOfDayTodayAtTz: selectedDay.timestamp,
-          nowAtTz: Math.min(selectedDay.timestamp + 86400 - 60, page.data.nowAtTz)
+          nowAtTz: Math.min(selectedDay.end - 60, page.data.nowAtTz)
         })
       });
       if (response.ok) {
