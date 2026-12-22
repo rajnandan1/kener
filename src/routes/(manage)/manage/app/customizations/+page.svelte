@@ -850,7 +850,7 @@
         </div>
 
         <div class="space-y-3">
-          <Label id="bar-style-label">Bar colour</Label>
+          <Label id="bar-style-label">Bar Color</Label>
           <RadioGroup.Root bind:value={barStyle} aria-labelledby="bar-style-label" class="flex flex-col gap-3">
             <div class="flex items-center space-x-2">
               <RadioGroup.Item value="PARTIAL" id="bar-style-partial" />
@@ -862,7 +862,7 @@
               <RadioGroup.Item value="FULL" id="bar-style-full" />
               <Label for="bar-style-full" class="cursor-pointer font-normal">
                 Worst status of the day
-                <span class="text-muted-foreground">– a short outage colours the whole bar</span>
+                <span class="text-muted-foreground">– a short outage colors the whole bar</span>
               </Label>
             </div>
           </RadioGroup.Root>

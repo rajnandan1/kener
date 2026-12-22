@@ -322,7 +322,7 @@
   }
 
   function getStatusColor(item: TimestampStatusCount): string {
-    // A one-colour day needs tooltip text in the same colour
+    // A one-color day needs tooltip text in the same color
     if (dayStyle === "FULL") return GetStatusColor(item);
 
     const total = item.countOfUp + item.countOfDown + item.countOfDegraded + item.countOfMaintenance;

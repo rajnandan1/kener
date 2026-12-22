@@ -39,7 +39,7 @@ describe("Customizations Status Bars card", () => {
     vi.clearAllMocks();
   });
 
-  it("shows the stored bar colour, previews the unsaved choice, and saves it with the layout", async () => {
+  it("shows the stored bar color, previews the unsaved choice, and saves it with the layout", async () => {
     const { screen, saved } = await renderCard({ barStyle: "FULL" });
     const canvas = () => screen.getByLabelText(/Status calendar showing/).element() as HTMLCanvasElement;
 

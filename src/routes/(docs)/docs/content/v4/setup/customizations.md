@@ -9,7 +9,7 @@ Use **Manage → Customizations** to control visual behavior of the public statu
 
 - Site footer HTML
 - Status colors (light + dark)
-- Status bar layout (joined or separated) and bar colour
+- Status bar layout (joined or separated) and bar color
 - Font source and font family
 - Default theme and theme toggle
 - Site-wide announcement banner
@@ -22,7 +22,7 @@ Use **Manage → Customizations** to control visual behavior of the public statu
 | -------------- | --------------------------- | ------------------------------------------------------------- |
 | Footer         | `footerHTML`                | Rendered by public footer component                           |
 | Status colors  | `colors`, `colorsDark`      | Injected as CSS variables in public layout `<head>`           |
-| Status bars    | `barLayout`, `barStyle`     | Sets the shape and the colouring of the daily uptime bars     |
+| Status bars    | `barLayout`, `barStyle`     | Sets the shape and the coloring of the daily uptime bars      |
 | Font           | `font` (`cssSrc`, `family`) | Loads font stylesheet and applies global `--font-family`      |
 | Theme defaults | `theme`, `themeToggle`      | Sets initial mode and controls whether users can toggle theme |
 | Announcement   | `announcement`              | Renders site banner when title + message are present          |
@@ -51,12 +51,12 @@ Color settings feed CSS variables for status/accent colors in the public layout.
 - `JOINED` (default): the days form one continuous strip.
 - `SEPARATED`: each day is its own bar with a small gap and rounded corners. The gap shrinks on narrow screens.
 
-`barStyle` sets how a day with more than one status is coloured. In **Manage → Customizations → Status Bars** it is called **Bar colour**:
+`barStyle` sets how a day with more than one status is colored. In **Manage → Customizations → Status Bars** it is called **Bar Color**:
 
 - `PARTIAL` (default), **Share of the day**: each status fills a part of the bar that matches its share of the day. Down, degraded, and maintenance each get at least 5% of the bar height, so a short outage is a thin line.
-- `FULL`, **Worst status of the day**: the whole bar has one colour. Down wins over degraded, degraded wins over maintenance, and maintenance wins over up. A day with one minute of downtime is a full down-coloured bar. The tooltip text has the same colour.
+- `FULL`, **Worst status of the day**: the whole bar has one color. Down wins over degraded, degraded wins over maintenance, and maintenance wins over up. A day with one minute of downtime is a full down-colored bar. The tooltip text has the same color.
 
-A day with no data stays grey with either value. A site upgraded from v3 with `FULL` already chosen shows one-colour bars.
+A day with no data stays gray with either value. A site upgraded from v3 with `FULL` already chosen shows one-color bars.
 
 The card shows a live preview before you save. It uses the number of days set for the selected page, on desktop or mobile.
 
@@ -89,7 +89,7 @@ Stored as `pageOrderingSettings` with `enabled` (boolean) and `order` (array of 
 
 - Update footer and refresh page.
 - Change color values and confirm status/accent colors update.
-- Switch the status bar layout or bar colour and confirm the monitor bars change.
+- Switch the status bar layout or bar color and confirm the monitor bars change.
 - Set font URL/family and confirm typography changes.
 - Toggle theme settings and verify theme toggle visibility.
 - Create announcement and verify banner appears.

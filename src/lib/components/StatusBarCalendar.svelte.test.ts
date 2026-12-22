@@ -79,18 +79,18 @@ const DEGRADED = "#eab308";
 const MAINTENANCE = "#3b82f6";
 const NO_DATA = "#e4e4e7";
 
-// Every colour inside the middle one of three bars, which has square corners in the joined layout
-async function middleBarColours(
+// Every color inside the middle one of three bars, which has square corners in the joined layout
+async function middleBarColors(
   data: TimestampStatusCount,
   props: { barStyle?: "PARTIAL" | "FULL"; disableClick?: boolean } = {},
 ) {
   const screen = await render(StatusBarCalendar, { data: [data, data, data], monitorTag: "t", ...props });
   const canvas = screen.getByLabelText("Status calendar showing 3-day uptime data").element() as HTMLCanvasElement;
   await expect.poll(() => canvas.width).toBeGreaterThan(300);
-  return { screen, colours: () => coloursOf(canvas) };
+  return { screen, colors: () => colorsOf(canvas) };
 }
 
-function coloursOf(canvas: HTMLCanvasElement): string[] {
+function colorsOf(canvas: HTMLCanvasElement): string[] {
   const ratio = window.devicePixelRatio;
   const third = canvas.width / 3;
   // The bar is 40px tall and starts 4px down; leave one px at each edge for antialiasing
@@ -113,15 +113,15 @@ const DAYS: [string, Partial<TimestampStatusCount>, string][] = [
   ["no data", {}, NO_DATA],
 ];
 
-describe("StatusBarCalendar bar colour", () => {
+describe("StatusBarCalendar bar color", () => {
   afterEach(() => {
     delete page.data.barStyle;
   });
 
   it.each(DAYS)("paints a whole day in its worst status: %s", async (_name, counts, expected) => {
-    const bar = await middleBarColours(day(counts), { barStyle: "FULL" });
+    const bar = await middleBarColors(day(counts), { barStyle: "FULL" });
 
-    await expect.poll(bar.colours).toEqual([expected]);
+    await expect.poll(bar.colors).toEqual([expected]);
   });
 
   it.each([
@@ -130,15 +130,15 @@ describe("StatusBarCalendar bar colour", () => {
     ["PARTIAL is stored", "PARTIAL"],
   ])("splits a day by share when %s", async (_name, stored) => {
     page.data.barStyle = stored;
-    const bar = await middleBarColours(day({ countOfUp: 720, countOfDown: 720 }));
+    const bar = await middleBarColors(day({ countOfUp: 720, countOfDown: 720 }));
 
-    await expect.poll(bar.colours).toEqual([UP, DOWN].sort());
+    await expect.poll(bar.colors).toEqual([UP, DOWN].sort());
   });
 
-  it("keeps a day with no data grey when it is split by share", async () => {
-    const bar = await middleBarColours(day({}));
+  it("keeps a day with no data gray when it is split by share", async () => {
+    const bar = await middleBarColors(day({}));
 
-    await expect.poll(bar.colours).toEqual([NO_DATA]);
+    await expect.poll(bar.colors).toEqual([NO_DATA]);
   });
 
   it.each(DAYS.map(([name, counts]) => [name, counts] as const))(
@@ -152,7 +152,7 @@ describe("StatusBarCalendar bar colour", () => {
         "down plus degraded plus maintenance": "DOWN",
         "no data": "NO_DATA",
       }[name];
-      const bar = await middleBarColours(day(counts));
+      const bar = await middleBarColors(day(counts));
       const canvas = bar.screen.getByLabelText("Status calendar showing 3-day uptime data");
 
       await canvas.hover();
@@ -168,22 +168,22 @@ describe("StatusBarCalendar bar colour", () => {
   it("follows the site setting, and lets the prop override it", async () => {
     page.data.barStyle = "FULL";
     const half = day({ countOfUp: 720, countOfDown: 720 });
-    const bar = await middleBarColours(half);
-    await expect.poll(bar.colours).toEqual([DOWN]);
+    const bar = await middleBarColors(half);
+    await expect.poll(bar.colors).toEqual([DOWN]);
 
     await bar.screen.rerender({ barStyle: "PARTIAL" });
-    await expect.poll(bar.colours).toEqual([UP, DOWN].sort());
+    await expect.poll(bar.colors).toEqual([UP, DOWN].sort());
   });
 
   it.each([
     ["FULL", "text-down", [DOWN]],
     ["PARTIAL", "text-maintenance", [DOWN, MAINTENANCE].sort()],
-  ] as const)("shows a down and maintenance day with %s: tooltip text %s", async (barStyle, textClass, barColours) => {
-    const bar = await middleBarColours(day({ countOfDown: 10, countOfMaintenance: 10 }), {
+  ] as const)("shows a down and maintenance day with %s: tooltip text %s", async (barStyle, textClass, barColors) => {
+    const bar = await middleBarColors(day({ countOfDown: 10, countOfMaintenance: 10 }), {
       barStyle,
       disableClick: true,
     });
-    await expect.poll(bar.colours).toEqual(barColours);
+    await expect.poll(bar.colors).toEqual(barColors);
 
     await bar.screen.getByLabelText("Status calendar showing 3-day uptime data").hover();
 
