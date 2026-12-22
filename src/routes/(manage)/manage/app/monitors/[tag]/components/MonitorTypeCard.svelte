@@ -244,8 +244,9 @@
       case "HEARTBEAT": {
         const data = typeData as any;
         const down = Number(data.downRemainingMinutes);
+        if (!Number.isFinite(down)) return false;
         if (data.disableDegraded === true) {
-          if (!Number.isFinite(down) || down < 1) return false;
+          if (down < 1) return false;
         } else {
           const degraded = Number(data.degradedRemainingMinutes);
           if (!(degraded >= 1) || !(down > degraded)) return false;

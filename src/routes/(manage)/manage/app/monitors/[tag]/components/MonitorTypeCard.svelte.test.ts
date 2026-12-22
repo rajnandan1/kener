@@ -70,6 +70,15 @@ describe("heartbeat Save button", () => {
     }
   });
 
+  it("rejects a DOWN value of 1e309 when DEGRADED is not skipped", async () => {
+    const { save, degraded, down } = await heartbeatCard();
+
+    await type(degraded, "50");
+    await type(down, "1e309");
+
+    await expect.element(save).toBeDisabled();
+  });
+
   it('keeps the two-threshold rule when disableDegraded is the string "false"', async () => {
     const { save } = await heartbeatCard({ disableDegraded: "false", downRemainingMinutes: 3 });
 
