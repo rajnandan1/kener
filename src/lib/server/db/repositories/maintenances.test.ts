@@ -372,6 +372,14 @@ describe("upcoming list shows a recurring maintenance once, at its next date", (
     expect(await upcoming()).toEqual([{ id: 102, monitors: ["api"] }]);
   });
 
+  it("shows the next future event when an earlier SCHEDULED event of the same maintenance has already started", async () => {
+    await addMaintenance(1, ["api"]);
+    await addEvent(101, 1, ts - 3600);
+    await addEvent(102, 1, ts + day);
+    await addEvent(103, 1, ts + 2 * day);
+    expect(await upcoming()).toEqual([{ id: 102, monitors: ["api"] }]);
+  });
+
   it("lists each of two recurring maintenances once", async () => {
     await addMaintenance(1, ["api"]);
     await addEvent(101, 1, ts + day);
