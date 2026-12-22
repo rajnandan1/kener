@@ -244,8 +244,12 @@
       case "HEARTBEAT": {
         const data = typeData as any;
         const down = Number(data.downRemainingMinutes);
-        const degraded = Number(data.degradedRemainingMinutes);
-        if (!(degraded >= 1) || !(down > degraded)) return false;
+        if (data.disableDegraded === true) {
+          if (!Number.isFinite(down) || down < 1) return false;
+        } else {
+          const degraded = Number(data.degradedRemainingMinutes);
+          if (!(degraded >= 1) || !(down > degraded)) return false;
+        }
         if (data.secretString !== storedHeartbeatSecret && !IsValidHeartbeatSecret(data.secretString)) return false;
         return true;
       }

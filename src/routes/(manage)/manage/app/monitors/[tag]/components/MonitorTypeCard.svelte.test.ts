@@ -56,4 +56,31 @@ describe("heartbeat Save button", () => {
 
     await expect.element(save).toBeDisabled();
   });
+
+  it("checks only the DOWN minutes when DEGRADED is skipped", async () => {
+    const { save, down } = await heartbeatCard({ disableDegraded: true, degradedRemainingMinutes: "abc" });
+
+    for (const value of ["10", "1"]) {
+      await type(down, value);
+      await expect.element(save).toBeEnabled();
+    }
+    for (const value of ["0", "", "abc", "Infinity"]) {
+      await type(down, value);
+      await expect.element(save).toBeDisabled();
+    }
+  });
+
+  it('keeps the two-threshold rule when disableDegraded is the string "false"', async () => {
+    const { save } = await heartbeatCard({ disableDegraded: "false", downRemainingMinutes: 3 });
+
+    await expect.element(save).toBeDisabled();
+  });
+
+  it("still rejects a changed secret that breaks the rule when DEGRADED is skipped", async () => {
+    const { screen, save } = await heartbeatCard({ disableDegraded: true });
+
+    await screen.getByLabelText("Heartbeat secret").fill("ab");
+
+    await expect.element(save).toBeDisabled();
+  });
 });
