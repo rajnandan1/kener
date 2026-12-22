@@ -596,7 +596,34 @@ export class MaintenancesRepository extends BaseRepository {
     limit: number,
     daysInFuture: number,
   ): Promise<MaintenanceEventsMonitorList[]> {
+    if (limit <= 0) {
+      return [];
+    }
+
     const futureTimestamp = timestamp + daysInFuture * 24 * 60 * 60;
+    const eventRows = await this.knex("maintenances_events")
+      .select("maintenances_events.id", "maintenances_events.start_date_time")
+      .join("maintenances", "maintenances_events.maintenance_id", "maintenances.id")
+      .leftJoin("maintenance_monitors", "maintenances_events.maintenance_id", "maintenance_monitors.maintenance_id")
+      .leftJoin("monitors", "maintenance_monitors.monitor_tag", "monitors.tag")
+      .where(function () {
+        this.where((tagged) =>
+          tagged.whereIn("maintenance_monitors.monitor_tag", monitorTags).andWhere("monitors.is_hidden", "NO"),
+        ).orWhere("maintenances.is_global", "YES");
+      })
+      .andWhere("maintenances.status", GC.ACTIVE)
+      .whereIn("maintenances_events.status", [GC.SCHEDULED, GC.READY])
+      .andWhere("maintenances_events.start_date_time", ">", timestamp)
+      .andWhere("maintenances_events.start_date_time", "<=", futureTimestamp)
+      .groupBy("maintenances_events.id", "maintenances_events.start_date_time")
+      .orderBy("maintenances_events.start_date_time", "asc")
+      .limit(limit);
+
+    if (eventRows.length === 0) {
+      return [];
+    }
+
+    const eventIds = eventRows.map((row: { id: number }) => row.id);
     const rows = await this.knex("maintenances_events")
       .select(
         "maintenances_events.id",
@@ -617,17 +644,14 @@ export class MaintenancesRepository extends BaseRepository {
       .join("maintenances", "maintenances_events.maintenance_id", "maintenances.id")
       .leftJoin("maintenance_monitors", "maintenances_events.maintenance_id", "maintenance_monitors.maintenance_id")
       .leftJoin("monitors", "maintenance_monitors.monitor_tag", "monitors.tag")
+      .whereIn("maintenances_events.id", eventIds)
       .where(function () {
         this.where((tagged) =>
           tagged.whereIn("maintenance_monitors.monitor_tag", monitorTags).andWhere("monitors.is_hidden", "NO"),
         ).orWhere("maintenances.is_global", "YES");
       })
-      .andWhere("maintenances.status", GC.ACTIVE)
-      .whereIn("maintenances_events.status", [GC.SCHEDULED, GC.READY])
-      .andWhere("maintenances_events.start_date_time", ">", timestamp)
-      .andWhere("maintenances_events.start_date_time", "<=", futureTimestamp)
       .orderBy("maintenances_events.start_date_time", "asc")
-      .limit(limit);
+      .orderBy("maintenances_events.id", "asc");
 
     return this.groupMaintenancesByIdForMonitorList(rows);
   }
