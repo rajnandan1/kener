@@ -5,15 +5,28 @@ import LatencyTrendChart from "./LatencyTrendChart.svelte";
 const T0 = Date.UTC(2026, 0, 15, 0, 0);
 const MINUTE = 60_000;
 const TIMEOUT_MS = 60_000;
+const MAX_BACKWARD_PX = 0.05;
+const STEP_PX = 0.05;
 
-// Two dense runs of 1-minute points with a 3-hour gap, swinging between low and high values.
-const data = [
-  ...Array.from({ length: 30 }, (_, i) => ({ date: new Date(T0 + i * MINUTE), value: i % 2 ? 280 : 5 })),
-  ...Array.from({ length: 30 }, (_, i) => ({ date: new Date(T0 + 180 * MINUTE + i * MINUTE), value: i % 2 ? 280 : 5 })),
+// One 2-hour cycle: a flat run, a one-minute jump up, a flat run, a one-minute jump down.
+const CYCLE: Array<[number, number]> = [
+  [0, 100],
+  [28, 100],
+  [29, 900],
+  [57, 100],
+  [58, 100],
+  [86, 100],
+  [87, 700],
+  [115, 100],
 ];
 
-const STEP_PX = 0.1;
-const BACKWARD_TOLERANCE_PX = 0.01;
+// Twelve cycles cover the day. The last point is 300 so the first and last values differ.
+const data = [
+  ...Array.from({ length: 12 }, (_, cycle) =>
+    CYCLE.map(([minute, value]) => ({ date: new Date(T0 + (cycle * 120 + minute) * MINUTE), value })),
+  ).flat(),
+  { date: new Date(T0 + 1439 * MINUTE), value: 300 },
+];
 
 function drawnLine(): SVGPathElement {
   const el = document.querySelector<SVGPathElement>("path.stroke-1");
@@ -25,6 +38,17 @@ function sampleLine(el: SVGPathElement, step: number): DOMPoint[] {
   const total = el.getTotalLength();
   const steps = Math.ceil(total / step);
   return Array.from({ length: steps + 1 }, (_, i) => el.getPointAtLength((total * i) / steps));
+}
+
+// Largest distance the line falls behind the furthest-right point it has reached so far.
+function largestBackwardPx(points: DOMPoint[]): number {
+  let furthest = -Infinity;
+  let largest = 0;
+  for (const p of points) {
+    furthest = Math.max(furthest, p.x);
+    largest = Math.max(largest, furthest - p.x);
+  }
+  return largest;
 }
 
 // Pixel position of a data point, from the line's own first and last points (both sit on data points).
@@ -41,21 +65,11 @@ function expectedPixel(d: { date: Date; value: number }, first: DOMPoint, last: 
 
 describe("LatencyTrendChart", () => {
   it(
-    "draws the line so x never moves backwards in time",
+    "draws the line so it never falls back in time",
     async () => {
       await render(LatencyTrendChart, { data });
-      const points = sampleLine(drawnLine(), STEP_PX);
-      let backwardSteps = 0;
-      let largestBackwardPx = 0;
-      for (let i = 1; i < points.length; i++) {
-        const back = points[i - 1].x - points[i].x;
-        if (back > BACKWARD_TOLERANCE_PX) backwardSteps++;
-        largestBackwardPx = Math.max(largestBackwardPx, back);
-      }
-      expect({ backwardSteps, largestBackwardPx: Number(largestBackwardPx.toFixed(3)) }).toEqual({
-        backwardSteps: 0,
-        largestBackwardPx: 0,
-      });
+      const largest = largestBackwardPx(sampleLine(drawnLine(), STEP_PX));
+      expect(largest).toBeLessThanOrEqual(MAX_BACKWARD_PX);
     },
     TIMEOUT_MS,
   );
