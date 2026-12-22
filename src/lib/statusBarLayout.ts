@@ -19,6 +19,14 @@ export function ResolveStatusBarLayout(value: unknown): StatusBarLayout {
   return IsStatusBarLayout(value) ? value : DEFAULT_STATUS_BAR_LAYOUT;
 }
 
+/** PARTIAL stacks a day by the share of each status, FULL paints the whole day in its worst status. */
+export type StatusBarStyle = "PARTIAL" | "FULL";
+
+/** Falls back to PARTIAL for missing or unknown values. */
+export function ResolveStatusBarStyle(value: unknown): StatusBarStyle {
+  return value === "FULL" ? "FULL" : "PARTIAL";
+}
+
 export interface StatusBarGeometry {
   /** Space between two bars in px. */
   gap: number;

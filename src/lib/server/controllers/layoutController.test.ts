@@ -95,3 +95,28 @@ describe("GetLayoutServerData barLayout", () => {
     await knex("site_data").where({ key: "barLayout" }).del();
   });
 });
+
+const readBarStyle = async () => (await GetLayoutServerData(anonymous, new Request("http://localhost/"))).barStyle;
+
+describe("GetLayoutServerData barStyle", () => {
+  it("returns the style saved through the site settings", async () => {
+    await InsertKeyValue("barStyle", "FULL");
+    expect(await readBarStyle()).toBe("FULL");
+    await InsertKeyValue("barStyle", "PARTIAL");
+    expect(await readBarStyle()).toBe("PARTIAL");
+  });
+
+  it("refuses to save a style that does not exist", async () => {
+    await expect(InsertKeyValue("barStyle", "SOLID")).rejects.toThrow("Invalid value");
+  });
+
+  it("uses the partial style when nothing or an unknown value is stored", async () => {
+    await knex("site_data").where({ key: "barStyle" }).del();
+    expect(await readBarStyle()).toBe("PARTIAL");
+
+    // A value the settings would refuse, e.g. from a hand-edited database
+    await knex("site_data").insert({ key: "barStyle", value: "SOLID", data_type: "string" });
+    expect(await readBarStyle()).toBe("PARTIAL");
+    await knex("site_data").where({ key: "barStyle" }).del();
+  });
+});
