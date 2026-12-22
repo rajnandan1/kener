@@ -542,8 +542,8 @@ export class MaintenancesRepository extends BaseRepository {
     return this.groupMaintenancesByIdForMonitorList(rows);
   }
 
-  /** An event the same maintenance has earlier, still to come (scheduled or ready), so only the first one is listed. */
-  private nextEventOfSameMaintenance(timestamp: number) {
+  /** Events of the same maintenance that are also upcoming and come first. */
+  private earlierUpcomingEvent(timestamp: number) {
     const start = this.knex.ref("maintenances_events.start_date_time");
     const id = this.knex.ref("maintenances_events.id");
     return this.knex("maintenances_events as earlier")
@@ -551,8 +551,8 @@ export class MaintenancesRepository extends BaseRepository {
       .where("earlier.maintenance_id", this.knex.ref("maintenances_events.maintenance_id"))
       .whereIn("earlier.status", [GC.SCHEDULED, GC.READY])
       .andWhere("earlier.start_date_time", ">", timestamp)
-      .andWhere((later) =>
-        later
+      .andWhere((before) =>
+        before
           .where("earlier.start_date_time", "<", start)
           .orWhere((tie) => tie.where("earlier.start_date_time", "=", start).andWhere("earlier.id", "<", id)),
       );
@@ -641,7 +641,7 @@ export class MaintenancesRepository extends BaseRepository {
       .whereIn("maintenances_events.status", [GC.SCHEDULED, GC.READY])
       .andWhere("maintenances_events.start_date_time", ">", timestamp)
       .andWhere("maintenances_events.start_date_time", "<=", futureTimestamp)
-      .whereNotExists(this.nextEventOfSameMaintenance(timestamp))
+      .whereNotExists(this.earlierUpcomingEvent(timestamp))
       .groupBy("maintenances_events.id", "maintenances_events.start_date_time")
       .orderBy("maintenances_events.start_date_time", "asc")
       .orderBy("maintenances_events.id", "asc")
