@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getEndOfDayAtTz } from "./datetime";
+import { getEndOfDayAtTz, getStartOfDayAtTz } from "./datetime";
 
 describe("getEndOfDayAtTz", () => {
   it("returns a number for a valid zone", () => {
@@ -8,6 +8,7 @@ describe("getEndOfDayAtTz", () => {
 
   it("falls back to UTC for a zone date-fns-tz cannot resolve", () => {
     expect(getEndOfDayAtTz("Etc/Unknown")).toBe(getEndOfDayAtTz("UTC"));
+    expect(getStartOfDayAtTz("Etc/Unknown")).toBe(getStartOfDayAtTz("UTC"));
   });
 
   // #939: a day with a daylight-saving change is 23 or 25 hours long, not 86400 seconds.
@@ -37,9 +38,16 @@ describe("getEndOfDayAtTz", () => {
       try {
         vi.useFakeTimers({ now: new Date("2026-09-05T16:00:00Z") });
         expect(getEndOfDayAtTz("UTC")).toBe(Date.parse("2026-09-06T00:00:00Z") / 1000);
+        vi.setSystemTime(new Date("2026-09-06T16:00:00Z"));
+        expect(getStartOfDayAtTz("UTC")).toBe(Date.parse("2026-09-06T00:00:00Z") / 1000);
       } finally {
         process.env.TZ = browserZone;
       }
+    });
+
+    it("gives the end of a past day", () => {
+      const noon = Date.parse("2026-03-08T16:00:00Z") / 1000;
+      expect(getEndOfDayAtTz("America/New_York", noon)).toBe(Date.parse("2026-03-09T04:00:00Z") / 1000);
     });
   });
 });

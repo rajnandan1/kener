@@ -1,5 +1,6 @@
-import { getUnixTime, startOfDay } from "date-fns";
-import { toZonedTime, fromZonedTime, formatInTimeZone } from "date-fns-tz";
+import { getUnixTime } from "date-fns";
+import { toZonedTime } from "date-fns-tz";
+import { localDayStarts } from "$lib/zonedClock";
 
 /**
  * @param timezone - IANA timezone string (e.g., "America/New_York")
@@ -15,23 +16,15 @@ export function resolveTimezone(timezone: string): string {
  * @returns Start of day in the given timezone as Unix timestamp (seconds)
  */
 export function getStartOfDayAtTz(timezone: string): number {
-  const tz = resolveTimezone(timezone);
-  const startOfZonedDay = startOfDay(toZonedTime(new Date(), tz));
-  return getUnixTime(fromZonedTime(startOfZonedDay, tz));
+  return localDayStarts(resolveTimezone(timezone), getUnixTime(new Date()), 1)[0];
 }
 
 /**
  * Get end of day timestamp for a given timezone
  * @param timezone - IANA timezone string (e.g., "America/New_York"); UTC when date-fns-tz cannot resolve it
+ * @param timestamp - Any second of the day (default: now)
  * @returns End of day in the given timezone as Unix timestamp (seconds)
  */
-export function getEndOfDayAtTz(timezone: string): number {
-  const tz = resolveTimezone(timezone);
-  // Do the date math in UTC so neither the browser's zone nor a DST change can shift it (#939).
-  const [year, month, day] = formatInTimeZone(new Date(), tz, "yyyy-MM-dd").split("-").map(Number);
-  const tomorrow = new Date(Date.UTC(year, month - 1, day + 1)).toISOString().slice(0, 10);
-  const midnight = fromZonedTime(`${tomorrow}T00:00:00`, tz);
-  if (formatInTimeZone(midnight, tz, "yyyy-MM-dd") === tomorrow) return getUnixTime(midnight);
-  // Where DST starts at midnight (e.g. America/Santiago), 00:00 does not exist and the day starts at 01:00.
-  return getUnixTime(fromZonedTime(`${tomorrow}T01:00:00`, tz));
+export function getEndOfDayAtTz(timezone: string, timestamp: number = getUnixTime(new Date())): number {
+  return localDayStarts(resolveTimezone(timezone), timestamp, 1)[1];
 }

@@ -1,4 +1,3 @@
-import { fromZonedTime } from "date-fns-tz";
 import { getUnixTime } from "date-fns";
 import { get } from "svelte/store";
 import { i18n } from "$lib/stores/i18n";
@@ -32,7 +31,7 @@ export async function GetLayoutClientData(
 
   const tz = resolveTimezone(localTz);
   const startOfDayTodayAtTz = getStartOfDayAtTz(tz);
-  const nowAtTz = getUnixTime(fromZonedTime(new Date(), tz));
+  const nowAtTz = getUnixTime(new Date());
 
   return {
     localTz,
