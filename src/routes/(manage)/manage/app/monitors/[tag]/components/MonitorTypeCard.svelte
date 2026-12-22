@@ -243,8 +243,9 @@
 
       case "HEARTBEAT": {
         const data = typeData as any;
-        if (!data.degradedRemainingMinutes || data.degradedRemainingMinutes < 1) return false;
-        if (!data.downRemainingMinutes || data.downRemainingMinutes <= data.degradedRemainingMinutes) return false;
+        const down = Number(data.downRemainingMinutes);
+        const degraded = Number(data.degradedRemainingMinutes);
+        if (!(degraded >= 1) || !(down > degraded)) return false;
         if (data.secretString !== storedHeartbeatSecret && !IsValidHeartbeatSecret(data.secretString)) return false;
         return true;
       }
