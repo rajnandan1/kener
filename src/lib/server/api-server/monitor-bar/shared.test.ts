@@ -1,0 +1,29 @@
+import { expect, it, vi } from "vitest";
+
+vi.mock("$lib/server/db/db", () => ({ default: {} }));
+vi.mock("$lib/server/controllers/monitorsController", () => ({}));
+vi.mock("$lib/zonedClock", async (importOriginal) => {
+  const original = await importOriginal<typeof import("$lib/zonedClock")>();
+  return { ...original, localDayStarts: vi.fn(original.localDayStarts) };
+});
+
+import { localDayStarts } from "$lib/zonedClock";
+import { getDayStarts } from "./shared";
+
+it("keeps one cached formatter per timezone, whatever letter case a visitor sends", () => {
+  const end = Date.parse("2026-03-09T00:00:00-04:00") / 1000;
+  const spellings = ["America/New_York", "america/new_york", "AMERICA/NEW_YORK"];
+  for (const timezone of spellings) expect(getDayStarts(1, end, timezone)).toEqual([end - 23 * 3600, end]);
+  expect(new Set(vi.mocked(localDayStarts).mock.calls.map(([timezone]) => timezone))).toEqual(
+    new Set(["America/New_York"]),
+  );
+});
+
+it.each([-1e15, -1e11, 0, 1e11, 1e13, Number.MAX_SAFE_INTEGER])(
+  "gives whole numbers when the day ends at %d",
+  (end) => {
+    const starts = getDayStarts(3, end, "America/New_York");
+    expect(starts).toHaveLength(4);
+    expect(starts.every(Number.isSafeInteger)).toBe(true);
+  },
+);
