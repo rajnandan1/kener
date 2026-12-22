@@ -542,9 +542,6 @@ export class MaintenancesRepository extends BaseRepository {
     return this.groupMaintenancesByIdForMonitorList(rows);
   }
 
-  /**
-   * Joins for the public maintenance lists: each event with its visible monitors, or global.
-   */
   /** An event the same maintenance has earlier, still to come (scheduled or ready), so only the first one is listed. */
   private nextEventOfSameMaintenance(timestamp: number) {
     const start = this.knex.ref("maintenances_events.start_date_time");
@@ -561,6 +558,9 @@ export class MaintenancesRepository extends BaseRepository {
       );
   }
 
+  /**
+   * Joins for the public maintenance lists: each event with its visible monitors, or global.
+   */
   private visibleMaintenanceEvents(monitorTags: string[]) {
     return this.knex("maintenances_events")
       .join("maintenances", "maintenances_events.maintenance_id", "maintenances.id")
