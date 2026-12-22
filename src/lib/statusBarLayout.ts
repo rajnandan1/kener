@@ -57,7 +57,9 @@ export function GetStatusBarGeometry(
   const minBarWidth = 1 / ratio;
 
   if (layout === "JOINED") {
-    return { gap: 0, barWidth: Math.max(minBarWidth, width / count), cornerRadius: 0, pixelRatio: ratio };
+    // Whole-px edges keep the strip as it always looked; screen pixels only when a day gets less than 1px
+    const joinedRatio = width < count ? ratio : 1;
+    return { gap: 0, barWidth: Math.max(1 / joinedRatio, width / count), cornerRadius: 0, pixelRatio: joinedRatio };
   }
 
   const spacePerDay = width / count;

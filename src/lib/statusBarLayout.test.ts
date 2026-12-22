@@ -26,6 +26,17 @@ describe("GetStatusBarGeometry", () => {
     expect(GetStatusBarGeometry(900, 90, "JOINED")).toEqual({ gap: 0, barWidth: 10, cornerRadius: 0, pixelRatio: 1 });
   });
 
+  it("keeps joined bar edges on whole px on high-density screens, as before the setting existed", () => {
+    for (const ratio of [1.25, 2, 3]) {
+      for (const width of [90, 317, 320, 777, 1200]) {
+        const geometry = GetStatusBarGeometry(width, 90, "JOINED", ratio);
+        for (let i = 0; i <= 90; i++) {
+          expect(GetStatusBarStart(i, geometry)).toBe(Math.round(i * (width / 90)));
+        }
+      }
+    }
+  });
+
   it("uses a 3px gap and 3px corners for separated bars with enough room", () => {
     const geometry = GetStatusBarGeometry(1200, 90, "SEPARATED");
     expect(geometry.gap).toBe(3);
@@ -127,7 +138,8 @@ describe("GetStatusBarIndexAt and the drawn bars", () => {
             const g = GetStatusBarGeometry(width, count, layout, ratio);
             // Walk the screen pixels: bar i covers them from its start up to the next bar's start,
             // the gap sits at the end
-            const screenPixel = (px: number) => Math.round(px * ratio);
+            // First pixel whose centre is at or right of px
+            const screenPixel = (px: number) => Math.ceil(px * ratio - 0.5);
             for (let i = 0; i < count; i++) {
               for (let p = screenPixel(GetStatusBarStart(i, g)); p < screenPixel(GetStatusBarStart(i + 1, g)); p++) {
                 const x = (p + 0.5) / ratio;
