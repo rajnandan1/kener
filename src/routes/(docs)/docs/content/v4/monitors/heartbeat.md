@@ -42,6 +42,8 @@ Set:
 
 `downRemainingMinutes` must be greater than `degradedRemainingMinutes`.
 
+To go from **UP** straight to **DOWN**, turn on **Skip DEGRADED** in the admin UI, or set `type_data.disableDegraded` to `true` through the API. It is off by default. When it is on, only `downRemainingMinutes` counts, and it must be at least `1`. Kener keeps your `degradedRemainingMinutes` value for when you turn it off again.
+
 ## Status logic {#status-logic}
 
 If no heartbeat has ever been received:
@@ -51,8 +53,10 @@ If no heartbeat has ever been received:
 Otherwise let `diff` = elapsed time since last heartbeat:
 
 - `diff > downRemainingMinutes` → **DOWN**
-- `diff > degradedRemainingMinutes` → **DEGRADED**
+- `diff > degradedRemainingMinutes` and `disableDegraded` is not `true` → **DEGRADED**
 - otherwise → **UP**
+
+With `disableDegraded` on, a late heartbeat never marks the monitor **DEGRADED**, so a **DEGRADED** alert on this monitor does not fire for lateness.
 
 Latency is recorded as elapsed time since the last heartbeat (ms).
 
