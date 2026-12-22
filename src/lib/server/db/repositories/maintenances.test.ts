@@ -196,4 +196,66 @@ describe("MaintenancesRepository public maintenance lists with a hidden monitor"
       await db("monitors").where({ tag: "web" }).del();
     }
   });
+
+  it("past list with a limit counts events, not joined monitor rows", async () => {
+    await db("monitors").insert([
+      { tag: "pm-a", name: "PM A", is_hidden: "NO" },
+      { tag: "pm-b", name: "PM B", is_hidden: "NO" },
+      { tag: "pm-c", name: "PM C", is_hidden: "NO" },
+    ]);
+    await db("maintenances").insert([
+      { id: 301, title: "A: three monitors", is_global: "NO" },
+      { id: 302, title: "B: one monitor", is_global: "NO" },
+    ]);
+    await db("maintenance_monitors").insert([
+      { maintenance_id: 301, monitor_tag: "pm-a", monitor_impact: "MAINTENANCE" },
+      { maintenance_id: 301, monitor_tag: "pm-b", monitor_impact: "MAINTENANCE" },
+      { maintenance_id: 301, monitor_tag: "pm-c", monitor_impact: "MAINTENANCE" },
+      { maintenance_id: 302, monitor_tag: "pm-a", monitor_impact: "MAINTENANCE" },
+    ]);
+    await db("maintenances_events").insert([
+      { id: 301, maintenance_id: 301, start_date_time: 100, end_date_time: 950, status: "COMPLETED" },
+      { id: 302, maintenance_id: 302, start_date_time: 100, end_date_time: 700, status: "COMPLETED" },
+    ]);
+
+    const tags = ["pm-a", "pm-b", "pm-c"];
+    const past = async (limit: number) =>
+      (await repo.getPastMaintenanceEventsForMonitorList(ts, tags, limit, 1)).map((event) => ({
+        id: event.id,
+        monitors: event.monitors.map((m) => m.monitor_tag).sort(),
+      }));
+    try {
+      expect(await past(2)).toEqual([
+        { id: 301, monitors: ["pm-a", "pm-b", "pm-c"] },
+        { id: 302, monitors: ["pm-a"] },
+      ]);
+      expect(await past(1)).toEqual([{ id: 301, monitors: ["pm-a", "pm-b", "pm-c"] }]);
+    } finally {
+      await db("maintenances_events").whereIn("id", [301, 302]).del();
+      await db("maintenance_monitors").whereIn("maintenance_id", [301, 302]).del();
+      await db("maintenances").whereIn("id", [301, 302]).del();
+      await db("monitors").whereIn("tag", ["pm-a", "pm-b", "pm-c"]).del();
+    }
+  });
+
+  it("runs the upcoming and past lists as one SQL statement each", async () => {
+    let queries = 0;
+    const countQuery = () => {
+      queries += 1;
+    };
+    db.on("query", countQuery);
+    try {
+      queries = 0;
+      const upcoming = await repo.getUpcomingMaintenanceEventsForMonitorList(ts, ["api"], 5, 1);
+      expect(queries).toBe(1);
+      expect(upcoming.map((event) => event.id)).toEqual([17]);
+
+      queries = 0;
+      const past = await repo.getPastMaintenanceEventsForMonitorList(ts, ["api"], 5, 1);
+      expect(queries).toBe(1);
+      expect(past.map((event) => event.id)).toEqual([19]);
+    } finally {
+      db.removeListener("query", countQuery);
+    }
+  });
 });
