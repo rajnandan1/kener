@@ -82,10 +82,15 @@
   let selectedDay = $state<{ timestamp: number; end: number; status: string } | null>(null);
 
   // Colors from page data
-  const colorUp = $derived(page.data.siteStatusColors?.UP || "#22c55e");
-  const colorDown = $derived(page.data.siteStatusColors?.DOWN || "#ef4444");
-  const colorDegraded = $derived(page.data.siteStatusColors?.DEGRADED || "#eab308");
-  const colorMaintenance = $derived(page.data.siteStatusColors?.MAINTENANCE || "#3b82f6");
+  const siteColors = $derived(
+    mode.current === "dark"
+      ? (page.data.siteStatusColorsDark ?? page.data.siteStatusColors)
+      : page.data.siteStatusColors
+  );
+  const colorUp = $derived(siteColors?.UP || "#22c55e");
+  const colorDown = $derived(siteColors?.DOWN || "#ef4444");
+  const colorDegraded = $derived(siteColors?.DEGRADED || "#eab308");
+  const colorMaintenance = $derived(siteColors?.MAINTENANCE || "#3b82f6");
 
   // Joined strip or separated bars, set in Manage → Customizations → Status Bars
   const barLayout = $derived(layout ?? ResolveStatusBarLayout(page.data.barLayout));
