@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { page as browserPage } from "vitest/browser";
 import { page } from "$app/state";
+import { resetMode, setMode } from "mode-watcher";
 import { timezone } from "$lib/stores/timezone";
 import StatusBarCalendar from "./StatusBarCalendar.svelte";
 import type { TimestampStatusCount } from "$lib/server/types/db";
@@ -232,5 +233,59 @@ describe("day popup of a clicked bar", () => {
     }
     const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(at(starts[bar]) * 1000);
     await expect.element(browserPage.getByRole("dialog").getByRole("heading")).toHaveTextContent(date);
+  });
+});
+
+describe("StatusBarCalendar dark mode colors", () => {
+  const DARK = { UP: "#14532d", DOWN: "#7f1d1d", DEGRADED: "#713f12", MAINTENANCE: "#1e3a8a" };
+  const lightSet = page.data.siteStatusColors;
+  const CUSTOM_LIGHT = { UP: "#10b981", DOWN: "#dc2626", DEGRADED: "#ca8a04", MAINTENANCE: "#2563eb" };
+  const STATUS_DAYS = [
+    ["UP", day({ countOfUp: 10 }), UP, DARK.UP],
+    ["DOWN", day({ countOfDown: 10 }), DOWN, DARK.DOWN],
+    ["DEGRADED", day({ countOfDegraded: 10 }), DEGRADED, DARK.DEGRADED],
+    ["MAINTENANCE", day({ countOfMaintenance: 10 }), MAINTENANCE, DARK.MAINTENANCE],
+  ] as const;
+
+  beforeEach(() => {
+    page.data.siteStatusColorsDark = DARK;
+  });
+  afterEach(() => {
+    delete page.data.siteStatusColorsDark;
+    delete page.data.barStyle;
+    page.data.siteStatusColors = lightSet;
+    resetMode();
+  });
+
+  it.each(STATUS_DAYS)("paints a %s day with the light color in light mode", async (_name, counts, light) => {
+    setMode("light");
+    const bar = await middleBarColors(counts, { barStyle: "FULL" });
+
+    await expect.poll(bar.colors).toEqual([light]);
+  });
+
+  it.each(STATUS_DAYS)("paints a %s day with the dark color in dark mode", async (_name, counts, _light, dark) => {
+    setMode("dark");
+    const bar = await middleBarColors(counts, { barStyle: "FULL" });
+
+    await expect.poll(bar.colors).toEqual([dark]);
+  });
+
+  it("repaints the bars when the mode changes while they are shown", async () => {
+    setMode("light");
+    const bar = await middleBarColors(day({ countOfDown: 10 }), { barStyle: "FULL" });
+    await expect.poll(bar.colors).toEqual([DOWN]);
+
+    setMode("dark");
+    await expect.poll(bar.colors).toEqual([DARK.DOWN]);
+  });
+
+  it("paints the light set in dark mode when no dark set is stored", async () => {
+    delete page.data.siteStatusColorsDark;
+    page.data.siteStatusColors = CUSTOM_LIGHT;
+    setMode("dark");
+    const bar = await middleBarColors(day({ countOfDown: 10 }), { barStyle: "FULL" });
+
+    await expect.poll(bar.colors).toEqual([CUSTOM_LIGHT.DOWN]);
   });
 });
