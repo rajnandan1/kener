@@ -219,7 +219,7 @@ describe("UptimeCalculator", () => {
     ];
     const result = UptimeCalculator(data);
     expect(result.uptime).toBe("100");
-    expect(result.avgLatency).toBe("100ms"); // (0 + 100) / 1 entry with latency > 0
+    expect(result.avgLatency).toBe("100ms"); // 100 * 10 checks / 10 checks; the entry with avgLatency 0 is skipped
   });
 
   it("weights each day's latency by its number of checks", () => {
@@ -246,10 +246,16 @@ describe("UptimeCalculator", () => {
 
   it("keeps the old latency when an entry with latency has no checks", () => {
     expect(UptimeCalculator([day({ avgLatency: 50 })]).avgLatency).toBe("50ms");
-    // An entry with no checks adds no weight next to an entry that has checks.
-    const data = [day({ avgLatency: 50 }), day({ countOfUp: 10, avgLatency: 100 })];
-    expect(UptimeCalculator(data).avgLatency).toBe("100ms");
   });
+
+  it.each(["countOfUp", "countOfDown", "countOfDegraded", "countOfMaintenance"] as const)(
+    "counts %s checks toward the weight",
+    (status) => {
+      // (30 * 200 + 10 * 100) / 40 checks = 175
+      const data = [day({ [status]: 30, avgLatency: 200 }), day({ countOfUp: 10, avgLatency: 100 })];
+      expect(UptimeCalculator(data).avgLatency).toBe("175ms");
+    },
+  );
 });
 
 describe("ValidateIpAddress", () => {

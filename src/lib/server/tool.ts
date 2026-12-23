@@ -518,8 +518,6 @@ function UptimeCalculator(
   let down = 0;
   let maintenance = 0;
   let latencySum = 0;
-  let latencyWeightedSum = 0;
-  let latencyWeight = 0;
   let latencyCount = 0;
   let maxLatency = -Infinity;
   let minLatency = Infinity;
@@ -532,11 +530,10 @@ function UptimeCalculator(
     maintenance += element.countOfMaintenance;
 
     if (element.avgLatency > 0) {
-      const checks = element.countOfUp + element.countOfDown + element.countOfDegraded + element.countOfMaintenance;
-      latencySum += element.avgLatency;
-      latencyWeightedSum += element.avgLatency * checks;
-      latencyWeight += checks;
-      latencyCount += 1;
+      const checks =
+        element.countOfUp + element.countOfDown + element.countOfDegraded + element.countOfMaintenance || 1;
+      latencySum += element.avgLatency * checks;
+      latencyCount += checks;
     }
 
     if (!!element.maxLatency && element.maxLatency > maxLatency) {
@@ -572,10 +569,7 @@ function UptimeCalculator(
   const denominator = SafeEvaluateExpression(denominatorExpr);
   return {
     uptime: ParseUptime(numerator, denominator),
-    avgLatency:
-      latencyCount > 0
-        ? ParseLatency(latencyWeight > 0 ? latencyWeightedSum / latencyWeight : latencySum / latencyCount)
-        : "",
+    avgLatency: latencyCount > 0 ? ParseLatency(latencySum / latencyCount) : "",
     maxLatency: latencyCount > 0 && maxLatency !== -Infinity ? ParseLatency(maxLatency) : "",
     minLatency: latencyCount > 0 && minLatency !== Infinity ? ParseLatency(minLatency) : "",
   };
