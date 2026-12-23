@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("$lib/server/controllers/siteDataController.js", () => ({
   GetSiteDataByKey: vi.fn(),
@@ -31,6 +31,11 @@ async function locsFor(siteURL: string): Promise<string[]> {
 describe("sitemap auto mode", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv("KENER_BASE_PATH", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("writes no double slash after the scheme when the Site URL ends with a slash", async () => {
