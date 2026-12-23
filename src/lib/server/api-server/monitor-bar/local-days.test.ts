@@ -149,6 +149,7 @@ describe.each(WINDOWS)("status bars around a $name", ({ days, starts, end }) => 
       .count({ up: "*" });
     for (const bars of await readBars(end, TIMEZONE)) {
       expect(Number(bars.uptime)).toBeCloseTo((Number(up) / allMinutes) * 100, 3);
+      expect(bars.avgLatency).toBe("100ms");
     }
     await setStatus(failed, "UP");
   });

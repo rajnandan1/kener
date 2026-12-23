@@ -928,7 +928,7 @@ export const GetStatusCountsByIntervalGroupedByMonitor = async (
   numberOfPoints: number,
 ): Promise<Array<TimestampStatusCountByMonitor>> => {
   const sortedTags = [...monitorTags].sort();
-  const cacheKey = `status_counts_grouped:${sortedTags.join(",")}:${startTimestamp}:${intervalInSeconds}:${numberOfPoints}`;
+  const cacheKey = `status_counts_grouped:v2:${sortedTags.join(",")}:${startTimestamp}:${intervalInSeconds}:${numberOfPoints}`;
   const cached = await getCache<Array<TimestampStatusCountByMonitor>>(cacheKey);
   if (cached) {
     return cached;

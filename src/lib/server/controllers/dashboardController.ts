@@ -200,6 +200,7 @@ const BuildPageStatus = (latestData: Array<{ status?: string | null; latency?: n
     countOfDegraded: degradedsInLatestData,
     countOfMaintenance: maintenancesInLatestData,
     avgLatency: latencySum / (latestData.length || 1),
+    latencyCount: latestData.length,
     maxLatency,
     minLatency: minLatency === Infinity ? 0 : minLatency,
   };
