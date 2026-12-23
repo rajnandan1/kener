@@ -29,7 +29,13 @@
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
   import StatusBarCalendar from "$lib/components/StatusBarCalendar.svelte";
   import type { TimestampStatusCount } from "$lib/server/types/db";
-  import { DEFAULT_STATUS_BAR_LAYOUT, ResolveStatusBarLayout, type StatusBarLayout } from "$lib/statusBarLayout";
+  import {
+    DEFAULT_STATUS_BAR_LAYOUT,
+    ResolveStatusBarLayout,
+    ResolveStatusBarStyle,
+    type StatusBarLayout,
+    type StatusBarStyle
+  } from "$lib/statusBarLayout";
   import { selectedTimezone } from "$lib/stores/timezone";
   import { getStartOfDayAtTz } from "$lib/client/datetime";
 
@@ -103,6 +109,7 @@
 
   // Status bars
   let barLayout = $state<StatusBarLayout>(DEFAULT_STATUS_BAR_LAYOUT);
+  let barStyle = $state<StatusBarStyle>("PARTIAL");
 
   // Page ordering
   interface PageItem {
@@ -292,6 +299,7 @@
           };
         }
         barLayout = ResolveStatusBarLayout(result.barLayout);
+        barStyle = ResolveStatusBarStyle(result.barStyle);
         if (result.pageOrderingSettings) {
           pageOrderingEnabled = result.pageOrderingSettings.enabled ?? false;
           orderedPageIds = result.pageOrderingSettings.order ?? [];
@@ -373,7 +381,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "storeSiteData",
-          data: { barLayout }
+          data: { barLayout, barStyle }
         })
       });
       const result = await response.json();
@@ -842,6 +850,25 @@
         </div>
 
         <div class="space-y-3">
+          <Label id="bar-style-label">Bar Color</Label>
+          <RadioGroup.Root bind:value={barStyle} aria-labelledby="bar-style-label" class="flex flex-col gap-3">
+            <div class="flex items-center space-x-2">
+              <RadioGroup.Item value="PARTIAL" id="bar-style-partial" />
+              <Label for="bar-style-partial" class="cursor-pointer font-normal">
+                Share of the day <span class="text-muted-foreground">– each status fills its share of the bar</span>
+              </Label>
+            </div>
+            <div class="flex items-center space-x-2">
+              <RadioGroup.Item value="FULL" id="bar-style-full" />
+              <Label for="bar-style-full" class="cursor-pointer font-normal">
+                Worst status of the day
+                <span class="text-muted-foreground">– a short outage colors the whole bar</span>
+              </Label>
+            </div>
+          </RadioGroup.Root>
+        </div>
+
+        <div class="space-y-3">
           <div class="flex flex-wrap items-end justify-between gap-3">
             <Label>Preview</Label>
             <div class="flex flex-wrap items-center gap-2">
@@ -895,6 +922,7 @@
               data={barPreviewData}
               monitorTag="preview"
               layout={barLayout}
+              {barStyle}
               barHeight={40}
               disableClick
             />

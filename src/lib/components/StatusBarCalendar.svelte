@@ -2,7 +2,7 @@
   import { onMount } from "svelte";
   import { mode } from "mode-watcher";
   import { page } from "$app/state";
-  import { GetStatusSummary, ParseLatency } from "$lib/clientTools";
+  import { CollapseStatusCounts, GetStatusColor, GetStatusSummary, ParseLatency } from "$lib/clientTools";
   import MonitorDayDetail from "$lib/components/MonitorDayDetail.svelte";
   import type { TimestampStatusCount } from "$lib/server/types/db";
   import { t } from "$lib/stores/i18n";
@@ -15,7 +15,9 @@
     GetStatusBarIndexAt,
     GetStatusBarStart,
     ResolveStatusBarLayout,
-    type StatusBarLayout
+    ResolveStatusBarStyle,
+    type StatusBarLayout,
+    type StatusBarStyle
   } from "$lib/statusBarLayout";
 
   interface Props {
@@ -27,6 +29,7 @@
     disableClick?: boolean;
     // Overrides the site setting, e.g. for the preview in Manage → Customizations
     layout?: StatusBarLayout;
+    barStyle?: StatusBarStyle;
   }
 
   let {
@@ -36,7 +39,8 @@
     radius = 8,
     class: className = "",
     disableClick = false,
-    layout
+    layout,
+    barStyle
   }: Props = $props();
 
   // Canvas state
@@ -85,6 +89,7 @@
 
   // Joined strip or separated bars, set in Manage → Customizations → Status Bars
   const barLayout = $derived(layout ?? ResolveStatusBarLayout(page.data.barLayout));
+  const dayStyle = $derived(barStyle ?? ResolveStatusBarStyle(page.data.barStyle));
   // Bar width, gap and corner radius for the current canvas width and screen
   const geometry = $derived(GetStatusBarGeometry(canvasWidth, data?.length ?? 0, barLayout, dpr));
 
@@ -145,6 +150,12 @@
     const { gap, cornerRadius: barCornerRadius } = geometry;
     const noDataColor = mode.current === "dark" ? "#27272a" : "#e4e4e7";
     const roundedGap = Math.round(gap);
+    const statusColors: Record<string, string> = {
+      UP: colorUp,
+      DOWN: colorDown,
+      DEGRADED: colorDegraded,
+      MAINTENANCE: colorMaintenance
+    };
 
     // Clear canvas
     ctx.clearRect(0, 0, canvasWidth, totalHeight);
@@ -198,9 +209,8 @@
         ctx.clip();
       }
 
-      if (total === 0) {
-        // No data - draw gray bar
-        ctx.fillStyle = noDataColor;
+      if (total === 0 || dayStyle === "FULL") {
+        ctx.fillStyle = statusColors[CollapseStatusCounts(barItem)] ?? noDataColor;
         ctx.fillRect(x, yOffset, roundedBarWidth, scaledBarHeight);
         ctx.restore();
         continue;
@@ -298,16 +308,7 @@
     if (disableClick || !hoveredBar || !data) return;
 
     const barData = data[hoveredBar.index];
-    const total = barData.countOfUp + barData.countOfDown + barData.countOfDegraded + barData.countOfMaintenance;
-
-    // Determine status for the day
-    let status = "NO_DATA";
-    if (total > 0) {
-      if (barData.countOfDown > 0) status = "DOWN";
-      else if (barData.countOfDegraded > 0) status = "DEGRADED";
-      else if (barData.countOfMaintenance > 0) status = "MAINTENANCE";
-      else status = "UP";
-    }
+    const status = CollapseStatusCounts(barData);
 
     trackEvent("status_calendar_day_opened", {
       monitorTag,
@@ -324,6 +325,9 @@
   }
 
   function getStatusColor(item: TimestampStatusCount): string {
+    // A one-color day needs tooltip text in the same color
+    if (dayStyle === "FULL") return GetStatusColor(item);
+
     const total = item.countOfUp + item.countOfDown + item.countOfDegraded + item.countOfMaintenance;
     if (total === 0) return "text-muted-foreground";
 

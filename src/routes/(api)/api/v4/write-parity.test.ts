@@ -663,6 +663,11 @@ const pairs: Pair[] = [
     dashboard: () => dashboard("storeSiteData", { barLayout: "SEPARATED" }),
   },
   {
+    name: "PATCH /site/barStyle = storeSiteData",
+    api: () => v4(siteKey.PATCH, { value: "FULL" }, {}, { config_key: "barStyle" }),
+    dashboard: () => dashboard("storeSiteData", { barStyle: "FULL" }),
+  },
+  {
     name: "PATCH /site/oidcSettings = storeSiteData",
     api: () => v4(siteKey.PATCH, { value: oidcSettings }, {}, { config_key: "oidcSettings" }),
     dashboard: () => dashboard("storeSiteData", { oidcSettings: JSON.stringify(oidcSettings) }),

@@ -5,6 +5,9 @@ import { page } from "$app/state";
 import { timezone } from "$lib/stores/timezone";
 import StatusBarCalendar from "./StatusBarCalendar.svelte";
 import type { TimestampStatusCount } from "$lib/server/types/db";
+import trackEvent from "$lib/beacon";
+
+vi.mock("$lib/beacon", () => ({ default: vi.fn() }));
 
 // The browser context is pinned to UTC (see vite.config.ts), so the timezone store
 // (which defaults to browser TZ) is deterministic; noon UTC keeps fixtures safe too.
@@ -69,6 +72,124 @@ describe("StatusBarCalendar", () => {
     await screen.getByLabelText("Status calendar showing 3-day uptime data").hover();
 
     await expect.element(screen.getByText("Partial System Outage")).toBeInTheDocument();
+  });
+});
+
+const UP = "#22c55e";
+const DOWN = "#ef4444";
+const DEGRADED = "#eab308";
+const MAINTENANCE = "#3b82f6";
+const NO_DATA = "#e4e4e7";
+
+// Every color inside the middle one of three bars, which has square corners in the joined layout
+async function middleBarColors(
+  data: TimestampStatusCount,
+  props: { barStyle?: "PARTIAL" | "FULL"; disableClick?: boolean } = {},
+) {
+  const screen = await render(StatusBarCalendar, { data: [data, data, data], monitorTag: "t", ...props });
+  const canvas = screen.getByLabelText("Status calendar showing 3-day uptime data").element() as HTMLCanvasElement;
+  await expect.poll(() => canvas.width).toBeGreaterThan(300);
+  return { screen, colors: () => colorsOf(canvas) };
+}
+
+function colorsOf(canvas: HTMLCanvasElement): string[] {
+  const ratio = window.devicePixelRatio;
+  const third = canvas.width / 3;
+  // The bar is 40px tall and starts 4px down; leave one px at each edge for antialiasing
+  const { data } = canvas
+    .getContext("2d")!
+    .getImageData(Math.ceil(third) + 2, 5 * ratio, Math.floor(third) - 4, 38 * ratio);
+  const found = new Set<string>();
+  for (let i = 0; i < data.length; i += 4) {
+    found.add("#" + [data[i], data[i + 1], data[i + 2]].map((v) => v.toString(16).padStart(2, "0")).join(""));
+  }
+  return [...found].sort();
+}
+
+const DAYS: [string, Partial<TimestampStatusCount>, string][] = [
+  ["up only", { countOfUp: 1440 }, UP],
+  ["1 minute down in 1440", { countOfUp: 1439, countOfDown: 1 }, DOWN],
+  ["degraded only", { countOfDegraded: 1440 }, DEGRADED],
+  ["maintenance plus up", { countOfUp: 1320, countOfMaintenance: 120 }, MAINTENANCE],
+  ["down plus degraded plus maintenance", { countOfDown: 1, countOfDegraded: 700, countOfMaintenance: 739 }, DOWN],
+  ["no data", {}, NO_DATA],
+];
+
+describe("StatusBarCalendar bar color", () => {
+  afterEach(() => {
+    delete page.data.barStyle;
+  });
+
+  it.each(DAYS)("paints a whole day in its worst status: %s", async (_name, counts, expected) => {
+    const bar = await middleBarColors(day(counts), { barStyle: "FULL" });
+
+    await expect.poll(bar.colors).toEqual([expected]);
+  });
+
+  it.each([
+    ["nothing is stored", undefined],
+    ["the stored value is unknown", "SOLID"],
+    ["PARTIAL is stored", "PARTIAL"],
+  ])("splits a day by share when %s", async (_name, stored) => {
+    page.data.barStyle = stored;
+    const bar = await middleBarColors(day({ countOfUp: 720, countOfDown: 720 }));
+
+    await expect.poll(bar.colors).toEqual([UP, DOWN].sort());
+  });
+
+  it("keeps a day with no data gray when it is split by share", async () => {
+    const bar = await middleBarColors(day({}));
+
+    await expect.poll(bar.colors).toEqual([NO_DATA]);
+  });
+
+  it.each(DAYS.map(([name, counts]) => [name, counts] as const))(
+    "records the worst status of a clicked day: %s",
+    async (name, counts) => {
+      const expected = {
+        "up only": "UP",
+        "1 minute down in 1440": "DOWN",
+        "degraded only": "DEGRADED",
+        "maintenance plus up": "MAINTENANCE",
+        "down plus degraded plus maintenance": "DOWN",
+        "no data": "NO_DATA",
+      }[name];
+      const bar = await middleBarColors(day(counts));
+      const canvas = bar.screen.getByLabelText("Status calendar showing 3-day uptime data");
+
+      await canvas.hover();
+      await canvas.click();
+
+      expect(trackEvent).toHaveBeenLastCalledWith(
+        "status_calendar_day_opened",
+        expect.objectContaining({ status: expected }),
+      );
+    },
+  );
+
+  it("follows the site setting, and lets the prop override it", async () => {
+    page.data.barStyle = "FULL";
+    const half = day({ countOfUp: 720, countOfDown: 720 });
+    const bar = await middleBarColors(half);
+    await expect.poll(bar.colors).toEqual([DOWN]);
+
+    await bar.screen.rerender({ barStyle: "PARTIAL" });
+    await expect.poll(bar.colors).toEqual([UP, DOWN].sort());
+  });
+
+  it.each([
+    ["FULL", "text-down", [DOWN]],
+    ["PARTIAL", "text-maintenance", [DOWN, MAINTENANCE].sort()],
+  ] as const)("shows a down and maintenance day with %s: tooltip text %s", async (barStyle, textClass, barColors) => {
+    const bar = await middleBarColors(day({ countOfDown: 10, countOfMaintenance: 10 }), {
+      barStyle,
+      disableClick: true,
+    });
+    await expect.poll(bar.colors).toEqual(barColors);
+
+    await bar.screen.getByLabelText("Status calendar showing 3-day uptime data").hover();
+
+    await expect.element(bar.screen.getByText("Partial System Outage")).toHaveClass(textClass);
   });
 });
 
