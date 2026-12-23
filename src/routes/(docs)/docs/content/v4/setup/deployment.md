@@ -254,7 +254,7 @@ Requirements:
 git clone https://github.com/rajnandan1/kener.git
 cd kener
 mv .env-min.example .env
-npm install
+npm ci
 npm run build
 npm run start
 ```

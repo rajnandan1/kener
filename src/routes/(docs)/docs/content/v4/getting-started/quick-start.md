@@ -41,7 +41,7 @@ For local development with hot reload:
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
-npm install
+npm ci
 
 # Start Redis (if not already running)
 docker run -d --name kener-redis -p 6379:6379 redis:7-alpine

@@ -26,7 +26,7 @@ Thank you for considering contributing to our project! Here are some guidelines 
 
 1. Install dependencies:
    ```bash
-   npm install
+   npm ci
    ```
 2. Create a `.env` file in the root of the project and add the following:
    ```bash
@@ -37,6 +37,10 @@ Thank you for considering contributing to our project! Here are some guidelines 
    npm run dev
    ```
 3. Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+When updating dependencies, keep `"gypfile": false` on `node_modules/better-sqlite3` in `package-lock.json`.
+[`npm install` drops this field](https://github.com/npm/cli/issues/9837) when it rewrites the lockfile.
+The npm version bundled with Node.js 24.14.0 needs it to skip `node-gyp` and use the bundled SQLite binary.
 
 ## Documentation
 

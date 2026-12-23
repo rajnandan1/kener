@@ -9,7 +9,7 @@ This guide covers all the installation methods available for Kener.
 
 | Requirement | Minimum               | Recommended   |
 | ----------- | --------------------- | ------------- |
-| Node.js     | 18.x                  | 20.x or later |
+| Node.js     | 24.14.0               | 24.x (latest) |
 | RAM         | 512 MB                | 1 GB          |
 | Storage     | 500 MB                | 2 GB          |
 | OS          | Linux, macOS, Windows | Linux         |
@@ -26,7 +26,7 @@ git clone https://github.com/rajnandan1/kener.git
 cd kener
 
 # Install dependencies
-npm install
+npm ci
 
 # Run database migrations
 npm run migrate

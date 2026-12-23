@@ -103,6 +103,9 @@
   "engines": {
     "node": ">=24.14.0"
   },
+  "allowScripts": {
+    "better-sqlite3": false
+  },
   "dependencies": {
     "@babel/runtime": "^7.28.4",
     "@codemirror/autocomplete": "^6.20.0",

@@ -163,7 +163,7 @@ Requirements:
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
-npm install
+npm ci
 
 # Start Redis (example)
 docker run -d --name kener-redis -p 6379:6379 redis:7-alpine
