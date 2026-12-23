@@ -24,21 +24,21 @@ Thank you for considering contributing to our project! Here are some guidelines 
 
 ## Development
 
-On 32-bit ARM, ppc64le or Linux with glibc older than 2.34, install the [build tools](https://kener.ing/docs/v4/setup/deployment#nodejs-deployment-without-docker) first. `npm ci` builds the SQLite driver when needed. To build it manually, run `npm run build:sqlite`.
+The test suite uses SQLite. Check the [database driver prerequisites](https://kener.ing/docs/v4/setup/deployment#database-driver-prerequisites) before installing dependencies.
 
-1. Install dependencies:
-   ```bash
-   npm ci
-   ```
-2. Create a `.env` file in the root of the project and add the following:
+1. Copy the example configuration and edit `.env` for your database.
    ```bash
    cp .env-min.example .env
    ```
-2. Start the development server:
+2. Install dependencies.
+   ```bash
+   npm ci
+   ```
+3. Start the development server.
    ```bash
    npm run dev
    ```
-3. Open [http://localhost:3000](http://localhost:3000) in your browser.
+4. Open [http://localhost:3000](http://localhost:3000) in your browser.
 
 When updating dependencies, keep `"gypfile": false` on `node_modules/better-sqlite3` in `package-lock.json`.
 [`npm install` drops this field](https://github.com/npm/cli/issues/9837) when it rewrites the lockfile.

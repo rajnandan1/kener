@@ -250,16 +250,31 @@ Requirements:
 - Node.js `>= 24.14`
 - Redis
 
-`npm ci` checks the SQLite driver by opening an in-memory database. On Linux with glibc, the bundled x64 and arm64 binaries require glibc 2.34 or later and `GLIBCXX_3.4.29` from libstdc++. Alpine uses separate musl binaries.
+### Database driver prerequisites {#database-driver-prerequisites}
 
-If no compatible binary loads, `npm ci` builds the driver from source. On Debian 11, 32-bit ARM and ppc64le, install Python 3, `make` and a C++20 compiler first. On Debian or Ubuntu, run `sudo apt install python3 build-essential`.
+**PostgreSQL or MySQL** — Set [`DATABASE_URL`](/docs/v4/setup/database-setup#quick-configuration) to a `postgresql://` or `mysql://` URL before running `npm ci`. Kener skips the SQLite check and build. An exported variable takes precedence over `.env`.
 
-To check an existing installation, run `npm run check:sqlite`. If you skipped install scripts and the check fails, run `npm run build:sqlite` to compile and verify the driver before starting Kener.
+**SQLite (default)** — `npm ci` opens an in-memory database and builds the driver from source only if the bundled binary cannot load. On Linux with glibc, the x64 and arm64 binaries require glibc 2.34 or later and `GLIBCXX_3.4.29` from libstdc++. Alpine uses separate musl binaries.
+
+SQLite on 32-bit ARM, ppc64le and older glibc systems needs Python 3, `make` and a C++20 compiler that accepts `-std=c++20` (GCC 10 or later). Use the install command for your system in place of the plain `npm ci` below.
+
+| System       | Install build tools                                       | Install Kener dependencies                                                  |
+| ------------ | --------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Debian 11    | `sudo apt install python3 build-essential`                | `npm ci`                                                                    |
+| Ubuntu 20.04 | `sudo apt install python3 build-essential gcc-10 g++-10`  | `CC=gcc-10 CXX=g++-10 npm ci`                                               |
+| RHEL 8       | `sudo dnf install python3.11 make gcc-toolset-12-gcc-c++` | `source /opt/rh/gcc-toolset-12/enable && PYTHON=/usr/bin/python3.11 npm ci` |
+
+If SQLite needs compilation and your server has no compiler, run `npm ci` and `npm run build` on a machine with the same OS version, CPU architecture and Node.js version. Copy `build/` and `node_modules/` into a checkout of the same Kener revision on the server. Run `npm run check:sqlite` there before starting Kener. Running `npm ci` again on the server would remove the compiled driver.
+
+If you switch to SQLite later, run `npm run check:sqlite` before migrating. Use `npm run build:sqlite` with the same compiler settings to rebuild and verify the driver if needed.
+
+### Build and start Kener {#build-and-start-kener}
 
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
-mv .env-min.example .env
+cp .env-min.example .env
+# Configure .env before installing dependencies.
 npm ci
 npm run build
 npm run start

@@ -1,5 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { expect, it } from "vitest";
@@ -18,11 +18,7 @@ it("keeps better-sqlite3 installs compiler-free on npm 11.9.0", () => {
 const working = "module.exports = () => ({ close() {} })";
 const broken = "module.exports = () => { throw new Error('Cannot load SQLite') }";
 
-it.each([
-  { name: "uses a working prebuild", prebuild: working, compiled: broken, status: 0 },
-  { name: "builds when the prebuild cannot load", prebuild: broken, compiled: working, status: 0 },
-  { name: "fails if the local build cannot load either", prebuild: broken, compiled: broken, status: 1 },
-])("SQLite postinstall $name", ({ prebuild, compiled, status }) => {
+function install(prebuild: string, compiled: string, databaseUrl?: string, fileUrl?: string) {
   // The Docker builder has only the manifests at npm ci time. Exercise the
   // real lifecycle scripts with a stand-in for the native build.
   const cwd = mkdtempSync(join(tmpdir(), "kener-sqlite-"));
@@ -30,15 +26,51 @@ it.each([
   try {
     copyFileSync(new URL("../../../../package.json", import.meta.url), join(cwd, "package.json"));
     mkdirSync(driver, { recursive: true });
+    cpSync(new URL("../../../../node_modules/dotenv", import.meta.url), join(cwd, "node_modules", "dotenv"), {
+      recursive: true,
+    });
+    if (fileUrl) writeFileSync(join(cwd, ".env"), `DATABASE_URL="${fileUrl}"\n`);
     writeFileSync(join(driver, "package.json"), JSON.stringify({ scripts: { "build-release": "node build.cjs" } }));
-    writeFileSync(join(driver, "index.js"), prebuild);
+    writeFileSync(join(driver, "index.js"), `require('node:fs').writeFileSync(__dirname + '/loaded', ''); ${prebuild}`);
     writeFileSync(join(driver, "compiled.js"), compiled);
     writeFileSync(join(driver, "build.cjs"), "require('node:fs').renameSync('compiled.js', 'index.js')");
 
-    const result = spawnSync("npm run postinstall", { cwd, shell: true, encoding: "utf8" });
-    expect(result.status, result.stderr).toBe(status);
-    expect(existsSync(join(driver, "compiled.js"))).toBe(prebuild === working);
+    const result = spawnSync("npm run postinstall", {
+      cwd,
+      shell: true,
+      encoding: "utf8",
+      env: { ...process.env, DATABASE_URL: databaseUrl },
+    });
+    if (result.error) throw result.error;
+    return {
+      status: result.status,
+      loaded: existsSync(join(driver, "loaded")),
+      built: !existsSync(join(driver, "compiled.js")),
+    };
   } finally {
     rmSync(cwd, { recursive: true, force: true });
   }
+}
+
+it.each([
+  { name: "uses a working prebuild", prebuild: working, compiled: broken, status: 0 },
+  { name: "builds when the prebuild cannot load", prebuild: broken, compiled: working, status: 0 },
+  { name: "fails if the local build cannot load either", prebuild: broken, compiled: broken, status: 1 },
+])("SQLite postinstall $name", ({ prebuild, compiled, status }) => {
+  expect(install(prebuild, compiled)).toEqual({ status, loaded: true, built: prebuild !== working });
+});
+
+it.each([
+  { source: "PostgreSQL in the environment", url: "postgresql://localhost/kener", fileUrl: "sqlite://./local.db" },
+  { source: "MySQL in .env", url: undefined, fileUrl: "mysql://localhost/kener" },
+])("skips SQLite entirely for $source", ({ url, fileUrl }) => {
+  expect(install(broken, broken, url, fileUrl)).toEqual({ status: 0, loaded: false, built: false });
+});
+
+it("honors an explicit SQLite URL over a server database in .env", () => {
+  expect(install(broken, working, "sqlite://./local.db", "mysql://localhost/kener")).toEqual({
+    status: 0,
+    loaded: true,
+    built: true,
+  });
 });

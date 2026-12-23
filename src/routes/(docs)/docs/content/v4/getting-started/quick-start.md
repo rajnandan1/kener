@@ -36,11 +36,12 @@ Need full deployment options? See [Deployment](/docs/v4/setup/deployment).
 
 ## Development Setup {#development-setup}
 
-On 32-bit ARM, ppc64le or Linux with glibc older than 2.34, install the [build tools](/docs/v4/setup/deployment#nodejs-deployment-without-docker) first. `npm ci` builds the SQLite driver when needed. To build it manually, run `npm run build:sqlite`.
+Before running `npm ci`, check the [database driver prerequisites](/docs/v4/setup/deployment#database-driver-prerequisites).
 
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
+cp .env-min.example .env
 npm ci
 
 # Start Redis (if not already running)

@@ -162,11 +162,13 @@ Requirements:
 - Node.js `>= 24.14`
 - Redis
 
-On 32-bit ARM, ppc64le or Linux with glibc older than 2.34, install the [build tools](https://kener.ing/docs/v4/setup/deployment#nodejs-deployment-without-docker) first. `npm ci` builds the SQLite driver when needed. To build it manually, run `npm run build:sqlite`.
+Check the [database driver prerequisites](https://kener.ing/docs/v4/setup/deployment#database-driver-prerequisites) before running `npm ci`.
 
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
+cp .env-min.example .env
+# Configure .env before installing dependencies.
 npm ci
 
 # Start Redis (example)
@@ -176,7 +178,7 @@ npm run build
 npm run start
 ```
 
-Create a `.env` with at least:
+Set these values in `.env` and replace the example secret with a random string.
 
 ```dotenv
 KENER_SECRET_KEY=replace_with_a_random_string
