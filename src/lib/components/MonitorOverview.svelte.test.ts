@@ -6,7 +6,11 @@ import { timezone } from "$lib/stores/timezone";
 import MonitorOverview from "./MonitorOverview.svelte";
 
 const { requestMonitorBar } = vi.hoisted(() => ({ requestMonitorBar: vi.fn() }));
-vi.mock("$lib/client/monitor-bar-client", () => ({ requestMonitorBar, clearMonitorBarCache: vi.fn() }));
+vi.mock("$lib/client/monitor-bar-client", () => ({
+  requestMonitorBar,
+  clearMonitorBarCache: vi.fn(),
+  clearMonitorBarCacheForTag: vi.fn(),
+}));
 
 const answer = (uptime: string) => ({ uptime, uptimeData: [] }) as unknown as MonitorBarResponse;
 
