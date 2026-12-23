@@ -42,6 +42,30 @@ describe("administrative language catalogues", () => {
     expect(translateAdmin("pl", "External diagnostic 721")).toBe("External diagnostic 721");
     expect(translateAdmin("en", "Save")).toBe("Save");
   });
+  it.each(["pl", "cs"] as const)(
+    "keeps unlisted diagnostics intact in %s, even when they resemble UI templates",
+    (locale) => {
+      for (const diagnostic of [
+        "In progress",
+        "Value must be a number",
+        "Host lookup failed",
+        "Host error: connection is down",
+        "Server is now offline",
+        "Welcome, anonymous!",
+        "  In progress\n  at line 2  ",
+        "HTTP   request failed",
+      ]) {
+        expect(translateAdmin(locale, diagnostic)).toBe(diagnostic);
+      }
+    },
+  );
+  it("still localizes explicit UI templates and treats their values as literal text", () => {
+    expect(translateAdmin("pl", "Host {value1}", { value1: 2 })).toBe("Host 2");
+    expect(translateAdmin("cs", "Value {value1}", { value1: 3 })).toBe("Hodnota 3");
+    expect(translateAdmin("pl", "{name} is now {stateLabel}", { name: "In progress", stateLabel: "offline" })).toBe(
+      "In progress ma teraz stan: offline",
+    );
+  });
   it("interpolates values as literal text, retaining dollar signs and markup", () => {
     expect(translateAdmin("pl", "Welcome, {name}!", { name: "<script>$&</script>" })).toBe(
       "Witaj, <script>$&</script>!",
@@ -60,6 +84,7 @@ describe("administrative language catalogues", () => {
     );
   });
   it("localizes known diagnostic messages without changing machine values", () => {
+    expect(translateAdmin("cs", "Host example.test:443 is DOWN")).toBe("Hostitel example.test:443 má stav DOWN");
     expect(translateAdmin("pl", "No heartbeat received yet")).toBe("Nie odebrano jeszcze sygnału aktywności");
     expect(translateAdmin("pl", "Container is exited with exit code 0")).toBe("Stan kontenera: exited; kod wyjścia: 0");
     expect(translateAdmin("pl", "No heartbeat received in the last 5 minutes")).toBe(
@@ -150,12 +175,12 @@ describe("display-only dates and durations", () => {
       const start = new Date("2026-11-15T12:01:00Z");
       const polishDistance = formatAdminRelative(start, "pl");
       const czechDistance = formatAdminRelative(start, "cs");
-      expect(translateAdmin("pl", `In ${polishDistance}`)).toBe("Do rozpoczęcia: minuta");
-      expect(translateAdmin("pl", `Upcoming • starts in ${polishDistance}`)).toBe(
+      expect(translateAdmin("pl", "In {distance}", { distance: polishDistance })).toBe("Do rozpoczęcia: minuta");
+      expect(translateAdmin("pl", "Upcoming • starts in {distance}", { distance: polishDistance })).toBe(
         "Nadchodzące • do rozpoczęcia: minuta",
       );
-      expect(translateAdmin("cs", `In ${czechDistance}`)).toBe("Čas do začátku: 1 minuta");
-      expect(translateAdmin("cs", `Upcoming • starts in ${czechDistance}`)).toBe(
+      expect(translateAdmin("cs", "In {distance}", { distance: czechDistance })).toBe("Čas do začátku: 1 minuta");
+      expect(translateAdmin("cs", "Upcoming • starts in {distance}", { distance: czechDistance })).toBe(
         "Nadcházející • čas do začátku: 1 minuta",
       );
     } finally {

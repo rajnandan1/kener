@@ -3,6 +3,7 @@ import { page, userEvent } from "vitest/browser";
 import { render } from "vitest-browser-svelte";
 import { toast } from "svelte-sonner";
 import Harness from "./ColorPicker.harness.svelte";
+import "../../../routes/manage.css";
 
 afterEach(() => {
   toast.dismiss();
@@ -10,16 +11,32 @@ afterEach(() => {
 });
 
 describe("localized vendor controls", () => {
+  it.each([
+    ["pl", "Wybierz kolor", "Wybór koloru", "Zmień format koloru na rgb"],
+    ["en", "Choose a color", "Color picker", "Change color format to rgb"],
+    ["cs", "Vybrat barvu", "Výběr barvy", "Změnit formát barvy na rgb"],
+  ] as const)("keeps the HEX and RGB fields dimmed in %s", async (locale, label, title, switchToRgb) => {
+    const screen = await render(Harness, {});
+    if (locale !== "pl") await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), locale);
+    await screen.getByText(label, { exact: true }).click();
+    const dialog = page.getByRole("dialog", { name: title, exact: true });
+    await expect.element(dialog.getByRole("textbox")).toHaveStyle({ color: "rgba(0, 0, 0, 0.65)" });
+    await dialog.getByRole("button", { name: switchToRgb, exact: true }).click();
+    const channels = dialog.getByRole("spinbutton").elements();
+    expect(channels.length).toBeGreaterThanOrEqual(3);
+    for (const channel of channels) expect(getComputedStyle(channel).color).toBe("rgba(0, 0, 0, 0.65)");
+  });
+
   it("keeps popup and input text readable when the surrounding app uses a dark theme", async () => {
     const screen = await render(Harness, { dark: true });
     await screen.getByText("Wybierz kolor", { exact: true }).click();
     const popup = document.querySelector<HTMLElement>('[data-slot="color-picker-dialog"]')!;
     const input = page.getByRole("textbox", { name: "Kolor HEX", exact: true }).element();
-    const luminance = (color: string) => {
-      const channels = color
-        .match(/[\d.]+/g)!
-        .slice(0, 3)
-        .map(Number)
+    const luminance = (color: string, backdrop = "rgb(255, 255, 255)") => {
+      const [red, green, blue, alpha = 1] = color.match(/[\d.]+/g)!.map(Number);
+      const background = backdrop.match(/[\d.]+/g)!.map(Number);
+      const channels = [red, green, blue]
+        .map((channel, index) => channel * alpha + background[index] * (1 - alpha))
         .map((channel) => {
           const value = channel / 255;
           return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4;
@@ -28,7 +45,7 @@ describe("localized vendor controls", () => {
     };
     for (const element of [popup, input]) {
       const style = getComputedStyle(element);
-      const foreground = luminance(style.color);
+      const foreground = luminance(style.color, style.backgroundColor);
       const background = luminance(style.backgroundColor);
       expect(
         (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05),

@@ -128,7 +128,7 @@
     // Check if currently ongoing
     if (isWithinInterval(now, { start: startDate, end: endDate })) {
       return {
-        label: "Ongoing",
+        label: $adminT("Ongoing"),
         variant: "default"
       };
     }
@@ -137,7 +137,7 @@
     if (isFuture(startDate)) {
       const distance = formatAdminRelative(startDate, $locale);
       return {
-        label: `In ${distance}`,
+        label: $adminT("In {distance}", { distance }),
         variant: "outline"
       };
     }
@@ -145,14 +145,14 @@
     // If in the past (completed)
     if (isPast(endDate)) {
       return {
-        label: "Completed",
+        label: $adminT("Completed"),
         variant: "secondary"
       };
     }
 
     // Fallback
     return {
-      label: "Scheduled",
+      label: $adminT("Scheduled"),
       variant: "outline"
     };
   }
@@ -324,7 +324,7 @@
                   <Tooltip.Root>
                     <Tooltip.Trigger>
                       <Badge variant={displayStatus.variant}>
-                        {$adminT(String(displayStatus.label ?? ""))}
+                        {displayStatus.label}
                       </Badge>
                     </Tooltip.Trigger>
                     <Tooltip.Content>

@@ -1,4 +1,5 @@
 import english from "./en.json";
+import { expandedMessages } from "./expanded-messages";
 import { getAdminLanguage, isAdminLocale, type AdminLocale } from "./languages";
 
 export type { AdminLocale } from "./languages";
@@ -7,14 +8,14 @@ export type { AdminMessageValues } from "./interpolate";
 
 const fallbackMessages: Record<string, string> = english;
 const normalize = (message: string): string => message.replace(/\s+/g, " ").trim();
-const patterns = Object.keys(english)
-  .filter((message) => /\{[a-zA-Z][a-zA-Z0-9_]*\}/.test(message))
+const patterns = [...expandedMessages]
   .sort((a, b) => b.length - a.length)
   .map((message) => {
     const names: string[] = [];
     const escaped = message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const expression = escaped.replace(/\\\{([a-zA-Z][a-zA-Z0-9_]*)\\\}/g, (_, name: string) => {
       names.push(name);
+      if (message === "Host {value0}:{value1} is {value2}" && name === "value1") return "(\\d+)";
       return "([\\s\\S]*?)";
     });
     return { message, names, expression: new RegExp("^" + expression.replace(/\s+/g, "\\s+") + "$") };
@@ -31,11 +32,11 @@ export function translateAdmin(locale: AdminLocale, message: string, values: Adm
       ? fallbackMessages[key]
       : undefined;
   if (direct !== undefined) return interpolate(direct, values);
-  if (locale !== "en") {
+  if (locale !== "en" && Object.keys(values).length === 0) {
     for (const pattern of patterns) {
       const match = message.match(pattern.expression);
       if (!match) continue;
-      const extracted: AdminMessageValues = { ...values };
+      const extracted: AdminMessageValues = {};
       pattern.names.forEach((name, index) => {
         extracted[name] = match[index + 1];
       });

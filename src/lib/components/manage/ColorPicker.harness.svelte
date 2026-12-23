@@ -13,7 +13,12 @@
   let isOpen = $state(false);
 </script>
 
-<div class:dark style:color={dark ? "white" : "black"} style:background-color={dark ? "#09090b" : "white"}>
+<div
+  class="kener-manage"
+  class:dark
+  style:color={dark ? "white" : "black"}
+  style:background-color={dark ? "#09090b" : "white"}
+>
   <LanguageSwitcher />
   <ColorPicker
     bind:hex

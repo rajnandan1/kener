@@ -511,14 +511,14 @@
     // Terminal statuses no longer follow time — the stored status wins
     if (event.status === "CANCELLED") {
       return {
-        label: "Cancelled",
+        label: $adminT("Cancelled"),
         variant: "destructive",
         icon: "x"
       };
     }
     if (event.status === "COMPLETED") {
       return {
-        label: "Completed",
+        label: $adminT("Completed"),
         variant: "secondary",
         icon: "check"
       };
@@ -531,7 +531,7 @@
     // Check if currently ongoing
     if (isWithinInterval(now, { start: startDate, end: endDate })) {
       return {
-        label: "Ongoing",
+        label: $adminT("Ongoing"),
         variant: "default",
         icon: "play"
       };
@@ -541,7 +541,7 @@
     if (isFuture(startDate)) {
       const distance = formatAdminRelative(startDate, $locale);
       return {
-        label: `Upcoming • starts in ${distance}`,
+        label: $adminT("Upcoming • starts in {distance}", { distance }),
         variant: "outline",
         icon: "clock"
       };
@@ -550,7 +550,7 @@
     // If in the past (completed)
     if (isPast(endDate)) {
       return {
-        label: "Completed",
+        label: $adminT("Completed"),
         variant: "secondary",
         icon: "check"
       };
@@ -558,7 +558,7 @@
 
     // Fallback
     return {
-      label: "Scheduled",
+      label: $adminT("Scheduled"),
       variant: "outline",
       icon: "clock"
     };
@@ -1006,7 +1006,7 @@
                     </div>
                     <div class="space-y-1">
                       <div class="flex items-center gap-2">
-                        <Badge variant={displayStatus.variant}>{$adminT(String(displayStatus.label ?? ""))}</Badge>
+                        <Badge variant={displayStatus.variant}>{displayStatus.label}</Badge>
                       </div>
                       <p class="text-muted-foreground text-sm">
                         <LocalTime value={event.start_date_time} format="MMM d, yyyy HH:mm" />
