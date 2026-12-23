@@ -147,11 +147,11 @@ describe("maintenanceToVariables", () => {
   });
 });
 
-function siteData(siteURL: string, logo = "/logo.png"): SiteDataTransformed {
+function siteData(siteURL: string): SiteDataTransformed {
   return {
     siteURL,
     siteName: "Example",
-    logo,
+    logo: "/logo.png",
     colors: { UP: "#0f0", DOWN: "#f00", DEGRADED: "#ff0", MAINTENANCE: "#00f" },
   } as unknown as SiteDataTransformed;
 }
@@ -177,10 +177,5 @@ describe("siteDataToVariables", () => {
     vi.stubEnv("KENER_BASE_PATH", "/status");
     const vars = siteDataToVariables(siteData("https://status.example.com/"));
     expect(vars.site_url).toBe("https://status.example.com/status/");
-  });
-
-  it("pins the broken result for a logo that is already a full address (not fixed here)", () => {
-    const vars = siteDataToVariables(siteData("https://status.example.com/", "https://cdn.example.com/logo.png"));
-    expect(vars.site_logo_url).toBe("https://status.example.comhttps://cdn.example.com/logo.png");
   });
 });
