@@ -25,6 +25,7 @@ vi.mock("$lib/server/cache/cache", () => ({
 }));
 
 import db from "$lib/server/db/db";
+import { InsertKeyValue } from "$lib/server/controllers/siteDataController";
 import { seed as seedSiteData } from "../../../../seeds/site_data";
 
 const migrations = import.meta.glob<Knex.Migration>("/migrations/*.ts", { eager: true });
@@ -49,8 +50,9 @@ beforeEach(async () => {
   await knex("site_data").where({ key: "siteURL" }).del();
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.unstubAllEnvs();
+  await knex("site_data").where({ key: "siteURL" }).del();
 });
 
 const storedSiteURL = async () => (await knex("site_data").where({ key: "siteURL" }).first())?.value;
@@ -69,10 +71,28 @@ describe("seed site_data siteURL", () => {
   });
 
   it("drops the base path, which links add again", async () => {
-    vi.stubEnv("ORIGIN", "http://localhost:3000/status");
+    vi.stubEnv("ORIGIN", "https://example.com/status");
     await seedSiteData(knex);
-    expect(await storedSiteURL()).toBe("http://localhost:3000");
+    expect(await storedSiteURL()).toBe("https://example.com");
   });
+
+  it.each(["http://192.168.1.10:3000", "http://kener:3000", "http://[::1]:3000", "https://status.example.photography"])(
+    "stores %s and the settings form accepts it",
+    async (origin) => {
+      vi.stubEnv("ORIGIN", origin);
+      await seedSiteData(knex);
+      const stored = await storedSiteURL();
+      expect(stored).toBe(origin);
+      await expect(InsertKeyValue("siteURL", stored as string)).resolves.toBeDefined();
+    },
+  );
+
+  it.each(["javascript:alert(1)", 'http://a"b.com', "http://192.168.1.10:99999"])(
+    "the settings form still rejects %s",
+    async (value) => {
+      await expect(InsertKeyValue("siteURL", value)).rejects.toThrow("Invalid value for key: siteURL");
+    },
+  );
 
   it("falls back to localhost when ORIGIN is not set", async () => {
     vi.stubEnv("ORIGIN", undefined);
