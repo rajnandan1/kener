@@ -5,6 +5,7 @@ import {
   IsValidI18n,
   IsValidJSONArray,
   IsValidJSONString,
+  IsHttpOrigin,
   IsValidNav,
   IsValidURL,
 } from "./validators.js";
@@ -29,7 +30,7 @@ export const siteDataKeys: SiteDataKey[] = [
   },
   {
     key: "siteURL",
-    isValid: IsValidURL,
+    isValid: (value) => IsValidURL(value) || IsHttpOrigin(value),
     data_type: "string",
   },
   {
