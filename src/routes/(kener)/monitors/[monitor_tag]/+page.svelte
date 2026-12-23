@@ -188,12 +188,14 @@
   {/if}
 
   <!-- Calendar View (self-contained component with its own API call) -->
-  <MonitorOverview
-    monitorTag={data.monitorTag}
-    monitorType={data.monitorType}
-    maxDays={data.maxDays}
-    groupTags={data.extendedTags || []}
-    groupMemberDisplay={data.groupMemberDisplay}
-    class="mb-4"
-  />
+  {#key data.monitorTag}
+    <MonitorOverview
+      monitorTag={data.monitorTag}
+      monitorType={data.monitorType}
+      maxDays={data.maxDays}
+      groupTags={data.extendedTags || []}
+      groupMemberDisplay={data.groupMemberDisplay}
+      class="mb-4"
+    />
+  {/key}
 </div>

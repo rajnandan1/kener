@@ -23,7 +23,6 @@
   interface Props {
     data: TimestampStatusCount[];
     monitorTag: string;
-    monitorType?: string;
     barHeight?: number;
     radius?: number;
     class?: string;
@@ -36,7 +35,6 @@
   let {
     data,
     monitorTag,
-    monitorType,
     barHeight = 40,
     radius = 8,
     class: className = "",
@@ -405,7 +403,7 @@
       <span class="text-muted-foreground">@</span>
       <!-- Manage pages have no dateAndTimeFormat, so the preview there falls back to the locale's date format -->
       {$formatDate(hoveredBar.data.ts, page.data.dateAndTimeFormat?.dateOnly ?? "PP")}
-      {#if monitorType !== "SSL" && hoveredBar.data.avgLatency > 0}
+      {#if hoveredBar.data.avgLatency > 0}
         <span class="text-muted-foreground ml-1">|</span>
         <span class="ml-1">{ParseLatency(hoveredBar.data.avgLatency)}</span>
       {/if}
@@ -414,7 +412,7 @@
 </div>
 
 <!-- Day Detail Dialog -->
-<MonitorDayDetail bind:open={dialogOpen} {monitorTag} {selectedDay} {monitorType} />
+<MonitorDayDetail bind:open={dialogOpen} {monitorTag} {selectedDay} />
 
 <style>
   canvas {

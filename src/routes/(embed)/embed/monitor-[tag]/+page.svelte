@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount } from "svelte";
+  import { onMount, untrack } from "svelte";
   import { setMode } from "mode-watcher";
   import { resolve } from "$app/paths";
   import StatusBarCalendar from "$lib/components/StatusBarCalendar.svelte";
@@ -7,12 +7,8 @@
   import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
   import { t } from "$lib/stores/i18n";
   import clientResolver from "$lib/client/resolver.js";
-  import {
-    FormatSslRemaining,
-    GetSslSecurityState,
-    SslSecurityLabelKey,
-    SslSecurityTextClass,
-  } from "$lib/clientTools";
+  import { FormatSslRemaining, GetSslSecurityState, SslSecurityLabelKey, SslSecurityTextClass } from "$lib/clientTools";
+  import { getEndOfDayAtTz } from "$lib/client/datetime";
   import { getSslNowMs } from "$lib/client/sslClock.svelte";
   interface Props {
     data: {
@@ -30,6 +26,9 @@
   let loading = $state(true);
   let overviewData = $state<MonitorBarResponse | null>(null);
   let error = $state<string | null>(null);
+  let sslFetchedValidExpiry = $state<number | null>(null);
+  let sslRefetchedExpiry = $state<number | null>(null);
+  let sslRefreshingExpiry = $state(false);
 
   const localTz = $derived(data.localTz || "UTC");
 
@@ -38,25 +37,44 @@
   let displayAvgLatency = $derived(overviewData?.avgLatency ?? "--");
   let displayData = $derived(overviewData?.uptimeData ?? []);
   let isSslMonitor = $derived(overviewData?.monitorType === "SSL");
+  let sslExpiresAt = $derived(overviewData?.sslExpiresAt ?? null);
   let sslNowMs = $derived(isSslMonitor ? getSslNowMs() : Date.now());
-  let sslSecurity = $derived(
-    isSslMonitor ? GetSslSecurityState(overviewData?.sslExpiresAt, sslNowMs, overviewData?.sslTrusted) : null,
+  let pendingExpiryRefresh = $derived(
+    isSslMonitor &&
+      sslExpiresAt !== null &&
+      sslFetchedValidExpiry === sslExpiresAt &&
+      (sslRefreshingExpiry || sslRefetchedExpiry !== sslExpiresAt) &&
+      sslNowMs >= sslExpiresAt
   );
-  let sslRemaining = $derived(isSslMonitor ? FormatSslRemaining(overviewData?.sslExpiresAt, sslNowMs) : "");
+  let effectiveSslNowMs = $derived(pendingExpiryRefresh && sslExpiresAt !== null ? sslExpiresAt - 1 : sslNowMs);
+  let sslSecurity = $derived(
+    isSslMonitor ? GetSslSecurityState(sslExpiresAt, effectiveSslNowMs, overviewData?.sslTrusted) : null
+  );
+  let sslRemaining = $derived(isSslMonitor ? FormatSslRemaining(sslExpiresAt, effectiveSslNowMs) : "");
+
+  function applyOverviewData(next: MonitorBarResponse) {
+    overviewData = next;
+    const exp = next.sslExpiresAt ?? null;
+    sslFetchedValidExpiry = typeof exp === "number" && exp > Date.now() ? exp : null;
+  }
+
+  function monitorBarUrl(endOfDay = data.endOfDayTodayAtTz) {
+    const query = `?tag=${encodeURIComponent(data.monitorTag)}&endOfDayTodayAtTz=${endOfDay}&days=${data.days}&timezone=${encodeURIComponent(localTz)}`;
+    return clientResolver(resolve, "/dashboard-apis/monitor-bar") + query;
+  }
 
   async function fetchData() {
     loading = true;
     error = null;
 
     try {
-      const url = `?tag=${data.monitorTag}&endOfDayTodayAtTz=${data.endOfDayTodayAtTz}&days=${data.days}&timezone=${encodeURIComponent(data.localTz)}`;
-      const response = await fetch(clientResolver(resolve, "/dashboard-apis/monitor-bar") + url);
+      const response = await fetch(monitorBarUrl());
 
       if (!response.ok) {
         throw new Error("Monitor not found");
       }
 
-      overviewData = await response.json();
+      applyOverviewData(await response.json());
     } catch (e) {
       console.error("Failed to fetch monitor data:", e);
       error = e instanceof Error ? e.message : "Failed to load data";
@@ -65,11 +83,41 @@
     }
   }
 
+  async function refreshSslMetadata() {
+    if (sslRefreshingExpiry) return;
+    sslRefreshingExpiry = true;
+    try {
+      const response = await fetch(monitorBarUrl(getEndOfDayAtTz(localTz)));
+      if (response.ok) {
+        applyOverviewData(await response.json());
+      }
+    } catch (e) {
+      console.error("Failed to refresh SSL monitor data:", e);
+    } finally {
+      sslRefreshingExpiry = false;
+    }
+  }
+
   onMount(() => {
     if (data.theme) {
       setMode(data.theme === "dark" ? "dark" : "light");
     }
     fetchData();
+  });
+
+  $effect(() => {
+    if (
+      isSslMonitor &&
+      sslExpiresAt !== null &&
+      sslFetchedValidExpiry === sslExpiresAt &&
+      sslRefetchedExpiry !== sslExpiresAt &&
+      sslNowMs >= sslExpiresAt
+    ) {
+      sslRefetchedExpiry = sslExpiresAt;
+      untrack(() => {
+        void refreshSslMetadata();
+      });
+    }
   });
 </script>
 
@@ -89,7 +137,11 @@
     <!-- Stats row -->
     <div class="flex items-center justify-between text-xs font-semibold">
       {#if isSslMonitor && sslSecurity}
-        <span class={SslSecurityTextClass(sslSecurity)}>{$t(SslSecurityLabelKey(sslSecurity))}</span>
+        <div class="flex items-center gap-2">
+          <span class={SslSecurityTextClass(sslSecurity)}>{$t(SslSecurityLabelKey(sslSecurity))}</span>
+          <span class="text-muted-foreground font-medium">·</span>
+          <span class="text-foreground">{displayUptime}% {$t("Uptime")}</span>
+        </div>
         <span class="text-muted-foreground font-medium">
           {$t("Time Remaining")}: {sslRemaining || "—"}
         </span>
@@ -102,13 +154,6 @@
     </div>
 
     <!-- Status bar calendar -->
-    <StatusBarCalendar
-      data={displayData}
-      monitorTag={data.monitorTag}
-      monitorType={overviewData?.monitorType}
-      barHeight={30}
-      radius={4}
-      disableClick={true}
-    />
+    <StatusBarCalendar data={displayData} monitorTag={data.monitorTag} barHeight={30} radius={4} disableClick={true} />
   {/if}
 </div>
