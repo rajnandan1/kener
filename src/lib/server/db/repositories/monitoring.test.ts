@@ -1,8 +1,13 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import Knex from "knex";
 import type { Knex as KnexType } from "knex";
 import { MonitoringRepository } from "./monitoring.js";
 import { UptimeCalculator } from "../../tool.js";
+
+// The status counts tests run on a migrated, throwaway PostgreSQL or MySQL server when TEST_DATABASE_URL names one.
+vi.hoisted(() => {
+  if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+});
 
 // Repository-level check against in-memory SQLite: getLatestMonitoringDataAllActive
 // must return exactly the newest row per requested tag, regardless of insert order.
@@ -69,7 +74,6 @@ describe("MonitoringRepository.getLatestMonitoringDataAllActive", () => {
   });
 });
 
-// TEST_DATABASE_URL=postgresql://… or mysql://… runs this on a migrated, throwaway server of that engine.
 describe("MonitoringRepository status counts", () => {
   const TAG = "status-counts";
   const DAY = 86400;
@@ -84,7 +88,6 @@ describe("MonitoringRepository status counts", () => {
 
   beforeAll(async () => {
     if (process.env.TEST_DATABASE_URL) {
-      process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
       const { default: knexOb } = await import("../../../../../knexfile");
       db = Knex(knexOb);
     } else {
