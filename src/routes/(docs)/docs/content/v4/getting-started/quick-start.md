@@ -36,16 +36,16 @@ Need full deployment options? See [Deployment](/docs/v4/setup/deployment).
 
 ## Development Setup {#development-setup}
 
-Before running `npm ci`, check the [database driver prerequisites](/docs/v4/setup/deployment#database-driver-prerequisites).
+This example uses SQLite. Check the [database driver prerequisites](/docs/v4/setup/deployment#database-driver-prerequisites) before installing. For a new installation, `npm run init:env` creates `.env` with a unique random [`KENER_SECRET_KEY`](/docs/v4/setup/environment-variables#kener-secret-key).
 
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
-cp .env-min.example .env
 npm ci
+npm run init:env
 
 # Start Redis (if not already running)
-docker run -d --name kener-redis -p 6379:6379 redis:7-alpine
+docker run -d --name kener-redis -p 127.0.0.1:6379:6379 redis:7-alpine
 
 npm run dev
 ```

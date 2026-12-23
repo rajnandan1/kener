@@ -61,6 +61,8 @@ it.each([
 });
 
 it.each([
+  { source: "the PostgreSQL install prefix", url: "postgresql://", fileUrl: undefined },
+  { source: "the MySQL install prefix", url: "mysql://", fileUrl: undefined },
   { source: "PostgreSQL in the environment", url: "postgresql://localhost/kener", fileUrl: "sqlite://./local.db" },
   { source: "MySQL in .env", url: undefined, fileUrl: "mysql://localhost/kener" },
 ])("skips SQLite entirely for $source", ({ url, fileUrl }) => {

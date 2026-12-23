@@ -18,21 +18,18 @@ This guide covers all the installation methods available for Kener.
 
 ### Method 1: npm (Recommended for Development)
 
-Follow the [database driver prerequisites](/docs/v4/setup/deployment#database-driver-prerequisites) for your database and operating system before installing dependencies.
+Follow the [database driver prerequisites](/docs/v4/setup/deployment#database-driver-prerequisites). On a new installation, generate a unique random [`KENER_SECRET_KEY`](/docs/v4/setup/environment-variables#kener-secret-key) after installing dependencies.
 
 ```bash
-# Clone the repository
 git clone https://github.com/rajnandan1/kener.git
 cd kener
-
-# Configure .env for your database before installing dependencies.
-cp .env-min.example .env
 npm ci
+npm run init:env
+```
 
-# Run database migrations
-npm run migrate
+Start Redis and check `REDIS_URL` in `.env`. If you use PostgreSQL or MySQL, add your [`DATABASE_URL`](/docs/v4/setup/database-setup#quick-configuration) now. The development server runs migrations and seeds on startup.
 
-# Start development server
+```bash
 npm run dev
 ```
 

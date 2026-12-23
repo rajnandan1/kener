@@ -42,6 +42,7 @@
     "devschedule": "vite-node src/lib/server/startup.ts",
     "generate-readme": "node scripts/generate-readme.js",
     "index-docs": "vite-node scripts/index-docs.ts",
+    "init:env": "node scripts/init-env.js",
     "migrate": "vite-node scripts/fix-migration-ext.ts && npx knex migrate:latest",
     "postinstall": "node -e \"require('dotenv').config({ quiet: true }); if (!['postgresql://', 'mysql://'].some(prefix => process.env.DATABASE_URL?.startsWith(prefix))) process.exit(1)\" || npm run check:sqlite || npm run build:sqlite",
     "predev": "npm run seed",

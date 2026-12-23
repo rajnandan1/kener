@@ -162,29 +162,22 @@ Requirements:
 - Node.js `>= 24.14`
 - Redis
 
-Check the [database driver prerequisites](https://kener.ing/docs/v4/setup/deployment#database-driver-prerequisites) before running `npm ci`.
+Start with a clean checkout and follow the [database driver prerequisites](https://kener.ing/docs/v4/setup/deployment#database-driver-prerequisites) for your system. Keep runtime secrets out of the install and build steps.
 
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
-cp .env-min.example .env
-# Configure .env before installing dependencies.
 npm ci
-
-# Start Redis (example)
-docker run -d --name kener-redis -p 6379:6379 redis:7-alpine
-
 npm run build
-npm run start
+npm run init:env
 ```
 
-Set these values in `.env` and replace the example secret with a random string.
+`npm run init:env` creates `.env` with a unique random `KENER_SECRET_KEY`. If you already have a file, the command leaves it intact. [Replace any example key](https://kener.ing/docs/v4/setup/environment-variables#kener-secret-key) before starting Kener.
 
-```dotenv
-KENER_SECRET_KEY=replace_with_a_random_string
-ORIGIN=http://localhost:3000
-REDIS_URL=redis://localhost:6379
-PORT=3000
+Check `ORIGIN` and `REDIS_URL` in `.env`. The defaults are `http://localhost:3000` and `redis://localhost:6379`. For PostgreSQL or MySQL, add your [database URL](https://kener.ing/docs/v4/setup/database-setup#quick-configuration) now.
+
+```bash
+npm run start
 ```
 
 For the full quick start (including local Docker builds and dev mode), see the docs:

@@ -252,9 +252,11 @@ Requirements:
 
 ### Database driver prerequisites {#database-driver-prerequisites}
 
-**PostgreSQL or MySQL** — Set [`DATABASE_URL`](/docs/v4/setup/database-setup#quick-configuration) to a `postgresql://` or `mysql://` URL before running `npm ci`. Kener skips the SQLite check and build. An exported variable takes precedence over `.env`.
+Install dependencies and build in a clean checkout without a runtime `.env` file or exported secrets. On upgrades, keep your existing configuration on the server.
 
-**SQLite (default)** — `npm ci` opens an in-memory database and builds the driver from source only if the bundled binary cannot load. On Linux with glibc, the x64 and arm64 binaries require glibc 2.34 or later and `GLIBCXX_3.4.29` from libstdc++. Alpine uses separate musl binaries.
+**PostgreSQL or MySQL** — To skip SQLite setup on a deployment server, replace `npm ci` below with `DATABASE_URL=postgresql:// npm ci` or `DATABASE_URL=mysql:// npm ci`. The installer only checks the prefix. These values apply to that command alone and contain no credentials.
+
+**SQLite (default) and test environments** — Use the SQLite steps whenever you plan to run `npm test`, regardless of the database you use at runtime. `npm ci` opens an in-memory database and builds the driver from source only if the bundled binary cannot load. On Linux with glibc, the x64 and arm64 binaries require glibc 2.34 or later and `GLIBCXX_3.4.29` from libstdc++. Alpine uses separate musl binaries.
 
 SQLite on 32-bit ARM, ppc64le and older glibc systems needs Python 3, `make` and a C++20 compiler that accepts `-std=c++20` (GCC 10 or later). Use the install command for your system in place of the plain `npm ci` below.
 
@@ -273,22 +275,20 @@ If you switch to SQLite later, run `npm run check:sqlite` before migrating. Use 
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
-cp .env-min.example .env
-# Configure .env before installing dependencies.
 npm ci
 npm run build
-npm run start
 ```
 
-Minimum `.env`:
+On a new server, generate `.env` with a unique random `KENER_SECRET_KEY`. The command refuses to overwrite an existing file. If you already have one, [replace any example key](/docs/v4/setup/environment-variables#kener-secret-key) before startup.
 
-```dotenv
-KENER_SECRET_KEY=replace_with_a_random_string
-ORIGIN=https://status.example.com
-REDIS_URL=redis://localhost:6379
-PORT=3000
-# Optional (defaults to SQLite):
-# DATABASE_URL=sqlite://./database/kener.sqlite.db
+```bash
+npm run init:env
+```
+
+Set `ORIGIN` to your public URL and `REDIS_URL` to your Redis address in `.env`. For PostgreSQL or MySQL, supply the real [`DATABASE_URL`](/docs/v4/setup/database-setup#quick-configuration) at runtime, before migrations or startup. Leave it unset for SQLite.
+
+```bash
+npm run start
 ```
 
 ## Healthcheck URL {#healthcheck-url}
