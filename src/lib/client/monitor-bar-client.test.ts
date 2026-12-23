@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("$app/environment", () => ({ browser: true }));
 vi.mock("$app/paths", () => ({ base: "", resolve: (path: string) => path }));
 
-import { clearMonitorBarCache, requestMonitorBar } from "./monitor-bar-client";
+import { clearMonitorBarCache, clearMonitorBarCacheForTag, requestMonitorBar } from "./monitor-bar-client";
 
 const END = 1773201600;
 const fetchBars = vi.fn(async (url: string) => {
@@ -45,5 +45,18 @@ it("asks for all monitors of one timezone in one request", async () => {
   expect((await request()).map((bars) => bars.name)).toEqual(names);
   expect(fetchBars.mock.calls).toEqual([
     [`/dashboard-apis/monitor-bars?tags=api%2Cdb&endOfDayTodayAtTz=${END}&days=30&timezone=America%2FNew_York`],
+  ]);
+});
+
+it("evicts only the given monitor's bars", async () => {
+  const request = () => Promise.all(["api", "db"].map((tag) => requestMonitorBar(tag, 30, END, "UTC")));
+  await request();
+
+  clearMonitorBarCacheForTag("api");
+  await request();
+
+  expect(fetchBars.mock.calls.map(([url]) => new URL(url, "http://localhost").searchParams.get("tags"))).toEqual([
+    "api,db",
+    "api",
   ]);
 });

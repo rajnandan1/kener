@@ -42,8 +42,8 @@ When multiple monitor statuses collapse into one overall status (the page banner
 
 From **Manage → Embed**, you can generate:
 
-- **Status Bar** embed for a monitor
-- **Latency Chart** embed for a monitor
+- **Status Bar** embed for a monitor (for [SSL monitors](/docs/v4/monitors/ssl#status-page), shows certificate status, uptime, and time remaining above the daily status bars)
+- **Latency Chart** embed for a monitor (for SSL monitors, charts TLS handshake time)
 - **Live Events** embed (incidents + maintenances)
 
 You can copy output as `iframe` or `script`.

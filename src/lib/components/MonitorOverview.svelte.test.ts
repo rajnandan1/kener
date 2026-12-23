@@ -6,7 +6,11 @@ import { timezone } from "$lib/stores/timezone";
 import MonitorOverview from "./MonitorOverview.svelte";
 
 const { requestMonitorBar } = vi.hoisted(() => ({ requestMonitorBar: vi.fn() }));
-vi.mock("$lib/client/monitor-bar-client", () => ({ requestMonitorBar, clearMonitorBarCache: vi.fn() }));
+vi.mock("$lib/client/monitor-bar-client", () => ({
+  requestMonitorBar,
+  clearMonitorBarCache: vi.fn(),
+  clearMonitorBarCacheForTag: vi.fn(),
+}));
 
 const answer = (uptime: string) => ({ uptime, uptimeData: [] }) as unknown as MonitorBarResponse;
 
@@ -67,5 +71,32 @@ describe("MonitorOverview", () => {
     expect(screen.container.textContent).not.toContain("11%");
     second.resolve(answer("99"));
     await expect.element(screen.getByText("99%")).toBeInTheDocument();
+  });
+
+  it("refetches and clears group data when navigating to an SSL member monitor", async () => {
+    const sslPending = Promise.withResolvers<MonitorBarResponse>();
+    requestMonitorBar.mockResolvedValueOnce(answer("95.5")).mockReturnValueOnce(sslPending.promise);
+
+    const screen = await render(MonitorOverview, { monitorTag: "core-group", monitorType: "GROUP" });
+    await expect.element(screen.getByText("95.5%")).toBeInTheDocument();
+
+    await screen.rerender({ monitorTag: "edge-ssl", monitorType: "SSL" });
+    expect(screen.container.textContent).not.toContain("95.5%");
+    expect(screen.container.textContent).not.toContain("UNKNOWN");
+
+    sslPending.resolve({
+      uptime: "99.98",
+      uptimeData: [],
+      monitorType: "SSL",
+      sslExpiresAt: Date.now() + 30 * 86_400_000,
+      sslTrusted: true,
+      issuerCn: "R11",
+      issuerO: "Let's Encrypt",
+    } as unknown as MonitorBarResponse);
+
+    await expect.element(screen.getByText("SECURED")).toBeInTheDocument();
+    expect(screen.container.textContent).toContain("99.98%");
+    expect(screen.container.textContent).toContain("CN=R11");
+    expect(screen.container.textContent).not.toContain("Latency Trend");
   });
 });

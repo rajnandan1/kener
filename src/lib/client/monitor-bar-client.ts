@@ -105,3 +105,11 @@ export const requestMonitorBar = (
 export const clearMonitorBarCache = (): void => {
   cache.clear();
 };
+
+/** Evict cached entries for one monitor, keeping every other monitor's bars */
+export const clearMonitorBarCacheForTag = (tag: string): void => {
+  const prefix = `${tag}:`;
+  for (const key of cache.keys()) {
+    if (key.startsWith(prefix)) cache.delete(key);
+  }
+};
