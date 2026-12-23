@@ -99,7 +99,7 @@ Open `http://localhost:3000`.
 > [!IMPORTANT]
 > Set a strong `KENER_SECRET_KEY` and set `ORIGIN` to your public URL before starting for the first time.
 
-Use `docker-compose.dev.yml` when you want to build from local source instead of pulling the published image:
+For local Docker builds, [restrict the development Redis port](https://kener.ing/docs/v4/getting-started/quick-start#docker-build-from-local-source-optional) before starting the stack.
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d --build
@@ -162,17 +162,17 @@ Requirements:
 - Node.js `>= 24.14`
 - Redis
 
-Start with a clean checkout and follow the [database driver prerequisites](https://kener.ing/docs/v4/setup/deployment#database-driver-prerequisites) for your system. Keep runtime secrets out of the install and build steps.
+Follow the [database driver prerequisites](https://kener.ing/docs/v4/setup/deployment#database-driver-prerequisites) and build in a clean checkout without runtime secrets.
 
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
 npm ci
 npm run build
-npm run init:env
 ```
 
-`npm run init:env` creates `.env` with a unique random `KENER_SECRET_KEY`. If you already have a file, the command leaves it intact. [Replace any example key](https://kener.ing/docs/v4/setup/environment-variables#kener-secret-key) before starting Kener.
+- **New installation** — Run `npm run init:env` to create `.env` with a unique random `KENER_SECRET_KEY`. It leaves existing files intact.
+- **Upgrade** — Reuse your existing configuration, [replace any example key](https://kener.ing/docs/v4/setup/environment-variables#kener-secret-key) and [preserve your SQLite database](https://kener.ing/docs/v4/setup/deployment#sqlite-upgrades) before starting in the new checkout.
 
 Check `ORIGIN` and `REDIS_URL` in `.env`. The defaults are `http://localhost:3000` and `redis://localhost:6379`. For PostgreSQL or MySQL, add your [database URL](https://kener.ing/docs/v4/setup/database-setup#quick-configuration) now.
 

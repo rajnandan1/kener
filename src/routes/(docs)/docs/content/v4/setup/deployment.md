@@ -252,7 +252,7 @@ Requirements:
 
 ### Database driver prerequisites {#database-driver-prerequisites}
 
-Install dependencies and build in a clean checkout without a runtime `.env` file or exported secrets. On upgrades, keep your existing configuration on the server.
+Install dependencies and build in a clean checkout without a runtime `.env` file or exported secrets. On upgrades, reuse your existing configuration after the build and [preserve your SQLite database](#sqlite-upgrades) before starting Kener.
 
 **PostgreSQL or MySQL** — To skip SQLite setup on a deployment server, replace `npm ci` below with `DATABASE_URL=postgresql:// npm ci` or `DATABASE_URL=mysql:// npm ci`. The installer only checks the prefix. These values apply to that command alone and contain no credentials.
 
@@ -270,7 +270,7 @@ If SQLite needs compilation and your server has no compiler, run `npm ci` and `n
 
 If you switch to SQLite later, run `npm run check:sqlite` before migrating. Use `npm run build:sqlite` with the same compiler settings to rebuild and verify the driver if needed.
 
-### Build and start Kener {#build-and-start-kener}
+### Build and configure Kener {#build-and-start-kener}
 
 ```bash
 git clone https://github.com/rajnandan1/kener.git
@@ -279,13 +279,23 @@ npm ci
 npm run build
 ```
 
-On a new server, generate `.env` with a unique random `KENER_SECRET_KEY`. The command refuses to overwrite an existing file. If you already have one, [replace any example key](/docs/v4/setup/environment-variables#kener-secret-key) before startup.
+For a **new installation only**, generate `.env` with a unique random `KENER_SECRET_KEY`. The command refuses to overwrite an existing file. If you already have one, [replace any example key](/docs/v4/setup/environment-variables#kener-secret-key) before startup.
 
 ```bash
 npm run init:env
 ```
 
-Set `ORIGIN` to your public URL and `REDIS_URL` to your Redis address in `.env`. For PostgreSQL or MySQL, supply the real [`DATABASE_URL`](/docs/v4/setup/database-setup#quick-configuration) at runtime, before migrations or startup. Leave it unset for SQLite.
+Set `ORIGIN` to your public URL and `REDIS_URL` to your Redis address in `.env`. For PostgreSQL or MySQL, supply the real [`DATABASE_URL`](/docs/v4/setup/database-setup#quick-configuration) at runtime, before migrations or startup. A new SQLite installation can leave it unset.
+
+### SQLite upgrades {#sqlite-upgrades}
+
+Kener resolves the default `./database/kener.sqlite.db` and other relative paths from its working directory. Git omits the database, so starting in a new checkout can create an empty instance.
+
+1. Block public access and stop Kener. Use the SQLite CLI's `.backup` command to save the existing database to a new file outside both checkouts.
+2. Keep the existing private `KENER_SECRET_KEY`. Set `DATABASE_URL` to an [absolute SQLite URL](/docs/v4/setup/database-setup#sqlite) pointing to the existing file, or restore the backup at the same relative path in the new checkout. Verify that the file exists and Kener can write to it and its directory.
+3. Keep public access blocked through startup. Sign in with an existing administrator account and confirm that your users and monitors are present before restoring access. If you see **Create Admin Account**, stop Kener and check the database path.
+
+### Start Kener {#start-kener}
 
 ```bash
 npm run start

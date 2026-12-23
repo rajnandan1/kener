@@ -39,9 +39,9 @@ The tests use SQLite even when you run Kener on PostgreSQL or MySQL. Follow the 
    ```bash
    npm run init:env
    ```
-4. Start Redis and the development server.
+4. If Redis isn't running, start it with its port bound to localhost. Then start the development server.
    ```bash
-   docker compose -f docker-compose.dev.yml up -d redis
+   docker run -d --name kener-redis -p 127.0.0.1:6379:6379 redis:7-alpine
    npm run dev
    ```
 5. Open [http://localhost:3000](http://localhost:3000) in your browser.

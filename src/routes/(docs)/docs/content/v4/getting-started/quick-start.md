@@ -26,7 +26,7 @@ Kener will be available at `http://localhost:3000`.
 
 ### Build from local source (optional) {#docker-build-from-local-source-optional}
 
-Use this if you want to test your local changes in Docker:
+Before starting the stack, remove the Redis service's `ports` entry in `docker-compose.dev.yml` if only Kener needs Redis. The Kener container uses `redis://redis:6379` on the Compose network. If host tools also need Redis, change the port mapping to `127.0.0.1:6379:6379` to limit it to localhost.
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d --build
