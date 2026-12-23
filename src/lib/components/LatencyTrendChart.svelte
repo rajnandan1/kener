@@ -1,6 +1,6 @@
 <script lang="ts">
   import { AreaChart, Area, LinearGradient } from "layerchart";
-  import { curveCatmullRom } from "d3-shape";
+  import { curveMonotoneX } from "d3-shape";
   import { scaleTime } from "d3-scale";
   import * as Chart from "$lib/components/ui/chart/index.js";
   import { t } from "$lib/stores/i18n";
@@ -55,7 +55,7 @@
         ]}
         props={{
           area: {
-            curve: curveCatmullRom,
+            curve: curveMonotoneX,
             "fill-opacity": 0.4,
             line: { class: "stroke-1" }
           },

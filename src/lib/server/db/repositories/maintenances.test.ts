@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import knex, { type Knex } from "knex";
 import { MaintenancesRepository } from "./maintenances";
 
@@ -257,5 +257,171 @@ describe("MaintenancesRepository public maintenance lists with a hidden monitor"
     } finally {
       db.removeListener("query", countQuery);
     }
+  });
+});
+
+describe("upcoming list shows a recurring maintenance once, at its next date", () => {
+  const ts = 1000;
+  const day = 24 * 60 * 60;
+  let db: Knex;
+  let repo: MaintenancesRepository;
+
+  const addMaintenance = async (id: number, tags: string[], isGlobal = "NO") => {
+    await db("maintenances").insert({ id, title: `Maintenance ${id}`, is_global: isGlobal });
+    if (tags.length > 0) {
+      await db("maintenance_monitors").insert(
+        tags.map((monitor_tag) => ({ maintenance_id: id, monitor_tag, monitor_impact: "MAINTENANCE" })),
+      );
+    }
+  };
+  const addEvent = (id: number, maintenanceId: number, start: number, status = "SCHEDULED") =>
+    db("maintenances_events").insert({
+      id,
+      maintenance_id: maintenanceId,
+      start_date_time: start,
+      end_date_time: start + 3600,
+      status,
+    });
+  const upcoming = async (limit = 5) =>
+    (await repo.getUpcomingMaintenanceEventsForMonitorList(ts, ["api", "web", "db"], limit, 7)).map((event) => ({
+      id: event.id,
+      monitors: event.monitors.map((m) => m.monitor_tag).sort(),
+    }));
+
+  beforeAll(async () => {
+    db = knex({
+      client: "better-sqlite3",
+      connection: { filename: ":memory:" },
+      useNullAsDefault: true,
+    });
+    await db.schema.createTable("monitors", (table) => {
+      table.string("tag").primary();
+      table.string("name").notNullable();
+      table.string("image");
+      table.string("is_hidden").defaultTo("NO").notNullable();
+    });
+    await db.schema.createTable("maintenances", (table) => {
+      table.integer("id").primary();
+      table.string("title").notNullable();
+      table.string("description");
+      table.string("status").defaultTo("ACTIVE");
+      table.string("is_global").defaultTo("NO");
+    });
+    await db.schema.createTable("maintenances_events", (table) => {
+      table.integer("id").primary();
+      table.integer("maintenance_id").notNullable();
+      table.integer("start_date_time").notNullable();
+      table.integer("end_date_time").notNullable();
+      table.string("status").defaultTo("ONGOING");
+      table.timestamps(true, true);
+    });
+    await db.schema.createTable("maintenance_monitors", (table) => {
+      table.integer("maintenance_id").notNullable();
+      table.string("monitor_tag").notNullable();
+      table.string("monitor_impact");
+    });
+    await db("monitors").insert([
+      { tag: "api", name: "API", is_hidden: "NO" },
+      { tag: "web", name: "Web", is_hidden: "NO" },
+      { tag: "db", name: "DB", is_hidden: "NO" },
+    ]);
+    repo = new MaintenancesRepository(db);
+  });
+
+  beforeEach(async () => {
+    for (const table of ["maintenance_monitors", "maintenances_events", "maintenances"]) {
+      await db(table).del();
+    }
+  });
+
+  afterAll(async () => {
+    await db.destroy();
+  });
+
+  it("lists a daily maintenance once, so a one-time maintenance is not pushed out of the limit", async () => {
+    await addMaintenance(1, ["api"]);
+    for (const k of [1, 2, 3, 4, 5]) await addEvent(100 + k, 1, ts + k * day);
+    await addMaintenance(2, ["api"]);
+    await addEvent(201, 2, ts + 2 * day + 1000);
+    expect(await upcoming()).toEqual([
+      { id: 101, monitors: ["api"] },
+      { id: 201, monitors: ["api"] },
+    ]);
+  });
+
+  it("shows the event after a cancelled next event", async () => {
+    await addMaintenance(1, ["api"]);
+    await addEvent(101, 1, ts + day, "CANCELLED");
+    await addEvent(102, 1, ts + 2 * day);
+    await addEvent(103, 1, ts + 3 * day);
+    expect(await upcoming()).toEqual([{ id: 102, monitors: ["api"] }]);
+  });
+
+  it("shows the next event when it is READY", async () => {
+    await addMaintenance(1, ["api"]);
+    await addEvent(101, 1, ts + day, "READY");
+    await addEvent(102, 1, ts + 2 * day);
+    expect(await upcoming()).toEqual([{ id: 101, monitors: ["api"] }]);
+  });
+
+  it("shows the next future event while an earlier event of the same maintenance is ONGOING", async () => {
+    await addMaintenance(1, ["api"]);
+    await addEvent(101, 1, ts - 3600, "ONGOING");
+    await addEvent(102, 1, ts + day);
+    await addEvent(103, 1, ts + 2 * day);
+    expect(await upcoming()).toEqual([{ id: 102, monitors: ["api"] }]);
+  });
+
+  it("shows the next future event when an earlier SCHEDULED event of the same maintenance has already started", async () => {
+    await addMaintenance(1, ["api"]);
+    await addEvent(101, 1, ts - 3600);
+    await addEvent(102, 1, ts + day);
+    await addEvent(103, 1, ts + 2 * day);
+    expect(await upcoming()).toEqual([{ id: 102, monitors: ["api"] }]);
+  });
+
+  it("lists each of two recurring maintenances once", async () => {
+    await addMaintenance(1, ["api"]);
+    await addEvent(101, 1, ts + day);
+    await addEvent(102, 1, ts + 2 * day);
+    await addMaintenance(3, ["web"]);
+    await addEvent(301, 3, ts + day + 100);
+    await addEvent(302, 3, ts + 2 * day + 100);
+    expect(await upcoming()).toEqual([
+      { id: 101, monitors: ["api"] },
+      { id: 301, monitors: ["web"] },
+    ]);
+  });
+
+  it("lists a global recurring maintenance once, with no monitors", async () => {
+    await addMaintenance(4, [], "YES");
+    await addEvent(401, 4, ts + day);
+    await addEvent(402, 4, ts + 2 * day);
+    expect(await upcoming()).toEqual([{ id: 401, monitors: [] }]);
+  });
+
+  it("lists a recurring maintenance on three monitors once, with all three monitors", async () => {
+    await addMaintenance(5, ["api", "web", "db"]);
+    await addEvent(501, 5, ts + day);
+    await addEvent(502, 5, ts + 2 * day);
+    expect(await upcoming()).toEqual([{ id: 501, monitors: ["api", "db", "web"] }]);
+  });
+
+  it("keeps one-time maintenances in start order, as before", async () => {
+    await addMaintenance(6, ["api"]);
+    await addEvent(601, 6, ts + 2 * day);
+    await addMaintenance(7, ["web"]);
+    await addEvent(701, 7, ts + day);
+    expect(await upcoming()).toEqual([
+      { id: 701, monitors: ["web"] },
+      { id: 601, monitors: ["api"] },
+    ]);
+  });
+
+  it("keeps only the lower id when two events of one maintenance start at the same time", async () => {
+    await addMaintenance(8, ["api"]);
+    await addEvent(802, 8, ts + day);
+    await addEvent(801, 8, ts + day);
+    expect(await upcoming()).toEqual([{ id: 801, monitors: ["api"] }]);
   });
 });
