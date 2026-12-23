@@ -38,7 +38,11 @@ Footer content is rendered as HTML on the public page.
 
 ## Colors and fonts {#colors-and-fonts}
 
-Color settings feed CSS variables for status/accent colors in the public layout. Font settings:
+Color settings feed CSS variables for status/accent colors in the public layout.
+
+Status bars and per-minute squares are drawn on a canvas, so they do not use CSS variables: in dark mode they use the dark status colors, or the light ones when no dark set is saved.
+
+Font settings:
 
 - load `font.cssSrc` as stylesheet
 - set `--font-family`
