@@ -165,6 +165,7 @@ Maintenances are visible to users on your public status page:
 
 - Shown on the home page
 - Displays upcoming events (configurable days ahead)
+- A recurring maintenance appears once, with its next date only
 - Shows affected monitors and maintenance window
 
 ### Ongoing Maintenances {#ongoing-maintenances}
@@ -197,7 +198,7 @@ Kener runs a scheduler every hour that:
 
 - Events generated for next 7 days
 - Hourly scheduler keeps the 7-day window rolling
-- Ensures users always see upcoming occurrences
+- Ensures users always see the next upcoming occurrence
 
 ## Maintenance Duration {#maintenance-duration}
 

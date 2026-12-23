@@ -393,6 +393,7 @@ Users see events on the public status page:
 **Upcoming Maintenances:**
 
 - Listed in separate section
+- A recurring maintenance appears once, with its next date only
 - Shows start time and affected services
 - Countdown to start
 
