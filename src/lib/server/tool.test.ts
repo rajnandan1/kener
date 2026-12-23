@@ -187,7 +187,7 @@ describe("UptimeCalculator", () => {
     ];
     expect(UptimeCalculator(data)).toEqual({
       uptime: "90", // (80 up + 0 maintenance + 10 degraded) / 100 total
-      avgLatency: "150ms", // (100 + 200) / 2
+      avgLatency: "160ms", // (100 * 40 checks + 200 * 60 checks) / 100 checks
       maxLatency: "300ms",
       minLatency: "50ms",
     });
@@ -220,6 +220,35 @@ describe("UptimeCalculator", () => {
     const result = UptimeCalculator(data);
     expect(result.uptime).toBe("100");
     expect(result.avgLatency).toBe("100ms"); // (0 + 100) / 1 entry with latency > 0
+  });
+
+  it("weights each day's latency by its number of checks", () => {
+    // 89 full days at 100ms (1440 checks each) and 10 checks today at 1000ms
+    const full = Array.from({ length: 89 }, () =>
+      day({ countOfUp: 1440, avgLatency: 100, maxLatency: 100, minLatency: 100 }),
+    );
+    const today = day({ countOfUp: 10, avgLatency: 1000, maxLatency: 1000, minLatency: 1000 });
+    // (89 * 1440 * 100 + 10 * 1000) / (89 * 1440 + 10) = 100.07
+    expect(UptimeCalculator([...full, today]).avgLatency).toBe("100ms");
+  });
+
+  it("returns the same latency for one entry, whatever its number of checks", () => {
+    const cases: [avgLatency: number, checks: number, expected: string][] = [
+      [123.4, 7, "123ms"],
+      [999.6, 1440, "1000ms"],
+      [2500, 1, "2.50s"],
+      [70000, 1440, "1.17m"],
+    ];
+    for (const [avgLatency, checks, expected] of cases) {
+      expect(UptimeCalculator([day({ countOfUp: checks, avgLatency })]).avgLatency).toBe(expected);
+    }
+  });
+
+  it("keeps the old latency when an entry with latency has no checks", () => {
+    expect(UptimeCalculator([day({ avgLatency: 50 })]).avgLatency).toBe("50ms");
+    // An entry with no checks adds no weight next to an entry that has checks.
+    const data = [day({ avgLatency: 50 }), day({ countOfUp: 10, avgLatency: 100 })];
+    expect(UptimeCalculator(data).avgLatency).toBe("100ms");
   });
 });
 
