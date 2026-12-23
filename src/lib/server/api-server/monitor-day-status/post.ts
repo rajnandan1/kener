@@ -88,6 +88,7 @@ export default async function post(req: APIServerRequest): Promise<Response> {
     countOfDegraded: degradedCount,
     countOfMaintenance: maintenanceCount,
     avgLatency: 0,
+    latencyCount: 0,
     maxLatency: 0,
     minLatency: 0,
   };

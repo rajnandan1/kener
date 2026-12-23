@@ -36,7 +36,7 @@
     error = null;
 
     try {
-      const url = `?tag=${data.monitorTag}&endOfDayTodayAtTz=${data.endOfDayTodayAtTz}&days=${data.days}`;
+      const url = `?tag=${data.monitorTag}&endOfDayTodayAtTz=${data.endOfDayTodayAtTz}&days=${data.days}&timezone=${encodeURIComponent(data.localTz)}`;
       const response = await fetch(clientResolver(resolve, "/dashboard-apis/monitor-bar") + url);
 
       if (!response.ok) {

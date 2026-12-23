@@ -54,6 +54,20 @@ describe("GET /dashboard-apis/monitor-bars query parsing", () => {
     expect(mockedCounts).toHaveBeenCalledWith(["a"], 1788780000 - 90 * 86400, 86400, 90);
   });
 
+  it("asks once per run of equal days, and once when no clock change is in the window", async () => {
+    const end = Date.parse("2026-03-10T00:00:00-04:00") / 1000;
+    await get(request(`tags=a&days=5&endOfDayTodayAtTz=${end}&timezone=America/New_York`));
+    expect(mockedCounts.mock.calls).toEqual([
+      [["a"], Date.parse("2026-03-05T00:00:00-05:00") / 1000, 86400, 3],
+      [["a"], Date.parse("2026-03-08T00:00:00-05:00") / 1000, 82800, 1],
+      [["a"], Date.parse("2026-03-09T00:00:00-04:00") / 1000, 86400, 1],
+    ]);
+
+    mockedCounts.mockClear();
+    await get(request(`tags=a&days=90&endOfDayTodayAtTz=${end}&timezone=Asia/Tokyo`));
+    expect(mockedCounts).toHaveBeenCalledTimes(1);
+  });
+
   it("accepts integer params surrounded by whitespace", async () => {
     const res = await get(request("tags=a&days=%2030%20&endOfDayTodayAtTz=%201788780000%20"));
     expect(res.status).toBe(200);

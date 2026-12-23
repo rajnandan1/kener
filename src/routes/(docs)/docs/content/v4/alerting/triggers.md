@@ -32,7 +32,7 @@ Trigger bodies/subjects can use Mustache variables. Use the canonical list in [T
 
 ## Secret handling {#secret-handling}
 
-Use `$VAR_NAME` for runtime environment substitution in URL, headers, and body.
+Use `$VAR_NAME` for runtime environment substitution in URL, headers, and body. Kener reads it from the environment variable `KENER_VAR_VAR_NAME`, for example `$API_TOKEN` from `KENER_VAR_API_TOKEN`. See [custom variables](/docs/v4/setup/environment-variables#custom-variables).
 
 Examples:
 

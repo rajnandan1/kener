@@ -52,7 +52,7 @@ class HeartbeatCall {
       };
     }
 
-    if (diffInMs > degradedThresholdMs) {
+    if (this.monitor.type_data?.disableDegraded !== true && diffInMs > degradedThresholdMs) {
       return {
         status: GC.DEGRADED,
         latency: diffInMs,
