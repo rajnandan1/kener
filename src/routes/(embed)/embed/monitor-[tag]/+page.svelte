@@ -27,7 +27,9 @@
   let overviewData = $state<MonitorBarResponse | null>(null);
   let error = $state<string | null>(null);
   let sslFetchedValidExpiry = $state<number | null>(null);
-  let sslRefetchedExpiry = $state<number | null>(null);
+  // Expired expiry still awaiting a renewed certificate; responses without metadata keep it pending.
+  let sslPendingRenewal = $state<number | null>(null);
+  let sslRefreshing = $state(false);
   let sslSettledTick = $state<number | null>(null);
 
   const localTz = $derived(data.localTz || "UTC");
@@ -49,6 +51,7 @@
     const wasKnownValid = exp !== null && sslFetchedValidExpiry === exp;
     overviewData = next;
     sslFetchedValidExpiry = typeof exp === "number" && (exp > startedAtMs || wasKnownValid) ? exp : null;
+    if (typeof exp === "number" && exp > startedAtMs) sslPendingRenewal = null;
   }
 
   function monitorBarUrl(endOfDay = data.endOfDayTodayAtTz) {
@@ -77,24 +80,19 @@
     }
   }
 
-  // Unless the response carries a new expiry, sslRefetchedExpiry is released and
-  // sslSettledTick holds the retry until a later clock tick.
-  async function refreshSslMetadata(targetExpiry: number) {
+  // sslSettledTick holds the next attempt until a later clock tick while the renewal is still pending.
+  async function refreshSslMetadata() {
     const startedAtMs = Date.now();
-    let applied = false;
     try {
       const response = await fetch(monitorBarUrl(getEndOfDayAtTz(localTz)));
       if (response.ok) {
         applyOverviewData(await response.json(), startedAtMs);
-        applied = true;
       }
     } catch (e) {
       console.error("Failed to refresh SSL monitor data:", e);
     } finally {
-      if (sslRefetchedExpiry === targetExpiry && (!applied || sslExpiresAt === targetExpiry)) {
-        sslSettledTick = sslNowMs;
-        sslRefetchedExpiry = null;
-      }
+      sslSettledTick = sslNowMs;
+      sslRefreshing = false;
     }
   }
 
@@ -106,21 +104,16 @@
   });
 
   $effect(() => {
-    if (
-      !loading &&
-      isSslMonitor &&
-      sslExpiresAt !== null &&
-      sslFetchedValidExpiry === sslExpiresAt &&
-      sslRefetchedExpiry !== sslExpiresAt &&
-      sslSettledTick !== sslNowMs &&
-      sslNowMs >= sslExpiresAt
-    ) {
-      const targetExpiry = sslExpiresAt;
-      sslRefetchedExpiry = targetExpiry;
-      untrack(() => {
-        void refreshSslMetadata(targetExpiry);
-      });
-    }
+    if (loading || !isSslMonitor || sslRefreshing || sslSettledTick === sslNowMs) return;
+    const justExpired =
+      sslExpiresAt !== null && sslFetchedValidExpiry === sslExpiresAt && sslNowMs >= sslExpiresAt ? sslExpiresAt : null;
+    const targetExpiry = sslPendingRenewal ?? justExpired;
+    if (targetExpiry === null) return;
+    sslPendingRenewal = targetExpiry;
+    sslRefreshing = true;
+    untrack(() => {
+      void refreshSslMetadata();
+    });
   });
 </script>
 
