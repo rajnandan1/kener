@@ -28,7 +28,7 @@
   let error = $state<string | null>(null);
   let sslFetchedValidExpiry = $state<number | null>(null);
   let sslRefetchedExpiry = $state<number | null>(null);
-  let sslFailedTick = $state<number | null>(null);
+  let sslSettledTick = $state<number | null>(null);
 
   const localTz = $derived(data.localTz || "UTC");
 
@@ -77,8 +77,9 @@
     }
   }
 
-  // A failed refresh releases sslRefetchedExpiry; sslFailedTick holds the retry until the next clock tick.
-  async function refreshSslMetadata(targetExpiry: number, tick: number) {
+  // Unless the response carries a new expiry, sslRefetchedExpiry is released and
+  // sslSettledTick holds the retry until a later clock tick.
+  async function refreshSslMetadata(targetExpiry: number) {
     const startedAtMs = Date.now();
     let applied = false;
     try {
@@ -90,8 +91,8 @@
     } catch (e) {
       console.error("Failed to refresh SSL monitor data:", e);
     } finally {
-      if (!applied && sslRefetchedExpiry === targetExpiry) {
-        sslFailedTick = tick;
+      if (sslRefetchedExpiry === targetExpiry && (!applied || sslExpiresAt === targetExpiry)) {
+        sslSettledTick = sslNowMs;
         sslRefetchedExpiry = null;
       }
     }
@@ -111,14 +112,13 @@
       sslExpiresAt !== null &&
       sslFetchedValidExpiry === sslExpiresAt &&
       sslRefetchedExpiry !== sslExpiresAt &&
-      sslFailedTick !== sslNowMs &&
+      sslSettledTick !== sslNowMs &&
       sslNowMs >= sslExpiresAt
     ) {
       const targetExpiry = sslExpiresAt;
-      const tick = sslNowMs;
       sslRefetchedExpiry = targetExpiry;
       untrack(() => {
-        void refreshSslMetadata(targetExpiry, tick);
+        void refreshSslMetadata(targetExpiry);
       });
     }
   });

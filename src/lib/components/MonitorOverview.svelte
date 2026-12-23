@@ -46,7 +46,7 @@
   let error = $state<string | null>(null);
   let sslFetchedValidExpiry = $state<number | null>(null);
   let sslRefetchedExpiry = $state<number | null>(null);
-  let sslFailedTick = $state<number | null>(null);
+  let sslSettledTick = $state<number | null>(null);
 
   // All possible day range options (ascending)
   const allDayOptions = [1, 7, 14, 30, 60, 90];
@@ -141,9 +141,9 @@
     }
   }
 
-  // Runs only when idle and does not increment latestRequest. A failed or superseded refresh
-  // releases sslRefetchedExpiry; sslFailedTick holds the retry until the next clock tick.
-  async function refreshSslMetadata(targetExpiry: number, tick: number) {
+  // Runs only when idle and does not increment latestRequest. Unless the response carries a new
+  // expiry, sslRefetchedExpiry is released and sslSettledTick holds the retry until a later clock tick.
+  async function refreshSslMetadata(targetExpiry: number) {
     clearMonitorBarCacheForTag(monitorTag);
     const tz = $selectedTimezone;
     const days = dayOptions[selectedDayIndex]?.days ?? maxDays;
@@ -153,14 +153,15 @@
     try {
       const next = await requestMonitorBar(monitorTag, days, getEndOfDayAtTz(tz), tz);
       if (request === latestRequest) {
+        error = null;
         applyOverviewData(next, startedAtMs);
         applied = true;
       }
     } catch (e) {
       console.error("Failed to refresh SSL monitor data:", e);
     } finally {
-      if (!applied && sslRefetchedExpiry === targetExpiry) {
-        sslFailedTick = tick;
+      if (sslRefetchedExpiry === targetExpiry && (!applied || sslExpiresAt === targetExpiry)) {
+        sslSettledTick = sslNowMs;
         sslRefetchedExpiry = null;
       }
     }
@@ -193,7 +194,7 @@
         overviewData = null;
         sslFetchedValidExpiry = null;
         sslRefetchedExpiry = null;
-        sslFailedTick = null;
+        sslSettledTick = null;
       }
       const days = dayOptions[selectedDayIndex]?.days ?? maxDays;
       fetchData(tag, days, getEndOfDayAtTz(tz), tz);
@@ -207,14 +208,13 @@
       sslExpiresAt !== null &&
       sslFetchedValidExpiry === sslExpiresAt &&
       sslRefetchedExpiry !== sslExpiresAt &&
-      sslFailedTick !== sslNowMs &&
+      sslSettledTick !== sslNowMs &&
       sslNowMs >= sslExpiresAt
     ) {
       const targetExpiry = sslExpiresAt;
-      const tick = sslNowMs;
       sslRefetchedExpiry = targetExpiry;
       untrack(() => {
-        void refreshSslMetadata(targetExpiry, tick);
+        void refreshSslMetadata(targetExpiry);
       });
     }
   });
