@@ -1,9 +1,9 @@
 <script lang="ts">
   import { page } from "$app/state";
-  import { adminLocaleTag, translateAdmin } from "$lib/admin-i18n/messages";
 
   function errorText(message: string): string {
-    return translateAdmin(page.data.adminLocale ?? "en", message);
+    const text = page.data.adminErrors?.text;
+    return text && Object.hasOwn(text, message) ? text[message] : message;
   }
 
   // This boundary renders when a route group's layout load fails (e.g. the
@@ -23,7 +23,7 @@
   {/if}
 </svelte:head>
 
-<div class="error-wrap" lang={adminLocaleTag(page.data.adminLocale ?? "en")}>
+<div class="error-wrap" lang={page.data.adminErrors?.lang ?? "en-GB"}>
   <div class="error-card">
     {#if isServerFailure}
       <h1>{errorText("This status page is temporarily unavailable")}</h1>

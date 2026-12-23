@@ -2,11 +2,11 @@ import english from "./en.json";
 import { getAdminLanguage, isAdminLocale, type AdminLocale } from "./languages";
 
 export type { AdminLocale } from "./languages";
-export type AdminMessageValues = Record<string, string | number>;
+import { interpolate, type AdminMessageValues } from "./interpolate";
+export type { AdminMessageValues } from "./interpolate";
 
 const fallbackMessages: Record<string, string> = english;
 const normalize = (message: string): string => message.replace(/\s+/g, " ").trim();
-const placeholder = /\{([a-zA-Z][a-zA-Z0-9_]*)\}/g;
 const patterns = Object.keys(english)
   .filter((message) => /\{[a-zA-Z][a-zA-Z0-9_]*\}/.test(message))
   .sort((a, b) => b.length - a.length)
@@ -19,12 +19,6 @@ const patterns = Object.keys(english)
     });
     return { message, names, expression: new RegExp("^" + expression.replace(/\s+/g, "\\s+") + "$") };
   });
-
-function interpolate(message: string, values: AdminMessageValues): string {
-  return message.replace(placeholder, (token, name: string) =>
-    !Object.hasOwn(values, name) || values[name] === undefined ? token : String(values[name]),
-  );
-}
 
 /** Pure formatting; values are rendered as text by Svelte, never interpreted as HTML. */
 export function translateAdmin(locale: AdminLocale, message: string, values: AdminMessageValues = {}): string {

@@ -1,7 +1,7 @@
 <!-- Test-only: LocalTime needs the Tooltip.Provider that app layouts supply. -->
 <script lang="ts">
   import { untrack } from "svelte";
-  import { createAdminI18n } from "$lib/admin-i18n/context";
+  import { createAdminI18n } from "$lib/admin-i18n/provider";
   import type { AdminLocale } from "$lib/admin-i18n/messages";
   import LanguageSwitcher from "$lib/admin-i18n/LanguageSwitcher.svelte";
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";

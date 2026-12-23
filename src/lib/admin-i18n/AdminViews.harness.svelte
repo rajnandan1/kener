@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createAdminI18n } from "./context";
+  import { createAdminI18n } from "./provider";
   import type { ComponentProps } from "svelte";
   import LanguageSwitcher from "./LanguageSwitcher.svelte";
   import Internationalization from "../../routes/(manage)/manage/app/internationalization/+page.svelte";
@@ -13,6 +13,7 @@
   import type { MonitorRecord } from "$lib/server/types/db";
 
   let { view }: { view: "internationalization" | "alert-logs" | "oidc" | "danger" | "provider" | "badges" } = $props();
+  const alertLogData = { alert_config_id: "1" } as ComponentProps<typeof AlertLogs>["data"];
   createAdminI18n("pl");
 </script>
 
@@ -24,7 +25,7 @@
 {:else if view === "alert-logs"}
   <Toaster />
   <Tooltip.Provider>
-    <AlertLogs data={{ alert_config_id: "1" } as ComponentProps<typeof AlertLogs>["data"]} />
+    <AlertLogs data={alertLogData} />
   </Tooltip.Provider>
 {:else if view === "oidc"}
   <Oidc />

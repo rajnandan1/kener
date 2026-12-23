@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { createAdminI18n } from "$lib/admin-i18n/context";
+  import { createAdminI18n } from "$lib/admin-i18n/provider";
   import type { AdminLocale } from "$lib/admin-i18n/messages";
   import AccountHeader from "./AccountHeader.svelte";
   import KenerNav from "./KenerNav.svelte";

@@ -1,7 +1,6 @@
 @reference "../routes/layout.css";
 
-/* Docs-only prose styling. Every route group's CSS ends up in one file (kit.output.bundleStrategy
-   "single"), so this sheet is scoped to pages that mount <main class="kener-docs">; incident and
+/* Docs-only prose styling. Scope this sheet to pages that mount <main class="kener-docs">; incident and
    maintenance markdown on the status page and /manage also use .prose and must keep their own look. */
 body:has(.kener-docs) {
   /* Custom styles for prose code blocks */

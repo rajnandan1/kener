@@ -1961,7 +1961,7 @@
   "{value1} uploaded successfully": "Przesłano: {value1}",
   "| Eval 'latency' must be a number. Using measured latency instead": "| Wartość 'latency' zwrócona przez skrypt musi być liczbą. Użyto zmierzonego opóźnienia",
   "– a short outage colors the whole bar": "– nawet krótka awaria zmienia kolor całego paska",
-  "– each status fills its share of the bar": "– każdy kolor zajmuje taką część paska, przez jaką dany stan utrzymywał się w ciągu dnia",
+  "– each status fills its share of the bar": "– długość każdego koloru odpowiada czasowi trwania danego stanu",
   "– every day is its own bar with a small gap": "– paski poszczególnych dni oddziela mały odstęp",
   "– the days form one continuous strip": "– kolejne dni tworzą ciągły pasek",
   "“{page}” uses a compact monitor layout, which shows no daily bars. The preview shows how they look on pages with a list or grid layout.": "Na stronie „{page}” monitory mają układ kompaktowy bez pasków dostępności. Podgląd pokazuje, jak paski wyglądają w układzie listy lub siatki.",

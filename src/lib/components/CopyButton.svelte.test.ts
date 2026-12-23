@@ -27,6 +27,8 @@ describe("CopyButton", () => {
     const screen = await render(CopyButton, { text: "copy-me" });
     const copiedTooltip = screen.getByText("Copied");
 
+    await expect.element(screen.getByRole("button", { name: "Copy", exact: true })).toBeVisible();
+
     // Hidden before the click (class-based visibility)
     await expect.element(copiedTooltip).toHaveClass(/opacity-0/);
 
@@ -34,6 +36,12 @@ describe("CopyButton", () => {
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith("copy-me");
     await expect.element(copiedTooltip).toHaveClass(/scale-100/);
+    await expect.element(screen.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+  });
+
+  it("keeps a descriptive public title as the accessible name", async () => {
+    const screen = await render(CopyButton, { text: "example", title: "Copy badge link" });
+    await expect.element(screen.getByRole("button", { name: "Copy badge link" })).toBeVisible();
   });
 
   it("invokes the onclick callback", async () => {

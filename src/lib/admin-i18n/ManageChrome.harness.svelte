@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { createAdminI18n } from "./context";
+  import { createAdminI18n } from "./provider";
   import type { AdminLocale } from "./messages";
   import * as Sidebar from "$lib/components/ui/sidebar/index.js";
   import SettingsIcon from "@lucide/svelte/icons/settings-2";

@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { createAdminI18n } from "$lib/admin-i18n/context";
+  import { createAdminI18n } from "$lib/admin-i18n/provider";
   import "../layout.css";
   import "../kener.css";
   import "../manage.css";

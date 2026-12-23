@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { createAdminI18n, type AdminI18nContext } from "./context";
+  import { createAdminI18n } from "./provider";
+  import { type AdminI18nContext } from "./context";
   import type { AdminLocale } from "./messages";
   import LanguageSwitcher from "./LanguageSwitcher.svelte";
 

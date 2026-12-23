@@ -1,6 +1,7 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { createAdminI18n, getAdminI18n, type AdminI18nContext } from "./context";
+  import { createAdminI18n } from "./provider";
+  import { getAdminI18n, type AdminI18nContext } from "./context";
   import type { AdminLocale } from "./messages";
   import * as Dialog from "$lib/components/ui/dialog/index.js";
   import * as Sheet from "$lib/components/ui/sheet/index.js";

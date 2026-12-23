@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { createAdminI18n } from "$lib/admin-i18n/context";
+  import { createAdminI18n } from "$lib/admin-i18n/provider";
   import LanguageSwitcher from "$lib/admin-i18n/LanguageSwitcher.svelte";
   import ColorPicker from "./ColorPicker.svelte";
   import { Toaster } from "$lib/components/ui/sonner/index.js";

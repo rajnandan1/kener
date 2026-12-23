@@ -2,6 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import { toast } from "svelte-sonner";
 import Customizations from "./+page.svelte";
+import { userEvent } from "vitest/browser";
+import StatusBars from "./StatusBars.harness.svelte";
 
 vi.mock("svelte-sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 // Other cards of the page need these: the editor does not compile here, and tooltips need the app layout
@@ -37,6 +39,25 @@ describe("Customizations Status Bars card", () => {
   afterEach(() => {
     vi.restoreAllMocks();
     vi.clearAllMocks();
+    document.cookie = "kener_admin_locale=; Path=/; Max-Age=0";
+  });
+
+  it("translates the preview and save feedback without changing the saved values", async () => {
+    const saved: unknown[] = [];
+    vi.spyOn(window, "fetch").mockImplementation(async (_url, init) => {
+      const { action, data } = JSON.parse(String(init?.body ?? "{}"));
+      if (action === "getAllSiteData") return Response.json({ barStyle: "FULL", barLayout: "SEPARATED" });
+      if (action === "storeSiteData") saved.push(data);
+      return Response.json([]);
+    });
+    const screen = await render(StatusBars);
+    await expect.element(screen.getByLabelText(/Kalendarz dostępności/)).toBeInTheDocument();
+    await expect.element(screen.getByRole("radio", { name: /Najgorszy stan/ })).toBeChecked();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), "cs");
+    await expect.element(screen.getByLabelText(/Kalendář dostupnosti/)).toBeInTheDocument();
+    await screen.getByRole("button", { name: "Uložit nastavení ukazatelů" }).click();
+    await expect.poll(() => saved).toEqual([{ barLayout: "SEPARATED", barStyle: "FULL" }]);
+    expect(toast.success).toHaveBeenCalledWith("Nastavení ukazatelů dostupnosti bylo uloženo");
   });
 
   it("shows the stored bar color, previews the unsaved choice, and saves it with the layout", async () => {

@@ -6,7 +6,7 @@
   import { UseClipboard } from "$lib/hooks/use-clipboard.svelte.js";
   import Check from "@lucide/svelte/icons/check";
   import type { Snippet } from "svelte";
-  import { t } from "$lib/stores/i18n";
+  import { i18n, t } from "$lib/stores/i18n";
 
   interface Props {
     variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
@@ -21,6 +21,9 @@
   let { variant = "outline", size = "icon-sm", text, onclick, children, class: className, title }: Props = $props();
 
   const clipboard = new UseClipboard({ delay: 1000 });
+
+  const copyLabel = $derived(adminActive ? $adminT("Copy") : title?.trim() || $i18n.translations.Copy || "Copy");
+  const copiedLabel = $derived(adminActive ? $adminT("Copied") : $t("Copied"));
 
   async function handleClick() {
     if (text) {
@@ -37,8 +40,8 @@
   {size}
   class="{className} relative cursor-pointer"
   onclick={handleClick}
-  title={$adminT(String(title ?? ""))}
-  aria-label={adminActive ? $adminT(clipboard.copied ? "Copied" : "Copy") : undefined}
+  title={title && adminActive ? $adminT(title) : title}
+  aria-label={clipboard.copied ? copiedLabel : copyLabel}
 >
   <span
     class="absolute flex items-center transition-all duration-200 ease-out {clipboard.copied
@@ -57,11 +60,11 @@
     {/if}
   </span>
   <span
-    aria-hidden={adminActive || !clipboard.copied}
+    aria-hidden="true"
     class="bg-popover text-popover-foreground absolute bottom-full left-1/2 z-50 mb-2 origin-bottom -translate-x-1/2 rounded-md border px-2 py-1 text-xs shadow-md transition-all duration-200 ease-out {clipboard.copied
       ? 'scale-100 opacity-100'
       : 'pointer-events-none scale-75 opacity-0'}"
   >
-    {adminActive ? $adminT("Copied") : $t("Copied")}
+    {copiedLabel}
   </span>
 </Button>

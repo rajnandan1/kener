@@ -1,5 +1,4 @@
-/* Manage-only overrides. Every route group's CSS ends up in one file (kit.output.bundleStrategy
-   "single"), so this sheet is scoped to pages that mount <main class="kener-manage">. body:has()
+/* Manage-only overrides. Scope this sheet to pages that mount <main class="kener-manage">. body:has()
    rather than a .kener-manage ancestor because bits-ui portals dialogs and popovers to <body>. */
 body:has(.kener-manage) {
   [aria-label="color picker"] input {

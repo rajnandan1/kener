@@ -14,8 +14,9 @@ const config = {
 
   kit: {
     adapter: adapter(),
+    // Keep the account and management dictionaries out of the public status page.
     output: {
-      bundleStrategy: 'single'
+      bundleStrategy: "split",
     },
     paths: {
       base: basePath,
