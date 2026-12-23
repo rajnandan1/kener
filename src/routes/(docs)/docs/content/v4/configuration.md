@@ -74,6 +74,7 @@ Kener supports multiple languages:
 - Spanish (es)
 - French (fr)
 - German (de)
+- Finnish (fi)
 - And more...
 
 Set the default language:
