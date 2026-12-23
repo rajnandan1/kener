@@ -38,14 +38,16 @@ Need full deployment options? See [Deployment](/docs/v4/setup/deployment).
 
 This example uses SQLite. Check the [database driver prerequisites](/docs/v4/setup/deployment#database-driver-prerequisites) before installing. For a new installation, `npm run init:env` creates `.env` with a unique random [`KENER_SECRET_KEY`](/docs/v4/setup/environment-variables#kener-secret-key).
 
+If you ran the Docker quick start locally, run `docker compose stop` in that checkout to free port 3000, then start with `npm ci` below. The default Compose stack doesn't publish Redis on `localhost:6379`.
+
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
 npm ci
 npm run init:env
 
-# Start Redis (if not already running)
-docker run -d --name kener-redis -p 127.0.0.1:6379:6379 redis:7-alpine
+# If you need local Redis, create it once. Later, use docker start kener-redis-local.
+docker run -d --name kener-redis-local -p 127.0.0.1:6379:6379 redis:7-alpine
 
 npm run dev
 ```
