@@ -3,6 +3,10 @@ export function IsValidURL(url: string): boolean {
   return regex.test(url);
 }
 
+export function IsHttpOrigin(value: string): boolean {
+  return /^https?:\/\/[\w.:[\]-]+\/?$/i.test(value) && URL.canParse(value);
+}
+
 export function IsValidGHObject(data: string): boolean {
   let parsed: Record<string, unknown>;
   try {
