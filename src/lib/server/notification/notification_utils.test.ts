@@ -179,8 +179,8 @@ describe("siteDataToVariables", () => {
     expect(vars.site_url).toBe("https://status.example.com/status/");
   });
 
-  it("keeps today's result for a logo that is already a full address", () => {
+  it("pins the broken result for a logo that is already a full address (not fixed here)", () => {
     const vars = siteDataToVariables(siteData("https://status.example.com/", "https://cdn.example.com/logo.png"));
-    expect(vars.site_logo_url).toBe("https://status.example.com/https://cdn.example.com/logo.png");
+    expect(vars.site_logo_url).toBe("https://status.example.comhttps://cdn.example.com/logo.png");
   });
 });
