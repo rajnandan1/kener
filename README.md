@@ -160,6 +160,8 @@ Requirements:
 - Node.js `>= 24.14`
 - Redis
 
+On 32-bit ARM, ppc64le or Linux with glibc older than 2.34, install the [build tools](https://kener.ing/docs/v4/setup/deployment#nodejs-deployment-without-docker) first. `npm ci` builds the SQLite driver when needed. To build it manually, run `npm run build:sqlite`.
+
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener

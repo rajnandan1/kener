@@ -250,6 +250,12 @@ Requirements:
 - Node.js `>= 24.14`
 - Redis
 
+`npm ci` checks the SQLite driver by opening an in-memory database. On Linux with glibc, the bundled x64 and arm64 binaries require glibc 2.34 or later and `GLIBCXX_3.4.29` from libstdc++. Alpine uses separate musl binaries.
+
+If no compatible binary loads, `npm ci` builds the driver from source. On Debian 11, 32-bit ARM and ppc64le, install Python 3, `make` and a C++20 compiler first. On Debian or Ubuntu, run `sudo apt install python3 build-essential`.
+
+To check an existing installation, run `npm run check:sqlite`. If you skipped install scripts and the check fails, run `npm run build:sqlite` to compile and verify the driver before starting Kener.
+
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener

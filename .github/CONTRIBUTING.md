@@ -24,6 +24,8 @@ Thank you for considering contributing to our project! Here are some guidelines 
 
 ## Development
 
+On 32-bit ARM, ppc64le or Linux with glibc older than 2.34, install the [build tools](https://kener.ing/docs/v4/setup/deployment#nodejs-deployment-without-docker) first. `npm ci` builds the SQLite driver when needed. To build it manually, run `npm run build:sqlite`.
+
 1. Install dependencies:
    ```bash
    npm ci
@@ -40,7 +42,7 @@ Thank you for considering contributing to our project! Here are some guidelines 
 
 When updating dependencies, keep `"gypfile": false` on `node_modules/better-sqlite3` in `package-lock.json`.
 [`npm install` drops this field](https://github.com/npm/cli/issues/9837) when it rewrites the lockfile.
-The npm version bundled with Node.js 24.14.0 needs it to skip `node-gyp` and use the bundled SQLite binary.
+The npm version bundled with Node.js 24.14.0 needs it to skip the implicit `node-gyp` step so Kener can check the bundled binary first.
 
 ## Documentation
 

@@ -18,7 +18,7 @@ This guide covers all the installation methods available for Kener.
 
 ### Method 1: npm (Recommended for Development)
 
-The simplest way to get started:
+The bundled Linux x64 and arm64 SQLite binaries for glibc require version 2.34 or later. On 32-bit ARM, ppc64le or older glibc systems, install the [build tools](/docs/v4/setup/deployment#nodejs-deployment-without-docker) first. `npm ci` builds the SQLite driver when needed. To build it manually, run `npm run build:sqlite`.
 
 ```bash
 # Clone the repository
@@ -82,7 +82,7 @@ docker-compose up -d
 
 ### SQLite (Default)
 
-SQLite requires no additional setup. Just set:
+SQLite stores data in a local file. To choose its location, set `DATABASE_URL`.
 
 ```env
 DATABASE_URL=sqlite://./database/kener.db
