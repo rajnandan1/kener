@@ -114,22 +114,24 @@
 
   let latencyChartLabel = $derived(metricLabels[latencyMetric] ?? metricLabels.average);
 
-  function applyOverviewData(next: MonitorBarResponse) {
-    overviewData = next;
+  function applyOverviewData(next: MonitorBarResponse, startedAtMs: number) {
     const exp = next.sslExpiresAt ?? null;
-    sslFetchedValidExpiry = typeof exp === "number" && exp > Date.now() ? exp : null;
+    const wasKnownValid = exp !== null && sslFetchedValidExpiry === exp;
+    overviewData = next;
+    sslFetchedValidExpiry = typeof exp === "number" && (exp > startedAtMs || wasKnownValid) ? exp : null;
   }
 
   // Fetch data with days parameter
   let latestRequest = 0;
   async function fetchData(tag: string, days: number, endOfDay: number, tz: string) {
     const request = ++latestRequest;
+    const startedAtMs = Date.now();
     loading = true;
     error = null;
 
     try {
       const data = await requestMonitorBar(tag, days, endOfDay, tz);
-      if (request === latestRequest) applyOverviewData(data);
+      if (request === latestRequest) applyOverviewData(data, startedAtMs);
     } catch (e) {
       console.error("Failed to fetch monitor data:", e);
       if (request === latestRequest) error = e instanceof Error ? e.message : "Failed to load data";
@@ -138,18 +140,26 @@
     }
   }
 
-  // Runs in the background: it must not take latestRequest from an in-flight fetchData,
-  // and its answer is dropped if a range, timezone, or tag change starts a newer fetch.
-  async function refreshSslMetadata() {
+  // Runs only when idle (!loading) and does not increment latestRequest; if a range,
+  // timezone, or tag fetch starts while this is in flight, drop the stale selection
+  // and release sslRefetchedExpiry so the new selection can still refresh if needed.
+  async function refreshSslMetadata(targetExpiry: number) {
     clearMonitorBarCache();
     const tz = $selectedTimezone;
     const days = dayOptions[selectedDayIndex]?.days ?? maxDays;
     const request = latestRequest;
+    const startedAtMs = Date.now();
     try {
       const next = await requestMonitorBar(monitorTag, days, getEndOfDayAtTz(tz), tz);
-      if (request === latestRequest && !loading) applyOverviewData(next);
+      if (request === latestRequest) {
+        applyOverviewData(next, startedAtMs);
+      }
     } catch (e) {
       console.error("Failed to refresh SSL monitor data:", e);
+    } finally {
+      if (request !== latestRequest && sslRefetchedExpiry === targetExpiry) {
+        sslRefetchedExpiry = null;
+      }
     }
   }
 
@@ -188,15 +198,17 @@
 
   $effect(() => {
     if (
+      !loading &&
       isSslMonitor &&
       sslExpiresAt !== null &&
       sslFetchedValidExpiry === sslExpiresAt &&
       sslRefetchedExpiry !== sslExpiresAt &&
       sslNowMs >= sslExpiresAt
     ) {
-      sslRefetchedExpiry = sslExpiresAt;
+      const targetExpiry = sslExpiresAt;
+      sslRefetchedExpiry = targetExpiry;
       untrack(() => {
-        void refreshSslMetadata();
+        void refreshSslMetadata(targetExpiry);
       });
     }
   });

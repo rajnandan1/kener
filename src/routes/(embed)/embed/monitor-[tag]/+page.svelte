@@ -43,10 +43,11 @@
   );
   let sslRemaining = $derived(isSslMonitor ? FormatSslRemaining(sslExpiresAt, sslNowMs) : "");
 
-  function applyOverviewData(next: MonitorBarResponse) {
-    overviewData = next;
+  function applyOverviewData(next: MonitorBarResponse, startedAtMs: number) {
     const exp = next.sslExpiresAt ?? null;
-    sslFetchedValidExpiry = typeof exp === "number" && exp > Date.now() ? exp : null;
+    const wasKnownValid = exp !== null && sslFetchedValidExpiry === exp;
+    overviewData = next;
+    sslFetchedValidExpiry = typeof exp === "number" && (exp > startedAtMs || wasKnownValid) ? exp : null;
   }
 
   function monitorBarUrl(endOfDay = data.endOfDayTodayAtTz) {
@@ -55,6 +56,7 @@
   }
 
   async function fetchData() {
+    const startedAtMs = Date.now();
     loading = true;
     error = null;
 
@@ -65,7 +67,7 @@
         throw new Error("Monitor not found");
       }
 
-      applyOverviewData(await response.json());
+      applyOverviewData(await response.json(), startedAtMs);
     } catch (e) {
       console.error("Failed to fetch monitor data:", e);
       error = e instanceof Error ? e.message : "Failed to load data";
@@ -75,10 +77,11 @@
   }
 
   async function refreshSslMetadata() {
+    const startedAtMs = Date.now();
     try {
       const response = await fetch(monitorBarUrl(getEndOfDayAtTz(localTz)));
       if (response.ok) {
-        applyOverviewData(await response.json());
+        applyOverviewData(await response.json(), startedAtMs);
       }
     } catch (e) {
       console.error("Failed to refresh SSL monitor data:", e);
@@ -94,6 +97,7 @@
 
   $effect(() => {
     if (
+      !loading &&
       isSslMonitor &&
       sslExpiresAt !== null &&
       sslFetchedValidExpiry === sslExpiresAt &&
