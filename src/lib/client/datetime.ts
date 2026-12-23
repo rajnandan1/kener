@@ -1,5 +1,6 @@
-import { getUnixTime, startOfDay } from "date-fns";
-import { toZonedTime, fromZonedTime } from "date-fns-tz";
+import { getUnixTime } from "date-fns";
+import { toZonedTime } from "date-fns-tz";
+import { localDayStarts } from "$lib/zonedClock";
 
 /**
  * @param timezone - IANA timezone string (e.g., "America/New_York")
@@ -15,16 +16,15 @@ export function resolveTimezone(timezone: string): string {
  * @returns Start of day in the given timezone as Unix timestamp (seconds)
  */
 export function getStartOfDayAtTz(timezone: string): number {
-  const tz = resolveTimezone(timezone);
-  const startOfZonedDay = startOfDay(toZonedTime(new Date(), tz));
-  return getUnixTime(fromZonedTime(startOfZonedDay, tz));
+  return localDayStarts(resolveTimezone(timezone), getUnixTime(new Date()), 1)[0];
 }
 
 /**
  * Get end of day timestamp for a given timezone
  * @param timezone - IANA timezone string (e.g., "America/New_York"); UTC when date-fns-tz cannot resolve it
+ * @param timestamp - Any second of the day (default: now)
  * @returns End of day in the given timezone as Unix timestamp (seconds)
  */
-export function getEndOfDayAtTz(timezone: string): number {
-  return getStartOfDayAtTz(timezone) + 86400;
+export function getEndOfDayAtTz(timezone: string, timestamp: number = getUnixTime(new Date())): number {
+  return localDayStarts(resolveTimezone(timezone), timestamp, 1)[1];
 }

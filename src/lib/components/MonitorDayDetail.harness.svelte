@@ -5,7 +5,7 @@
   interface Props {
     open?: boolean;
     monitorTag: string;
-    selectedDay: { timestamp: number; status: string } | null;
+    selectedDay: { timestamp: number; end: number; status: string } | null;
   }
 
   let { open = $bindable(true), monitorTag, selectedDay }: Props = $props();

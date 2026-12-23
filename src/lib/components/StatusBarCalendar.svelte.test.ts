@@ -1,5 +1,8 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
+import { page as browserPage } from "vitest/browser";
+import { page } from "$app/state";
+import { timezone } from "$lib/stores/timezone";
 import StatusBarCalendar from "./StatusBarCalendar.svelte";
 import type { TimestampStatusCount } from "$lib/server/types/db";
 
@@ -66,5 +69,47 @@ describe("StatusBarCalendar", () => {
     await screen.getByLabelText("Status calendar showing 3-day uptime data").hover();
 
     await expect.element(screen.getByText("Partial System Outage")).toBeInTheDocument();
+  });
+});
+
+describe("day popup of a clicked bar", () => {
+  const at = (iso: string) => Date.parse(iso) / 1000;
+  const loadedAt = page.data.nowAtTz;
+  const fetchDay = vi.fn(async (_url: string, _init: RequestInit) => new Response(null, { status: 500 }));
+
+  beforeEach(() => {
+    timezone.init();
+    timezone.setTimezone("America/New_York");
+    page.data.nowAtTz = at("2026-12-01T00:00:00Z");
+    fetchDay.mockClear();
+    vi.stubGlobal("fetch", fetchDay);
+  });
+  afterEach(() => {
+    timezone.setTimezone("UTC");
+    page.data.nowAtTz = loadedAt;
+    vi.unstubAllGlobals();
+  });
+
+  it.each([
+    { bar: 1, starts: ["2026-03-07T05:00Z", "2026-03-08T05:00Z", "2026-03-09T04:00Z"], minutes: 1380 },
+    { bar: 1, starts: ["2026-10-31T04:00Z", "2026-11-01T04:00Z", "2026-11-02T05:00Z"], minutes: 1500 },
+    { bar: 1, starts: ["2026-03-08T04:00Z", "2026-03-09T04:00Z", "2026-03-10T04:00Z"], minutes: 1440 },
+    { bar: 2, starts: ["2026-10-30T04:00Z", "2026-10-31T04:00Z", "2026-11-01T04:00Z"], minutes: 1500 },
+    { bar: 1, starts: ["2026-03-06T04:00Z", "2026-03-07T04:00Z", "2026-03-08T04:00Z"], minutes: 1440 },
+  ])("asks for the $minutes minutes of bar $bar of $starts", async ({ bar, starts, minutes }) => {
+    const data = starts.map((start) => day({ ts: at(start), countOfUp: 10 }));
+    const screen = await render(StatusBarCalendar, { data, monitorTag: "test-monitor" });
+    const canvas = screen.getByLabelText("Status calendar showing 3-day uptime data");
+    const { width, height } = canvas.element().getBoundingClientRect();
+    await canvas.click({ position: { x: ((bar + 0.5) * width) / 3, y: height / 2 } });
+
+    await vi.waitFor(() => expect(fetchDay).toHaveBeenCalledTimes(4));
+    for (const [, init] of fetchDay.mock.calls) {
+      const { startOfDayTodayAtTz, nowAtTz } = JSON.parse(String(init.body));
+      expect(startOfDayTodayAtTz).toBe(at(starts[bar]));
+      expect((nowAtTz - startOfDayTodayAtTz) / 60 + 1).toBe(minutes);
+    }
+    const date = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(at(starts[bar]) * 1000);
+    await expect.element(browserPage.getByRole("dialog").getByRole("heading")).toHaveTextContent(date);
   });
 });

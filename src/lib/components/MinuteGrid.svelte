@@ -92,7 +92,10 @@
         const hourMinutes = minutesByHour.get(hour) || [];
         if (hourMinutes.length > 0) {
           hourMinutes.sort((a, b) => a.timestamp - b.timestamp);
-          section.hours.push(hourMinutes);
+          // A clock change repeats an hour, so one hour can hold 120 minutes
+          for (let i = 0; i < hourMinutes.length; i += MINUTES_PER_HOUR) {
+            section.hours.push(hourMinutes.slice(i, i + MINUTES_PER_HOUR));
+          }
         }
       }
     }

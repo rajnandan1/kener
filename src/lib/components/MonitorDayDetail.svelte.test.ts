@@ -52,7 +52,7 @@ describe("MonitorDayDetail", () => {
     const screen = await render(MonitorDayDetail, {
       open: true,
       monitorTag: "earth",
-      selectedDay: { timestamp: DAY_START, status: "UP" },
+      selectedDay: { timestamp: DAY_START, end: DAY_START + 86400, status: "UP" },
     });
     await screen.getByRole("tab", { name: "Latency" }).click();
 
