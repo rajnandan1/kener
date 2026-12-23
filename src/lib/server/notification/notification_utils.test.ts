@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Mustache from "mustache";
 import { alertToVariables, describeError, maintenanceToVariables, siteDataToVariables } from "./notification_utils.js";
 import type { SiteDataTransformed } from "../controllers/siteDataController.js";
@@ -157,6 +157,10 @@ function siteData(siteURL: string): SiteDataTransformed {
 }
 
 describe("siteDataToVariables", () => {
+  beforeEach(() => {
+    vi.stubEnv("KENER_BASE_PATH", "");
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });
