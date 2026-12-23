@@ -101,6 +101,18 @@ describe("POST /dashboard-apis/monitor-day-latency downsampling", () => {
     expect(out).toEqual(rows);
   });
 
+  it.each([101, 103, 110, 200, 1440])(
+    "keeps the next-to-last reading of a %i-minute day",
+    async (count) => {
+      const rows = minutes(count, count - 2);
+      const { minutes: out } = await call(rows);
+
+      expect(out).toHaveLength(100);
+      expect(out.some((p) => p.latency === 2000 && p.timestamp === rows[count - 2].timestamp)).toBe(true);
+      expectStrictlyIncreasing(out);
+    },
+  );
+
   it("returns 100 increasing points when there are 101 points", async () => {
     const rows = minutes(101);
     const { minutes: out } = await call(rows);
