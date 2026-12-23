@@ -104,20 +104,20 @@ REDIS_URL=redis://localhost:6379
 
 **Use Case**: When running Kener behind a reverse proxy at a specific path.
 
-**Default**: `/` (root)
+**Default**: unset (domain root)
 
 **Examples**:
 
 ```bash
 # Serve at https://example.com/status
 KENER_BASE_PATH=/status
-
 ```
 
 **Important**:
 
 - Must start with `/`
 - No trailing slash
+- Use the same value for the [source build](/docs/v4/setup/deployment#build-and-start-kener) and at runtime
 - Update your reverse proxy configuration to match
 - See [Reverse Proxy Setup](/docs/v4/guides/reverse-proxy) for nginx/Apache examples
 

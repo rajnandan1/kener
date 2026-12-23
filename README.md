@@ -162,7 +162,7 @@ Requirements:
 - Node.js `>= 24.14`
 - Redis
 
-Follow the [database driver prerequisites](https://kener.ing/docs/v4/setup/deployment#database-driver-prerequisites) and build in a clean checkout without runtime secrets.
+Follow the [database driver prerequisites](https://kener.ing/docs/v4/setup/deployment#database-driver-prerequisites) and build in a clean checkout without runtime secrets. The commands below serve Kener at the domain root. For a subpath such as `/status`, use the [subpath build command and runtime settings](https://kener.ing/docs/v4/setup/deployment#build-and-start-kener).
 
 ```bash
 git clone https://github.com/rajnandan1/kener.git

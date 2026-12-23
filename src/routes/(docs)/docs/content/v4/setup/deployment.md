@@ -70,7 +70,7 @@ PORT=3000
 ```
 
 > [!IMPORTANT]
-> For subpath deployments, `ORIGIN` remains the domain root (for example `https://example.com`), and `KENER_BASE_PATH` carries the subpath (for example `/status`).
+> Keep `ORIGIN` at the domain root. For a [source build](#build-and-start-kener), set `KENER_BASE_PATH` during the build as well as at runtime.
 
 ## Email examples in .env {#email-examples-in-env}
 
@@ -266,7 +266,7 @@ SQLite on 32-bit ARM, ppc64le and older glibc systems needs Python 3, `make` and
 | Ubuntu 20.04 | `sudo apt install python3 build-essential gcc-10 g++-10`  | `CC=gcc-10 CXX=g++-10 npm ci`                                               |
 | RHEL 8       | `sudo dnf install python3.11 make gcc-toolset-12-gcc-c++` | `source /opt/rh/gcc-toolset-12/enable && PYTHON=/usr/bin/python3.11 npm ci` |
 
-If SQLite needs compilation and your server has no compiler, run `npm ci` and `npm run build` on a machine with the same OS version, CPU architecture and Node.js version. Copy `build/` and `node_modules/` into a checkout of the same Kener revision on the server. Run `npm run check:sqlite` there before starting Kener. Running `npm ci` again on the server would remove the compiled driver.
+If SQLite needs compilation and your server has no compiler, [install and build Kener](#build-and-start-kener) on a machine with the same OS version, CPU architecture and Node.js version. Copy `build/` and `node_modules/` into a checkout of the same Kener revision on the server. Run `npm run check:sqlite` there before starting Kener. Running `npm ci` again on the server would remove the compiled driver.
 
 If you switch to SQLite later, run `npm run check:sqlite` before migrating. Use `npm run build:sqlite` with the same compiler settings to rebuild and verify the driver if needed.
 
@@ -276,8 +276,16 @@ If you switch to SQLite later, run `npm run check:sqlite` before migrating. Use 
 git clone https://github.com/rajnandan1/kener.git
 cd kener
 npm ci
-npm run build
 ```
+
+Choose the build command for the public URL, including on upgrades.
+
+| Public URL                   | Build command                           | Runtime `.env`                |
+| :--------------------------- | :-------------------------------------- | :---------------------------- |
+| `https://example.com`        | `npm run build`                         | Leave `KENER_BASE_PATH` unset |
+| `https://example.com/status` | `KENER_BASE_PATH=/status npm run build` | Set `KENER_BASE_PATH=/status` |
+
+SvelteKit builds asset URLs with this path. If you change the [subpath](/docs/v4/guides/base-path), rebuild with the new path and use the same value at runtime. Keep runtime secrets out of the build.
 
 For a **new installation only**, generate `.env` with a unique random `KENER_SECRET_KEY`. The command refuses to overwrite an existing file. If you already have one, [replace any example key](/docs/v4/setup/environment-variables#kener-secret-key) before startup.
 
@@ -285,7 +293,7 @@ For a **new installation only**, generate `.env` with a unique random `KENER_SEC
 npm run init:env
 ```
 
-Set `ORIGIN` to your public URL and `REDIS_URL` to your Redis address in `.env`. For PostgreSQL or MySQL, supply the real [`DATABASE_URL`](/docs/v4/setup/database-setup#quick-configuration) at runtime, before migrations or startup. A new SQLite installation can leave it unset.
+Set `ORIGIN` to the site origin without the subpath (for example `https://example.com`) and `REDIS_URL` to your Redis address in `.env`. For PostgreSQL or MySQL, supply the real [`DATABASE_URL`](/docs/v4/setup/database-setup#quick-configuration) at runtime, before migrations or startup. A new SQLite installation can leave it unset.
 
 ### SQLite upgrades {#sqlite-upgrades}
 
