@@ -90,6 +90,7 @@ export default async function get(req: APIServerRequest): Promise<Response> {
       countOfDegraded: row.countOfDegraded,
       countOfMaintenance: row.countOfMaintenance,
       avgLatency: row.avgLatency,
+      latencyCount: row.latencyCount,
       maxLatency: row.maxLatency,
       minLatency: row.minLatency,
     });

@@ -116,6 +116,7 @@ export interface TimestampStatusCount {
   countOfDegraded: number;
   countOfMaintenance: number;
   avgLatency: number;
+  latencyCount: number;
   maxLatency: number;
   minLatency: number;
 }

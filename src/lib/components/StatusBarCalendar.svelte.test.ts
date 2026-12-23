@@ -20,6 +20,7 @@ const day = (overrides: Partial<TimestampStatusCount>): TimestampStatusCount => 
   countOfDegraded: 0,
   countOfMaintenance: 0,
   avgLatency: 0,
+  latencyCount: 0,
   maxLatency: 0,
   minLatency: 0,
   ...overrides,

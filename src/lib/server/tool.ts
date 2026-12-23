@@ -530,10 +530,8 @@ function UptimeCalculator(
     maintenance += element.countOfMaintenance;
 
     if (element.avgLatency > 0) {
-      const checks =
-        element.countOfUp + element.countOfDown + element.countOfDegraded + element.countOfMaintenance || 1;
-      latencySum += element.avgLatency * checks;
-      latencyCount += checks;
+      latencySum += element.avgLatency * element.latencyCount;
+      latencyCount += element.latencyCount;
     }
 
     if (!!element.maxLatency && element.maxLatency > maxLatency) {
