@@ -12,7 +12,7 @@ Most of the default settings are designed to work out of the box, but you can cu
 ### Site Configuration {#site-configuration}
 
 - **Site Name**: The name of your status page. This will be displayed in the header and title of the page.
-- **Site URL**: The URL of your status page. This is used for sharing and linking to your status page. A new install starts with the value of `ORIGIN`.
+- **Site URL**: The URL of your status page. This is used for sharing and linking to your status page. A new install starts with the address from `ORIGIN`, without any path.
 
 > [!IMPORTANT]
 > Setting up the Site URL correctly is very important for Kener to function properly.
