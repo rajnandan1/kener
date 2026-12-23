@@ -14,7 +14,7 @@
   import { selectedTimezone } from "$lib/stores/timezone";
   import { getEndOfDayAtTz } from "$lib/client/datetime";
   import { formatDate } from "$lib/stores/datetime";
-  import { requestMonitorBar, clearMonitorBarCache } from "$lib/client/monitor-bar-client";
+  import { requestMonitorBar, clearMonitorBarCache, clearMonitorBarCacheForTag } from "$lib/client/monitor-bar-client";
   import * as Popover from "$lib/components/ui/popover/index.js";
   import * as ToggleGroup from "$lib/components/ui/toggle-group/index.js";
   import GroupMonitorPopover from "$lib/components/GroupMonitorPopover.svelte";
@@ -46,6 +46,7 @@
   let error = $state<string | null>(null);
   let sslFetchedValidExpiry = $state<number | null>(null);
   let sslRefetchedExpiry = $state<number | null>(null);
+  let sslFailedTick = $state<number | null>(null);
 
   // All possible day range options (ascending)
   const allDayOptions = [1, 7, 14, 30, 60, 90];
@@ -140,24 +141,26 @@
     }
   }
 
-  // Runs only when idle (!loading) and does not increment latestRequest; if a range,
-  // timezone, or tag fetch starts while this is in flight, drop the stale selection
-  // and release sslRefetchedExpiry so the new selection can still refresh if needed.
-  async function refreshSslMetadata(targetExpiry: number) {
-    clearMonitorBarCache();
+  // Runs only when idle and does not increment latestRequest. A failed or superseded refresh
+  // releases sslRefetchedExpiry; sslFailedTick holds the retry until the next clock tick.
+  async function refreshSslMetadata(targetExpiry: number, tick: number) {
+    clearMonitorBarCacheForTag(monitorTag);
     const tz = $selectedTimezone;
     const days = dayOptions[selectedDayIndex]?.days ?? maxDays;
     const request = latestRequest;
     const startedAtMs = Date.now();
+    let applied = false;
     try {
       const next = await requestMonitorBar(monitorTag, days, getEndOfDayAtTz(tz), tz);
       if (request === latestRequest) {
         applyOverviewData(next, startedAtMs);
+        applied = true;
       }
     } catch (e) {
       console.error("Failed to refresh SSL monitor data:", e);
     } finally {
-      if (request !== latestRequest && sslRefetchedExpiry === targetExpiry) {
+      if (!applied && sslRefetchedExpiry === targetExpiry) {
+        sslFailedTick = tick;
         sslRefetchedExpiry = null;
       }
     }
@@ -183,13 +186,14 @@
     untrack(() => {
       const tagChanged = previousTag !== null && previousTag !== tag;
       previousTag = tag;
-      // Evict session cache so navigation or timezone switches reflect same-day renewals
-      clearMonitorBarCache();
+      // Evict this monitor's session cache so navigation or timezone switches reflect same-day renewals
+      clearMonitorBarCacheForTag(tag);
       if (tagChanged) {
         selectedDayIndex = 0;
         overviewData = null;
         sslFetchedValidExpiry = null;
         sslRefetchedExpiry = null;
+        sslFailedTick = null;
       }
       const days = dayOptions[selectedDayIndex]?.days ?? maxDays;
       fetchData(tag, days, getEndOfDayAtTz(tz), tz);
@@ -203,12 +207,14 @@
       sslExpiresAt !== null &&
       sslFetchedValidExpiry === sslExpiresAt &&
       sslRefetchedExpiry !== sslExpiresAt &&
+      sslFailedTick !== sslNowMs &&
       sslNowMs >= sslExpiresAt
     ) {
       const targetExpiry = sslExpiresAt;
+      const tick = sslNowMs;
       sslRefetchedExpiry = targetExpiry;
       untrack(() => {
-        void refreshSslMetadata(targetExpiry);
+        void refreshSslMetadata(targetExpiry, tick);
       });
     }
   });
