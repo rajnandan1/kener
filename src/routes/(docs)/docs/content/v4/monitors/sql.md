@@ -46,6 +46,8 @@ Set:
 }
 ```
 
+`$DB_PASSWORD` reads the environment variable `KENER_VAR_DB_PASSWORD`. See [custom variables](/docs/v4/setup/environment-variables#custom-variables).
+
 ## Troubleshooting {#troubleshooting}
 
 - **Timeout**: increase timeout or optimize query/network path

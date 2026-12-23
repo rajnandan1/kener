@@ -14,6 +14,12 @@ import {
 import type { EventDisplaySettings, GlobalPageVisibilitySettings, SiteDateTimeFormat } from "$lib/types/site.js";
 import serverResolve from "../resolver.js";
 import { ResolveEventListPlacement } from "$lib/clientTools";
+import {
+  ResolveStatusBarLayout,
+  ResolveStatusBarStyle,
+  type StatusBarLayout,
+  type StatusBarStyle,
+} from "$lib/statusBarLayout";
 
 export interface LayoutServerData {
   isMobile: boolean;
@@ -78,6 +84,8 @@ export interface LayoutServerData {
   dateAndTimeFormat: SiteDateTimeFormat;
   metaSiteTitle?: string;
   metaSiteDescription?: string;
+  barLayout: StatusBarLayout;
+  barStyle: StatusBarStyle;
 }
 
 function NormalizeEventDisplaySettings(settings?: Partial<EventDisplaySettings>): EventDisplaySettings {
@@ -193,5 +201,7 @@ export async function GetLayoutServerData(cookies: Cookies, request: Request): P
     dateAndTimeFormat: siteData.dateAndTimeFormat || seedSiteData.dateAndTimeFormat,
     metaSiteTitle: siteData.metaSiteTitle,
     metaSiteDescription: siteData.metaSiteDescription,
+    barLayout: ResolveStatusBarLayout(siteData.barLayout),
+    barStyle: ResolveStatusBarStyle(siteData.barStyle),
   };
 }

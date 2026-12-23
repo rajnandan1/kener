@@ -1,9 +1,9 @@
 {
   "upstream": {
-    "version": "4.2.2",
-    "tag": "v4.2.2",
-    "commit": "d052dbdd0a5d4fb3d3b33f8a05a940465652fe52",
-    "checkedAt": "2026-11-21"
+    "version": "4.3.1",
+    "tag": "v4.3.1",
+    "commit": "38bbd002f2803365d6059c18e9d9ec62397a6376",
+    "checkedAt": "2026-12-23"
   },
   "messages": {
     "-----BEGIN CERTIFICATE----- or $DOCKER_TLS_CA": [
@@ -8096,6 +8096,10 @@
       {
         "file": "src/routes/(manage)/manage/app/pages/+page.svelte",
         "kind": "text"
+      },
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
       }
     ],
     "Page Content": [
@@ -8329,12 +8333,6 @@
     "Passwords match": [
       {
         "file": "src/routes/(manage)/manage/nav-user.svelte",
-        "kind": "text"
-      }
-    ],
-    "Paste PEM, or reference an environment variable such as": [
-      {
-        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-docker.svelte",
         "kind": "text"
       }
     ],
@@ -8613,6 +8611,10 @@
       },
       {
         "file": "src/routes/(manage)/manage/app/badges/+page.svelte",
+        "kind": "text"
+      },
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
         "kind": "text"
       }
     ],
@@ -11221,12 +11223,6 @@
     "to confirm:": [
       {
         "file": "src/routes/(manage)/manage/app/pages/[page_id]/+page.svelte",
-        "kind": "text"
-      }
-    ],
-    "to keep the key out of the database. Leave all three empty for a daemon behind a TLS proxy that does not ask for a client certificate. The certificate and key go together.": [
-      {
-        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-docker.svelte",
         "kind": "text"
       }
     ],
@@ -17332,6 +17328,222 @@
       {
         "file": "src/routes/(manage)/manage/app/alerts/[alert_config_id]/+page.svelte",
         "kind": "translation-call"
+      }
+    ],
+    "A late heartbeat goes from UP straight to DOWN.": [
+      {
+        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-heartbeat.svelte",
+        "kind": "text"
+      }
+    ],
+    "Applies to the status page, monitor pages and embeds. On small screens the gap between separated bars shrinks automatically.": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Bar Color": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Bar Layout": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Choose how the daily uptime bars of each monitor look on the status page.": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Default page settings": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Desktop": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Failed to save status bar settings": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "toast"
+      }
+    ],
+    "Joined": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Mobile": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Page for the preview": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "attribute"
+      }
+    ],
+    "Page “{page}”": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Paste PEM, or write": [
+      {
+        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-docker.svelte",
+        "kind": "text"
+      }
+    ],
+    "Save Status Bars": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Separated": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Share of the day": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Skip DEGRADED": [
+      {
+        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-heartbeat.svelte",
+        "kind": "text"
+      }
+    ],
+    "Status Bars": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Status bar settings saved successfully": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "toast"
+      }
+    ],
+    "Worst status of the day": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "and keep the key out of the database. Leave all three empty for a daemon behind a TLS proxy that does not ask for a client certificate. The certificate and key go together.": [
+      {
+        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-docker.svelte",
+        "kind": "text"
+      }
+    ],
+    "to read the environment variable": [
+      {
+        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-docker.svelte",
+        "kind": "text"
+      }
+    ],
+    "{scope} · {device} · Days shown: {days} (maximum: {max}). Change the number of days in Manage → Pages. The width approximates the monitor layout. The preview uses sample data.": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "– a short outage colors the whole bar": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "– each status fills its share of the bar": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "– every day is its own bar with a small gap": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "– the days form one continuous strip": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "“{page}” uses a compact monitor layout, which shows no daily bars. The preview shows how they look on pages with a list or grid layout.": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Status calendar showing {days}-day uptime data": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "attribute"
+      }
+    ],
+    "Under Maintenance": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "All Systems Operational": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Degraded Performance": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Partial Degraded Performance": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Partial System Outage": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Major System Outage": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "No Status Available": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "text"
       }
     ]
   }

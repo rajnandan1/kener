@@ -1,6 +1,7 @@
 <script lang="ts">
   import { getAdminI18n } from "$lib/admin-i18n/context";
-  const { t: adminT, editorPhrases: adminEditorPhrases } = getAdminI18n();
+  import { adminLocaleTag } from "$lib/admin-i18n/messages";
+  const { t: adminT, locale, editorPhrases: adminEditorPhrases } = getAdminI18n();
   const editorLocale = $derived(EditorState.phrases.of($adminEditorPhrases));
 
   import { Button } from "$lib/components/ui/button/index.js";
@@ -32,6 +33,17 @@
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import ArrowDown from "@lucide/svelte/icons/arrow-down";
   import GripVertical from "@lucide/svelte/icons/grip-vertical";
+  import StatusBarCalendar from "$lib/components/StatusBarCalendar.svelte";
+  import type { TimestampStatusCount } from "$lib/server/types/db";
+  import {
+    DEFAULT_STATUS_BAR_LAYOUT,
+    ResolveStatusBarLayout,
+    ResolveStatusBarStyle,
+    type StatusBarLayout,
+    type StatusBarStyle
+  } from "$lib/statusBarLayout";
+  import { selectedTimezone } from "$lib/stores/timezone";
+  import { getStartOfDayAtTz } from "$lib/client/datetime";
 
   interface StatusColors {
     UP: string;
@@ -62,6 +74,7 @@
   let savingTheme = $state(false);
   let savingAnnouncement = $state(false);
   let savingPageOrdering = $state(false);
+  let savingBarLayout = $state(false);
   let loadingPages = $state(false);
 
   // Data
@@ -100,11 +113,47 @@
     ctaText: ""
   });
 
+  // Status bars
+  let barLayout = $state<StatusBarLayout>(DEFAULT_STATUS_BAR_LAYOUT);
+  let barStyle = $state<StatusBarStyle>("PARTIAL");
+
   // Page ordering
   interface PageItem {
     id: number;
     page_path: string;
     page_title: string;
+    historyDays: { desktop: number; mobile: number };
+    layoutStyle: string;
+  }
+
+  // Reads what the bar preview needs from a page's stored settings, with the same
+  // defaults the status page uses when a page never saved them.
+  // Values of the wrong type (e.g. from a hand-edited database) count as missing, so the
+  // preview can never break this page.
+  function readPreviewSettings(settingsJson: unknown): Pick<PageItem, "historyDays" | "layoutStyle"> {
+    let settings: {
+      monitor_status_history_days?: { desktop?: unknown; mobile?: unknown };
+      monitor_layout_style?: unknown;
+    } = {};
+    try {
+      const parsed = typeof settingsJson === "string" ? JSON.parse(settingsJson) : settingsJson;
+      if (parsed && typeof parsed === "object") settings = parsed;
+    } catch {
+      // broken JSON: fall back to the defaults below
+    }
+    const days = settings.monitor_status_history_days;
+    const dayCount = (value: unknown, fallback: number) =>
+      typeof value === "number" && Number.isInteger(value) && value > 0 ? value : fallback;
+    return {
+      historyDays: {
+        desktop: dayCount(days?.desktop, constants.DEFAULT_STATUS_HISTORY_DAYS_DESKTOP),
+        mobile: dayCount(days?.mobile, constants.DEFAULT_STATUS_HISTORY_DAYS_MOBILE)
+      },
+      layoutStyle:
+        typeof settings.monitor_layout_style === "string"
+          ? settings.monitor_layout_style
+          : constants.DEFAULT_MONITOR_LAYOUT_STYLE
+    };
   }
   let pageOrderingEnabled = $state(false);
   let orderedPageIds = $state<number[]>([]);
@@ -125,6 +174,75 @@
       }
     }
     return ordered;
+  });
+
+  // Status bar preview
+  // The preview uses the number of days of a real page, so it looks like the status page.
+  // The days live in each page's settings (Manage → Pages), separately for desktop and mobile.
+  let barPreviewPageId = $state<number | null>(null);
+  let barPreviewDevice = $state<"desktop" | "mobile">("desktop");
+
+  let barPreviewPage = $derived(allPages.find((p) => p.id === barPreviewPageId) ?? allPages[0] ?? null);
+  // The status page loads at most 90 days (MAX_DAYS in dashboard-apis/monitor-bars), whatever a page sets
+  const STATUS_PAGE_MAX_DAYS = 90;
+  let barPreviewDays = $derived(
+    Math.min(
+      STATUS_PAGE_MAX_DAYS,
+      barPreviewPage?.historyDays[barPreviewDevice] ??
+        (barPreviewDevice === "mobile"
+          ? constants.DEFAULT_STATUS_HISTORY_DAYS_MOBILE
+          : constants.DEFAULT_STATUS_HISTORY_DAYS_DESKTOP)
+    )
+  );
+
+  // Compact layouts show no daily bars; the default grid puts two monitors side by side from md up
+  let barPreviewLayoutStyle = $derived(barPreviewPage?.layoutStyle ?? constants.DEFAULT_MONITOR_LAYOUT_STYLE);
+  let barPreviewIsCompact = $derived(
+    barPreviewLayoutStyle === "compact-list" || barPreviewLayoutStyle === "compact-grid"
+  );
+  let barPreviewWidthClass = $derived(
+    barPreviewDevice === "mobile"
+      ? "max-w-[360px]"
+      : barPreviewLayoutStyle === "default-grid"
+        ? "max-w-lg"
+        : "max-w-5xl"
+  );
+
+  // Made-up history for the preview: mostly up, with one degraded, one down and one
+  // maintenance day near the end (so they show up even with few days) and no data
+  // for the oldest days, like on a fresh install.
+  const previewDate = $derived(
+    new Intl.DateTimeFormat(adminLocaleTag($locale), {
+      dateStyle: "medium",
+      timeZone: $selectedTimezone
+    })
+  );
+
+  let barPreviewData: TimestampStatusCount[] = $derived.by(() => {
+    // Noon of today in the time zone the tooltip uses, so every sample day keeps
+    // its date, also across a daylight saving change
+    const today = getStartOfDayAtTz($selectedTimezone) + 12 * 3600;
+    const days = barPreviewDays;
+    const noDataDays = Math.floor(days * 0.15);
+    return Array.from({ length: days }, (_, i) => {
+      const daysAgo = days - 1 - i;
+      const day = {
+        ts: today - daysAgo * 86400,
+        countOfUp: 1440,
+        countOfDown: 0,
+        countOfDegraded: 0,
+        countOfMaintenance: 0,
+        avgLatency: 0,
+        latencyCount: 0,
+        maxLatency: 0,
+        minLatency: 0
+      };
+      if (i < noDataDays) day.countOfUp = 0;
+      else if (daysAgo === 3) [day.countOfUp, day.countOfMaintenance] = [1320, 120];
+      else if (daysAgo === 9) [day.countOfUp, day.countOfDown] = [1100, 340];
+      else if (daysAgo === 17) [day.countOfUp, day.countOfDegraded] = [1300, 140];
+      return day;
+    });
   });
 
   async function fetchSettings() {
@@ -194,6 +312,8 @@
             ctaText: result.announcement.ctaText || ""
           };
         }
+        barLayout = ResolveStatusBarLayout(result.barLayout);
+        barStyle = ResolveStatusBarStyle(result.barStyle);
         if (result.pageOrderingSettings) {
           pageOrderingEnabled = result.pageOrderingSettings.enabled ?? false;
           orderedPageIds = result.pageOrderingSettings.order ?? [];
@@ -264,6 +384,30 @@
       toast.error($adminT("Failed to save colors"));
     } finally {
       savingColors = false;
+    }
+  }
+
+  async function saveBarLayout() {
+    savingBarLayout = true;
+    try {
+      const response = await fetch(clientResolver(resolve, "/manage/api"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "storeSiteData",
+          data: { barLayout, barStyle }
+        })
+      });
+      const result = await response.json();
+      if (result.error) {
+        toast.error($adminT(result.error));
+      } else {
+        toast.success($adminT("Status bar settings saved successfully"));
+      }
+    } catch (e) {
+      toast.error($adminT("Failed to save status bar settings"));
+    } finally {
+      savingBarLayout = false;
     }
   }
 
@@ -389,11 +533,14 @@
       });
       const result = await response.json();
       if (Array.isArray(result)) {
-        allPages = result.map((p: { id: number; page_path: string; page_title: string }) => ({
-          id: p.id,
-          page_path: p.page_path,
-          page_title: p.page_title
-        }));
+        allPages = result.map(
+          (p: { id: number; page_path: string; page_title: string; page_settings_json?: unknown }) => ({
+            id: p.id,
+            page_path: p.page_path,
+            page_title: p.page_title,
+            ...readPreviewSettings(p.page_settings_json)
+          })
+        );
       }
     } catch {
       // silently fail
@@ -685,6 +832,151 @@
             <Loader class="h-4 w-4 animate-spin" />
           {/if}
           {$adminT("Save Colors")}
+        </Button>
+      </Card.Footer>
+    </Card.Root>
+
+    <!-- Status Bars Section -->
+    <Card.Root>
+      <Card.Header class="border-b">
+        <Card.Title>{$adminT("Status Bars")}</Card.Title>
+        <Card.Description
+          >{$adminT("Choose how the daily uptime bars of each monitor look on the status page.")}</Card.Description
+        >
+      </Card.Header>
+      <Card.Content class="space-y-6 pt-6">
+        <div class="space-y-3">
+          <Label id="bar-layout-label">{$adminT("Bar Layout")}</Label>
+          <RadioGroup.Root bind:value={barLayout} aria-labelledby="bar-layout-label" class="flex flex-col gap-3">
+            <div class="flex items-center space-x-2">
+              <RadioGroup.Item value="JOINED" id="bar-layout-joined" />
+              <Label for="bar-layout-joined" class="cursor-pointer font-normal">
+                {$adminT("Joined")}
+                <span class="text-muted-foreground">{$adminT("– the days form one continuous strip")}</span>
+              </Label>
+            </div>
+            <div class="flex items-center space-x-2">
+              <RadioGroup.Item value="SEPARATED" id="bar-layout-separated" />
+              <Label for="bar-layout-separated" class="cursor-pointer font-normal">
+                {$adminT("Separated")}
+                <span class="text-muted-foreground">{$adminT("– every day is its own bar with a small gap")}</span>
+              </Label>
+            </div>
+          </RadioGroup.Root>
+          <p class="text-muted-foreground text-xs">
+            {$adminT(
+              "Applies to the status page, monitor pages and embeds. On small screens the gap between separated bars shrinks automatically."
+            )}
+          </p>
+        </div>
+
+        <div class="space-y-3">
+          <Label id="bar-style-label">{$adminT("Bar Color")}</Label>
+          <RadioGroup.Root bind:value={barStyle} aria-labelledby="bar-style-label" class="flex flex-col gap-3">
+            <div class="flex items-center space-x-2">
+              <RadioGroup.Item value="PARTIAL" id="bar-style-partial" />
+              <Label for="bar-style-partial" class="cursor-pointer font-normal">
+                {$adminT("Share of the day")}
+                <span class="text-muted-foreground">{$adminT("– each status fills its share of the bar")}</span>
+              </Label>
+            </div>
+            <div class="flex items-center space-x-2">
+              <RadioGroup.Item value="FULL" id="bar-style-full" />
+              <Label for="bar-style-full" class="cursor-pointer font-normal">
+                {$adminT("Worst status of the day")}
+                <span class="text-muted-foreground">{$adminT("– a short outage colors the whole bar")}</span>
+              </Label>
+            </div>
+          </RadioGroup.Root>
+        </div>
+
+        <div class="space-y-3">
+          <div class="flex flex-wrap items-end justify-between gap-3">
+            <Label>{$adminT("Preview")}</Label>
+            <div class="flex flex-wrap items-center gap-2">
+              {#if allPages.length > 1}
+                <Select.Root
+                  type="single"
+                  value={barPreviewPage ? String(barPreviewPage.id) : undefined}
+                  onValueChange={(v) => (barPreviewPageId = Number(v))}
+                >
+                  <Select.Trigger class="w-48" aria-label={$adminT("Page for the preview")}>
+                    <span class="truncate">{barPreviewPage?.page_title ?? $adminT("Page")}</span>
+                  </Select.Trigger>
+                  <Select.Content>
+                    {#each allPages as p (p.id)}
+                      <Select.Item value={String(p.id)}>{p.page_title}</Select.Item>
+                    {/each}
+                  </Select.Content>
+                </Select.Root>
+              {/if}
+              <div class="flex rounded-md border p-0.5">
+                <Button
+                  size="sm"
+                  variant={barPreviewDevice === "desktop" ? "secondary" : "ghost"}
+                  aria-pressed={barPreviewDevice === "desktop"}
+                  class="h-7"
+                  onclick={() => (barPreviewDevice = "desktop")}
+                >
+                  {$adminT("Desktop")}
+                </Button>
+                <Button
+                  size="sm"
+                  variant={barPreviewDevice === "mobile" ? "secondary" : "ghost"}
+                  aria-pressed={barPreviewDevice === "mobile"}
+                  class="h-7"
+                  onclick={() => (barPreviewDevice = "mobile")}
+                >
+                  {$adminT("Mobile")}
+                </Button>
+              </div>
+            </div>
+          </div>
+          {#if barPreviewIsCompact}
+            <p class="text-muted-foreground text-xs">
+              {$adminT(
+                "“{page}” uses a compact monitor layout, which shows no daily bars. The preview shows how they look on pages with a list or grid layout.",
+                { page: barPreviewPage?.page_title ?? $adminT("Page") }
+              )}
+            </p>
+          {/if}
+          <!-- Limit the width to roughly what one monitor gets on the status page (or a phone), so the bars get the same size -->
+          <div class="mx-auto w-full rounded-lg border px-4 py-3 {barPreviewWidthClass}">
+            <StatusBarCalendar
+              data={barPreviewData}
+              monitorTag="preview"
+              previewLabels={{
+                label: $adminT("Status calendar showing {days}-day uptime data", { days: barPreviewData.length }),
+                status: $adminT,
+                date: (timestamp) => previewDate.format(timestamp * 1000)
+              }}
+              layout={barLayout}
+              {barStyle}
+              barHeight={40}
+              disableClick
+            />
+          </div>
+          <p class="text-muted-foreground text-xs">
+            {$adminT(
+              "{scope} · {device} · Days shown: {days} (maximum: {max}). Change the number of days in Manage → Pages. The width approximates the monitor layout. The preview uses sample data.",
+              {
+                scope: barPreviewPage
+                  ? $adminT("Page “{page}”", { page: barPreviewPage.page_title })
+                  : $adminT("Default page settings"),
+                device: barPreviewDevice === "desktop" ? $adminT("Desktop") : $adminT("Mobile"),
+                days: barPreviewDays,
+                max: STATUS_PAGE_MAX_DAYS
+              }
+            )}
+          </p>
+        </div>
+      </Card.Content>
+      <Card.Footer class="flex justify-end border-t pt-6">
+        <Button onclick={saveBarLayout} disabled={savingBarLayout}>
+          {#if savingBarLayout}
+            <Loader class="h-4 w-4 animate-spin" />
+          {/if}
+          {$adminT("Save Status Bars")}
         </Button>
       </Card.Footer>
     </Card.Root>

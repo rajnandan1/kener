@@ -139,6 +139,8 @@ export const ForgotPasswordJWT = async (data: object): Promise<string> => {
     throw err;
   }
 };
+export const GenerateSessionToken = (user: object): Promise<string> => GenerateToken({ ...user, type: "session" });
+
 export const GenerateToken = async (data: object): Promise<string> => {
   try {
     const token = jwt.sign(data, GetSecretKey(), {

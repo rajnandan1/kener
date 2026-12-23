@@ -5,6 +5,7 @@
   import { Input } from "$lib/components/ui/input/index.js";
   import { Label } from "$lib/components/ui/label/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
+  import { Checkbox } from "$lib/components/ui/checkbox/index.js";
   import Copy from "@lucide/svelte/icons/copy";
   import * as InputGroup from "$lib/components/ui/input-group/index.js";
   import clientResolve from "$lib/client/resolver.js";
@@ -37,28 +38,30 @@
 
 <div class="space-y-4">
   <div class="grid grid-cols-2 gap-4">
-    <div class="flex flex-col">
-      <InputGroup.Root>
-        <InputGroup.Addon>
-          <InputGroup.Text>
-            <span class="text-degraded">{$adminT("DEGRADED")}</span>
-            {$adminT("if no heartbeat received for")}
-          </InputGroup.Text>
-        </InputGroup.Addon>
-        <InputGroup.Input
-          class="text-right"
-          id="hb-degraded"
-          bind:value={data.degradedRemainingMinutes}
-          placeholder="5"
-        />
-        <InputGroup.Addon align="inline-end">
-          <InputGroup.Text>{$adminT("minutes")}</InputGroup.Text>
-        </InputGroup.Addon>
-      </InputGroup.Root>
-      <p class="text-muted-foreground mt-1 text-xs">
-        {$adminT("Mark as DEGRADED if no heartbeat received for this many minutes")}
-      </p>
-    </div>
+    {#if data.disableDegraded !== true}
+      <div class="flex flex-col">
+        <InputGroup.Root>
+          <InputGroup.Addon>
+            <InputGroup.Text>
+              <span class="text-degraded">{$adminT("DEGRADED")}</span>
+              {$adminT("if no heartbeat received for")}
+            </InputGroup.Text>
+          </InputGroup.Addon>
+          <InputGroup.Input
+            class="text-right"
+            id="hb-degraded"
+            bind:value={data.degradedRemainingMinutes}
+            placeholder="5"
+          />
+          <InputGroup.Addon align="inline-end">
+            <InputGroup.Text>{$adminT("minutes")}</InputGroup.Text>
+          </InputGroup.Addon>
+        </InputGroup.Root>
+        <p class="text-muted-foreground mt-1 text-xs">
+          {$adminT("Mark as DEGRADED if no heartbeat received for this many minutes")}
+        </p>
+      </div>
+    {/if}
     <div class="flex flex-col">
       <InputGroup.Root>
         <InputGroup.Addon>
@@ -75,6 +78,18 @@
       <p class="text-muted-foreground mt-1 text-xs">
         {$adminT("Mark as DOWN if no heartbeat received for this many minutes")}
       </p>
+    </div>
+  </div>
+
+  <div class="flex items-start gap-3 rounded-lg border p-4">
+    <Checkbox
+      id="hb-skip-degraded"
+      checked={data.disableDegraded === true}
+      onCheckedChange={(checked) => (data.disableDegraded = checked)}
+    />
+    <div class="grid gap-1.5 leading-none">
+      <Label for="hb-skip-degraded" class="cursor-pointer">{$adminT("Skip DEGRADED")}</Label>
+      <p class="text-muted-foreground text-sm">{$adminT("A late heartbeat goes from UP straight to DOWN.")}</p>
     </div>
   </div>
 

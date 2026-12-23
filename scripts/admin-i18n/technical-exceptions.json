@@ -30,6 +30,7 @@
   "ID": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling.",
   "ISO": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling.",
   "KENER_SECRET_KEY": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling.",
+  "KENER_VAR_DOCKER_TLS_KEY": "Environment variable name used by the Docker monitor. Preserve exact spelling.",
   "Kener": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling.",
   "Lato": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling.",
   "Markdown": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling.",
