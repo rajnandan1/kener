@@ -46,7 +46,6 @@
   let error = $state<string | null>(null);
   let sslFetchedValidExpiry = $state<number | null>(null);
   let sslRefetchedExpiry = $state<number | null>(null);
-  let sslRefreshingExpiry = $state(false);
 
   // All possible day range options (ascending)
   const allDayOptions = [1, 7, 14, 30, 60, 90];
@@ -82,17 +81,9 @@
   let isSslMonitor = $derived((monitorType ?? overviewData?.monitorType) === "SSL");
   let sslExpiresAt = $derived(overviewData?.sslExpiresAt ?? null);
   let sslNowMs = $derived(isSslMonitor ? getSslNowMs() : Date.now());
-  let pendingExpiryRefresh = $derived(
-    isSslMonitor &&
-      sslExpiresAt !== null &&
-      sslFetchedValidExpiry === sslExpiresAt &&
-      (sslRefreshingExpiry || sslRefetchedExpiry !== sslExpiresAt) &&
-      sslNowMs >= sslExpiresAt
-  );
-  let effectiveSslNowMs = $derived(pendingExpiryRefresh && sslExpiresAt !== null ? sslExpiresAt - 1 : sslNowMs);
-  let sslRemaining = $derived(isSslMonitor ? FormatSslRemaining(sslExpiresAt, effectiveSslNowMs) : "");
+  let sslRemaining = $derived(isSslMonitor ? FormatSslRemaining(sslExpiresAt, sslNowMs) : "");
   let sslSecurity = $derived(
-    isSslMonitor ? GetSslSecurityState(sslExpiresAt, effectiveSslNowMs, overviewData?.sslTrusted) : null
+    isSslMonitor ? GetSslSecurityState(sslExpiresAt, sslNowMs, overviewData?.sslTrusted) : null
   );
   let sslIssuer = $derived(
     isSslMonitor
@@ -147,19 +138,18 @@
     }
   }
 
+  // Runs in the background: it must not take latestRequest from an in-flight fetchData,
+  // and its answer is dropped if a range, timezone, or tag change starts a newer fetch.
   async function refreshSslMetadata() {
     clearMonitorBarCache();
     const tz = $selectedTimezone;
     const days = dayOptions[selectedDayIndex]?.days ?? maxDays;
-    const request = ++latestRequest;
-    sslRefreshingExpiry = true;
+    const request = latestRequest;
     try {
       const next = await requestMonitorBar(monitorTag, days, getEndOfDayAtTz(tz), tz);
-      if (request === latestRequest) applyOverviewData(next);
+      if (request === latestRequest && !loading) applyOverviewData(next);
     } catch (e) {
       console.error("Failed to refresh SSL monitor data:", e);
-    } finally {
-      if (request === latestRequest) sslRefreshingExpiry = false;
     }
   }
 
@@ -190,7 +180,6 @@
         overviewData = null;
         sslFetchedValidExpiry = null;
         sslRefetchedExpiry = null;
-        sslRefreshingExpiry = false;
       }
       const days = dayOptions[selectedDayIndex]?.days ?? maxDays;
       fetchData(tag, days, getEndOfDayAtTz(tz), tz);

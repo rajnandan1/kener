@@ -28,7 +28,6 @@
   let error = $state<string | null>(null);
   let sslFetchedValidExpiry = $state<number | null>(null);
   let sslRefetchedExpiry = $state<number | null>(null);
-  let sslRefreshingExpiry = $state(false);
 
   const localTz = $derived(data.localTz || "UTC");
 
@@ -39,18 +38,10 @@
   let isSslMonitor = $derived(overviewData?.monitorType === "SSL");
   let sslExpiresAt = $derived(overviewData?.sslExpiresAt ?? null);
   let sslNowMs = $derived(isSslMonitor ? getSslNowMs() : Date.now());
-  let pendingExpiryRefresh = $derived(
-    isSslMonitor &&
-      sslExpiresAt !== null &&
-      sslFetchedValidExpiry === sslExpiresAt &&
-      (sslRefreshingExpiry || sslRefetchedExpiry !== sslExpiresAt) &&
-      sslNowMs >= sslExpiresAt
-  );
-  let effectiveSslNowMs = $derived(pendingExpiryRefresh && sslExpiresAt !== null ? sslExpiresAt - 1 : sslNowMs);
   let sslSecurity = $derived(
-    isSslMonitor ? GetSslSecurityState(sslExpiresAt, effectiveSslNowMs, overviewData?.sslTrusted) : null
+    isSslMonitor ? GetSslSecurityState(sslExpiresAt, sslNowMs, overviewData?.sslTrusted) : null
   );
-  let sslRemaining = $derived(isSslMonitor ? FormatSslRemaining(sslExpiresAt, effectiveSslNowMs) : "");
+  let sslRemaining = $derived(isSslMonitor ? FormatSslRemaining(sslExpiresAt, sslNowMs) : "");
 
   function applyOverviewData(next: MonitorBarResponse) {
     overviewData = next;
@@ -84,8 +75,6 @@
   }
 
   async function refreshSslMetadata() {
-    if (sslRefreshingExpiry) return;
-    sslRefreshingExpiry = true;
     try {
       const response = await fetch(monitorBarUrl(getEndOfDayAtTz(localTz)));
       if (response.ok) {
@@ -93,8 +82,6 @@
       }
     } catch (e) {
       console.error("Failed to refresh SSL monitor data:", e);
-    } finally {
-      sslRefreshingExpiry = false;
     }
   }
 
