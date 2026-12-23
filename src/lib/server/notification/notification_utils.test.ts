@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import Mustache from "mustache";
-import { alertToVariables, describeError, maintenanceToVariables } from "./notification_utils.js";
+import { alertToVariables, describeError, maintenanceToVariables, siteDataToVariables } from "./notification_utils.js";
+import type { SiteDataTransformed } from "../controllers/siteDataController.js";
 import emailTemplate from "../templates/email_alert_template.js";
 import discordTemplate from "../templates/discord_alert_template.js";
 import slackTemplate from "../templates/slack_alert_template.js";
@@ -143,5 +144,42 @@ describe("maintenanceToVariables", () => {
 
     expect(text).toContain("Mar 8, 2026, 2:30:00 AM UTC");
     expect(text).toContain("Mar 8, 2026, 3:30:00 AM UTC");
+  });
+});
+
+function siteData(siteURL: string): SiteDataTransformed {
+  return {
+    siteURL,
+    siteName: "Example",
+    logo: "/logo.png",
+    colors: { UP: "#0f0", DOWN: "#f00", DEGRADED: "#ff0", MAINTENANCE: "#00f" },
+  } as unknown as SiteDataTransformed;
+}
+
+describe("siteDataToVariables", () => {
+  beforeEach(() => {
+    vi.stubEnv("KENER_BASE_PATH", "");
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("adds one slash to a Site URL saved without one", () => {
+    const vars = siteDataToVariables(siteData("https://status.example.com"));
+    expect(vars.site_url).toBe("https://status.example.com/");
+    expect(vars.site_logo_url).toBe("https://status.example.com/logo.png");
+  });
+
+  it("does not add a second slash to a Site URL saved with one", () => {
+    const vars = siteDataToVariables(siteData("https://status.example.com/"));
+    expect(vars.site_url).toBe("https://status.example.com/");
+    expect(vars.site_logo_url).toBe("https://status.example.com/logo.png");
+  });
+
+  it("keeps the base path once when KENER_BASE_PATH is set", () => {
+    vi.stubEnv("KENER_BASE_PATH", "/status");
+    const vars = siteDataToVariables(siteData("https://status.example.com/"));
+    expect(vars.site_url).toBe("https://status.example.com/status/");
   });
 });
