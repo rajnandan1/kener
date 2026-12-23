@@ -66,6 +66,24 @@ describe("POST /dashboard-apis/monitor-day-latency downsampling", () => {
     expectStrictlyIncreasing(out);
   });
 
+  it("picks the same minutes for noisy data, so the next-bucket average is checked", async () => {
+    let seed = 7;
+    const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+    const rows = Array.from({ length: 1440 }, (_, i) => ({
+      timestamp: START + i * 60,
+      latency: 50 + Math.floor(rnd() * 500),
+    }));
+    const { minutes: out } = await call(rows);
+
+    expect(out.map((p) => (p.timestamp - START) / 60)).toEqual([
+      0, 12, 15, 32, 46, 72, 81, 90, 104, 120, 135, 150, 164, 178, 192, 213, 228, 238, 259, 266, 288, 297, 313, 323,
+      348, 357, 369, 385, 399, 424, 426, 443, 457, 477, 486, 505, 522, 538, 548, 563, 573, 597, 604, 627, 635, 653, 668,
+      677, 701, 707, 726, 739, 753, 771, 780, 793, 811, 829, 846, 854, 874, 882, 902, 911, 939, 942, 963, 970, 984, 999,
+      1017, 1031, 1044, 1064, 1074, 1090, 1104, 1121, 1130, 1145, 1169, 1182, 1193, 1206, 1218, 1235, 1254, 1266, 1279,
+      1305, 1313, 1323, 1346, 1351, 1376, 1384, 1397, 1419, 1424, 1439,
+    ]);
+  });
+
   it.each([1380, 1500])("returns 100 increasing points for a %i-minute day with a clock change", async (count) => {
     const rows = minutes(count);
     const { minutes: out } = await call(rows);
