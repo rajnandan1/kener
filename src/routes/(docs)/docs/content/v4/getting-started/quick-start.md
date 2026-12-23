@@ -38,7 +38,9 @@ Need full deployment options? See [Deployment](/docs/v4/setup/deployment).
 
 This example uses SQLite. Check the [database driver prerequisites](/docs/v4/setup/deployment#database-driver-prerequisites) before installing. For a new installation, `npm run init:env` creates `.env` with a unique random [`KENER_SECRET_KEY`](/docs/v4/setup/environment-variables#kener-secret-key).
 
-If you ran the Docker quick start locally, run `docker compose stop` in that checkout to free port 3000, then start with `npm ci` below. The default Compose stack doesn't publish Redis on `localhost:6379`.
+**Switching from Docker** — Run `docker compose ls` to find the running Kener project's name and configuration files. In the original checkout, stop that project using the same name (`-p` or `COMPOSE_PROJECT_NAME`) and the same `-f` files in order. For example, a local build named `kener-local` uses `docker compose -p kener-local -f docker-compose.dev.yml stop`.
+
+Stopping the stack frees port 3000 and, if published, Redis port 6379. To reuse that checkout, start with `npm ci` below.
 
 ```bash
 git clone https://github.com/rajnandan1/kener.git
