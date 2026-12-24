@@ -1,4 +1,5 @@
 import { json } from "@sveltejs/kit";
+import { siteDataKeys } from "$lib/server/controllers/siteDataKeys.js";
 import Service, { type MonitorWithType } from "$lib/server/services/service.js";
 import { format } from "date-fns";
 import db from "$lib/server/db/db";
@@ -128,7 +129,9 @@ import {
   UpdateRole,
   DeleteRole,
   GetUserPermissions,
+  RequireAdvancedPermission,
   RequireEveryPermission,
+  type Caller,
   RequirePermission,
   PermissionDeniedError,
 } from "$lib/server/controllers/userController.js";
@@ -140,7 +143,7 @@ import sendEmail from "$lib/server/notification/email_notification.js";
 import sendDiscord from "$lib/server/notification/discord_notification.js";
 import sendSlack from "$lib/server/notification/slack_notification.js";
 import serverResolver from "$lib/server/resolver.js";
-import { ACTION_PERMISSION_MAP } from "$lib/allPerms.js";
+import { ACTION_PERMISSION_MAP, IsSubscriptionTemplate } from "$lib/allPerms.js";
 import { TestOidcConnection } from "$lib/server/controllers/oidcController.js";
 import { uploadImage } from "$lib/server/controllers/imageController.js";
 
@@ -218,8 +221,7 @@ export async function POST({ request, cookies }) {
       const total = totalResult ? Number(totalResult.count) : 0;
       resp = { users, total };
     } else if (action === "storeSiteData") {
-      if ("oidcSettings" in data) RequireEveryPermission(caller, action, "oidcSettings");
-      resp = await storeSiteData(data);
+      resp = await storeSiteData(caller, action, data);
     } else if (action == "storeMonitorData") {
       resp = await CreateUpdateMonitor(data);
     } else if (action == "updateMonitoringData") {
@@ -605,6 +607,8 @@ export async function POST({ request, cookies }) {
       if (!templateId) {
         throw new Error("Template ID is required");
       }
+      if (typeof templateId !== "string") return json({ error: "Invalid template ID" }, { status: 400 });
+      if (!IsSubscriptionTemplate(templateId)) RequireAdvancedPermission(caller, action, templateId);
       resp = await UpdateGeneralEmailTemplate(templateId, {
         template_subject,
         template_html_body,
@@ -671,6 +675,7 @@ export async function POST({ request, cookies }) {
       }
       resp = MaskSiteDataSecret(key, siteData);
     } else if (action == "updateSubscriptionsConfig") {
+      requireSiteAccess(caller, action, "subscriptionsSettings");
       resp = await InsertKeyValue("subscriptionsSettings", JSON.stringify(data));
     } else if (action == "getRoles") {
       resp = await GetAllRoles();
@@ -737,15 +742,19 @@ export async function POST({ request, cookies }) {
   }
   return json(resp, { status: 200 });
 }
-async function storeSiteData(data: { [x: string]: any }) {
-  for (const key in data) {
-    if (Object.prototype.hasOwnProperty.call(data, key)) {
-      let element = data[key];
-      if (key === "socialPreviewImage" && (element === null || element === undefined)) {
-        element = "";
-      }
-      await InsertKeyValue(key, element);
-    }
+
+function requireSiteAccess(caller: Caller, action: string, key: string) {
+  const setting = siteDataKeys.find((entry) => entry.key === key);
+  if (!setting) throw new Error("Invalid key: " + key);
+  if (setting.dashboardAccess === "allPermissions") RequireEveryPermission(caller, action, key);
+  if (setting.dashboardAccess === "advanced") RequireAdvancedPermission(caller, action, key);
+}
+
+async function storeSiteData(caller: Caller, action: string, data: Record<string, string>) {
+  // Check the whole batch before writing the first setting.
+  for (const key of Object.keys(data)) requireSiteAccess(caller, action, key);
+  for (const [key, value] of Object.entries(data)) {
+    await InsertKeyValue(key, key === "socialPreviewImage" ? (value ?? "") : value);
   }
   return { success: true };
 }

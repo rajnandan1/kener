@@ -895,6 +895,17 @@ describe("v4 writes the dashboard cannot make keep working through the dashboard
     expect((await response.json()).incident).toMatchObject({ start_date_time: T0 + 1200, end_date_time: null });
   });
 
+  it.each([
+    { config_key: "font", value: { family: "Lato", cssSrc: "https://example.com/fonts.css" } },
+    { config_key: "customCSS", value: "</style>" },
+  ])("PATCH /site/$config_key rejects invalid styles before saving", async ({ config_key, value }) => {
+    await seed();
+    const before = await signals();
+    const response = await send(siteKey.PATCH, { value }, {}, { config_key });
+    expect(response.status).toBe(400);
+    expect(await signals()).toEqual(before);
+  });
+
   it("PATCH /site/barLayout returns 400 for a layout that does not exist, and saves nothing", async () => {
     await seed();
     const before = await signals();

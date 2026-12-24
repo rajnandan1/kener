@@ -2,6 +2,10 @@
   import ProviderSettingsPanel from "$lib/components/manage/ProviderSettingsPanel.svelte";
   import type { ProviderDefinition } from "$lib/client/types/provider-settings.js";
 
+  import { page } from "$app/state";
+  import { CanEditAdvancedSettings } from "$lib/allPerms.js";
+
+  const canEdit = $derived(CanEditAdvancedSettings(page.data.userPermissions));
   const analyticsProviders: ProviderDefinition[] = [
     {
       label: "Google Analytics",
@@ -176,6 +180,9 @@
 
 <ProviderSettingsPanel
   initialProviders={analyticsProviders}
-  description="Add your analytics ID/Key here. You can add multiple analytics providers."
+  readOnly={!canEdit}
+  description={canEdit
+    ? "Add your analytics ID/Key here. You can add multiple analytics providers."
+    : "Saving analytics settings requires settings.write and advanced.write."}
   learnMoreUrl="https://kener.ing/docs/v4/analytics"
 />

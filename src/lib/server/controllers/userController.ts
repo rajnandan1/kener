@@ -764,6 +764,9 @@ const requireHeldPermissions = (
   }
 };
 
+export const RequireAdvancedPermission = (caller: Caller, action: string, targetId: string): void =>
+  requireHeldPermissions(caller, ["advanced.write"], action, targetId);
+
 export const RequireEveryPermission = (caller: Caller, action: string, targetId: string | number): void =>
   requireHeldPermissions(caller, ALL_PERMISSION_IDS, action, targetId);
 

@@ -105,6 +105,27 @@ export function IsValidAnalytics(analytics: string): boolean {
   return true;
 }
 
+export function IsValidFont(value: string): boolean {
+  if (typeof value !== "string") return false;
+  try {
+    const font = JSON.parse(value);
+    if (!font || typeof font !== "object" || Array.isArray(font)) return false;
+    const { family = "", cssSrc = "" } = font;
+    if (typeof family !== "string" || /[^\p{L}\p{N} _-]/u.test(family)) return false;
+    if (cssSrc === "") return true;
+    if (typeof cssSrc !== "string") return false;
+    const url = new URL(cssSrc);
+    return (
+      url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      ["fonts.bunny.net", "fonts.googleapis.com"].includes(url.host)
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function IsValidColors(colors: string): boolean {
   let parsed: Record<string, unknown>;
   try {

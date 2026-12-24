@@ -5,6 +5,8 @@ description: Configure footer, colors, fonts, theme, announcements, and custom C
 
 Use **Manage → Customizations** to control visual behavior of the public status page.
 
+Changing footer HTML or announcements requires `settings.write` and [`advanced.write`](/docs/v4/user-management#advanced-settings). Editors can still change colors, fonts, and CSS.
+
 ## What you can customize {#what-you-can-customize}
 
 - Site footer HTML
@@ -13,7 +15,7 @@ Use **Manage → Customizations** to control visual behavior of the public statu
 - Font source and font family
 - Default theme and theme toggle
 - Site-wide announcement banner
-- Custom CSS (stored now, injection pending)
+- Custom CSS
 - Page ordering in the page switcher
 
 ## Runtime impact map {#runtime-impact-map}
@@ -42,11 +44,7 @@ Color settings feed CSS variables for status/accent colors in the public layout.
 
 Status bars and per-minute squares are drawn on a canvas, so they do not use CSS variables: in dark mode they use the dark status colors, or the light ones when no dark set is saved.
 
-Font settings:
-
-- load `font.cssSrc` as stylesheet
-- set `--font-family`
-- apply global font family
+Choose a Google Fonts or Bunny Fonts stylesheet and enter the family name. For other font hosts, use [Custom CSS with `@font-face`](/docs/v4/guides/custom-fonts#use-a-self-hosted-font).
 
 ## Status bars {#status-bars}
 

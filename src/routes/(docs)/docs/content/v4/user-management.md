@@ -13,17 +13,28 @@ Kener uses a role-based access control (RBAC) system. Each user can be assigned 
 
 Three readonly roles are seeded automatically:
 
-| Role     | Permissions                  | Notes                                   |
-| -------- | ---------------------------- | --------------------------------------- |
-| `admin`  | All permissions              | Full access including `api_keys.delete` |
-| `editor` | All except `api_keys.delete` | Day-to-day operations                   |
-| `member` | All `.read` permissions only | View-only access                        |
+| Role     | Permissions                                       | Notes                                   |
+| -------- | ------------------------------------------------- | --------------------------------------- |
+| `admin`  | All permissions                                   | Full access including `api_keys.delete` |
+| `editor` | All except `api_keys.delete` and `advanced.write` | Day-to-day operations                   |
+| `member` | All `.read` permissions only                      | View-only access                        |
 
 Built-in roles cannot be edited or deleted.
 
-`editor` lacks `api_keys.delete`, so an editor cannot change an admin, give the `admin` role, set another user's password, change [OpenID Connect](/docs/v4/oidc) settings, or create an API key. See [Limits on user and role changes](#limits-on-user-and-role-changes).
+An editor cannot change an admin, give the `admin` role, set another user's password, change [OpenID Connect](/docs/v4/oidc) settings, or create an API key. See [Limits on user and role changes](#limits-on-user-and-role-changes).
 
 Every dashboard user sees stored monitor and trigger secrets as `********`. Users with `monitors.write` also see the heartbeat secret. See [Stored secrets](/docs/v4/monitors/overview#stored-secrets).
+
+### Advanced settings {#advanced-settings}
+
+Only `admin` has `advanced.write` by default. Existing custom roles keep their permissions. To let a trusted teammate make these changes, add `advanced.write` to a custom role in **Manage → Roles → Permissions**. The teammate also needs the matching write permission.
+
+| To change                                                                      | Required alongside `advanced.write` |
+| ------------------------------------------------------------------------------ | ----------------------------------- |
+| Site URL, navigation links, footer HTML, announcements, or analytics providers | `settings.write`                    |
+| Invitation, email verification, or password reset templates                    | `email_templates.write`             |
+
+For example, editors can rename the site, change colors and fonts, and edit subscription emails. To let an editor update the footer, assign them a custom role with `advanced.write`. This also lets them change the other settings and sign-in templates listed above because editors already have both write permissions.
 
 ### Custom roles {#custom-roles}
 
@@ -50,6 +61,7 @@ Permissions follow a `domain.action` format:
 | `alerts`          | `read`, `write`                                       |
 | `api_keys`        | `read`, `write`, `delete`                             |
 | `users`           | `read`, `write`                                       |
+| `advanced`        | `write`                                               |
 | `settings`        | `read`, `write`                                       |
 | `subscribers`     | `read`, `write`                                       |
 | `email_templates` | `read`, `write`                                       |

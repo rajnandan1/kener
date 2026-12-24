@@ -205,7 +205,7 @@ Kener combines public status page essentials with advanced admin workflows.
 
 ### 🛠️ &nbsp;Operations, Collaboration, and Automation
 
-- Invite teams with role-based collaboration across workflows
+- Use [roles and permissions](https://kener.ing/docs/v4/user-management#advanced-settings) to control who can change the site URL, footer HTML, and sign-in emails
 - Manage multiple status pages from one Kener instance
 - Use trigger-based workflows and template-driven messaging
 - Manage API keys for secure integrations and automations
