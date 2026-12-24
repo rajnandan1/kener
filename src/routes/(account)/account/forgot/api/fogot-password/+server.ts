@@ -48,7 +48,7 @@ export const POST: RequestHandler = async ({ request }) => {
       template.template_html_body || "",
       template.template_subject || "Your Password Reset Request",
       emailVars,
-      [email],
+      [userDB.email],
       undefined,
       template.template_text_body || "",
     );

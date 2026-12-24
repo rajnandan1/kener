@@ -686,7 +686,7 @@ describe("user and role changes need the permissions they touch", () => {
   });
 
   it("lets an editor resend an invitation to a user whose permissions it holds", async () => {
-    await dashboard("editor", "resendInvitation", { email: "pending_member@example.com" });
+    await dashboard("editor", "resendInvitation", { email: "Pending_Member@Example.com" });
 
     expect(vi.mocked(sendEmail).mock.calls.map((call) => call[3])).toEqual([["pending_member@example.com"]]);
   });

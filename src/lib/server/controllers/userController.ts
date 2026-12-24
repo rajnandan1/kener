@@ -438,7 +438,7 @@ export const ResendInvitationEmail = async (caller: Caller, email: string) => {
       template.template_html_body || "",
       template.template_subject || "Your Invitation to Join",
       emailVars,
-      [email],
+      [user.email],
       undefined,
       template.template_text_body || "",
     );
