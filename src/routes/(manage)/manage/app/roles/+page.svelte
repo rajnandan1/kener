@@ -164,6 +164,8 @@
       return;
     }
     creatingRole = true;
+    const createdRoleId = newRole.role_id.trim().toLowerCase().replace(/\s+/g, "_");
+    const name = newRole.name;
     try {
       let permIds: string[] = [];
       if (createPermissionMode === "clone") {
@@ -176,17 +178,13 @@
         }
       }
 
-      await apiCall("createRole", { role_id: newRole.role_id, name: newRole.name });
+      await apiCall("createRole", { role_id: createdRoleId, name });
       if (permIds.length > 0) {
-        await apiCall("updateRolePermissions", {
-          roleId: newRole.role_id.trim().toLowerCase().replace(/\s+/g, "_"),
-          permissionIds: permIds
-        });
+        await apiCall("updateRolePermissions", { roleId: createdRoleId, permissionIds: permIds });
       }
 
       toast.success("Role created");
       showCreateDialog = false;
-      const createdRoleId = newRole.role_id.trim().toLowerCase().replace(/\s+/g, "_");
       newRole = { role_id: "", name: "" };
       cloneFromRoleId = "";
       createPermissionMode = "pick";

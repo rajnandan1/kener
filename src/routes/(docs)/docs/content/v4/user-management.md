@@ -89,10 +89,10 @@ Owner-specific restrictions:
 
 ### Limits on user and role changes {#limits-on-user-and-role-changes}
 
-A user can change only users and roles whose permissions they fully hold:
+The permissions you hold limit which users and roles you can change:
 
-- To give a role, in an invite or a role change, you must hold every permission the role holds.
-- To change a user's roles or account status, you must hold every permission that user's roles hold, inactive roles included.
+- To give a role, in an invite, on the Users page, or on the Roles page, you must hold every permission the role holds.
+- To change a user's roles on the Users page, remove a user from a role, or change a user's account status, you must hold every permission that user's roles hold, inactive roles included.
 - To change a role's permissions or status, or to delete it, you must hold every permission the role holds.
 - To migrate users while deleting a role, you must also hold `roles.assign_users` and every permission the target role holds.
 - To set another user's password, you must hold every permission. In practice, only admins can.

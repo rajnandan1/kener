@@ -565,7 +565,7 @@ export const UpdateRole = async (
     }
   }
 
-  if (Object.keys(updates).length === 0) {
+  if (data.name === undefined && data.status === undefined) {
     throw new Error("No valid fields to update");
   }
 

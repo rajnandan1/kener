@@ -529,6 +529,12 @@ describe("user and role changes need the permissions they touch", () => {
     expect(await accessState()).not.toEqual(before);
   });
 
+  it("accepts a status that the role already has", async () => {
+    await dashboard("editor", "updateRole", { roleId: "key_admin", status: "INACTIVE" });
+
+    expect(await db.getRoleById("key_admin")).toMatchObject({ status: "INACTIVE" });
+  });
+
   it("keeps a role inactive when a rename read the role before it was deactivated", async () => {
     const stored = (await db.getRoleById("key_admin"))!;
     vi.spyOn(db, "getRoleById").mockResolvedValueOnce({ ...stored, status: "ACTIVE" });
