@@ -529,6 +529,15 @@ describe("user and role changes need the permissions they touch", () => {
     expect(await accessState()).not.toEqual(before);
   });
 
+  it("keeps a role inactive when a rename read the role before it was deactivated", async () => {
+    const stored = (await db.getRoleById("key_admin"))!;
+    vi.spyOn(db, "getRoleById").mockResolvedValueOnce({ ...stored, status: "ACTIVE" });
+
+    await dashboard("editor", "updateRole", { roleId: "key_admin", name: "Key holders", status: "ACTIVE" });
+
+    expect(await db.getRoleById("key_admin")).toMatchObject({ role_name: "Key holders", status: "INACTIVE" });
+  });
+
   it("moves a deleted role's users with roles.assign_users, and removes them from the role without it", async () => {
     await dashboard("role_mover", "deleteRole", {
       roleId: "guests",

@@ -165,18 +165,23 @@
     }
     creatingRole = true;
     try {
-      const created = await apiCall("createRole", { role_id: newRole.role_id, name: newRole.name });
-
-      // Clone permissions if selected
-      if (createPermissionMode === "clone" && cloneFromRoleId) {
+      let permIds: string[] = [];
+      if (createPermissionMode === "clone") {
         const sourcePerms = await apiCall("getRolePermissions", { roleId: cloneFromRoleId });
-        const permIds = sourcePerms.map((p: { permissions_id: string }) => p.permissions_id);
-        if (permIds.length > 0) {
-          await apiCall("updateRolePermissions", {
-            roleId: newRole.role_id.trim().toLowerCase().replace(/\s+/g, "_"),
-            permissionIds: permIds
-          });
+        permIds = sourcePerms.map((p: { permissions_id: string }) => p.permissions_id);
+        const missing =
+          permIds.length > 0 ? ["roles.assign_permissions", ...permIds].filter((p) => !hasPermission(p)) : [];
+        if (missing.length > 0) {
+          throw new Error(`You cannot clone this role. Missing permissions: ${[...new Set(missing)].join(", ")}`);
         }
+      }
+
+      await apiCall("createRole", { role_id: newRole.role_id, name: newRole.name });
+      if (permIds.length > 0) {
+        await apiCall("updateRolePermissions", {
+          roleId: newRole.role_id.trim().toLowerCase().replace(/\s+/g, "_"),
+          permissionIds: permIds
+        });
       }
 
       toast.success("Role created");

@@ -561,8 +561,8 @@ export const UpdateRole = async (
     }
     if (data.status !== existing.status) {
       requireHeldPermissions(caller, await rolePermissionIds([roleId]), "updateRole", roleId);
+      updates.status = data.status;
     }
-    updates.status = data.status;
   }
 
   if (Object.keys(updates).length === 0) {
