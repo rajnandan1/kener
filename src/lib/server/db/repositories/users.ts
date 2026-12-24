@@ -277,7 +277,7 @@ export class UsersRepository extends BaseRepository {
 
   async migrateUsersRole(fromRoleId: string, toRoleId: string): Promise<void> {
     // Find users who already have the target role to avoid duplicate PK
-    const usersWithTarget = this.knex("users_roles").where("roles_id", toRoleId).select("users_id");
+    const usersWithTarget = await this.knex("users_roles").where("roles_id", toRoleId).pluck("users_id");
 
     // Update users who don't already have the target role
     await this.knex("users_roles").where("roles_id", fromRoleId).whereNotIn("users_id", usersWithTarget).update({

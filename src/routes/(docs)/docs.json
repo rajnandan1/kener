@@ -331,6 +331,10 @@
                   "collapsible": false,
                   "pages": [
                     {
+                      "title": "v4.3.3",
+                      "content": "v4/changelogs/v4.3.3"
+                    },
+                    {
                       "title": "v4.3.2",
                       "content": "v4/changelogs/v4.3.2"
                     },
