@@ -29,6 +29,8 @@ Each configuration needs:
 - **Failure threshold**: consecutive failing evaluations before `TRIGGERED`
 - **Success threshold**: consecutive passing evaluations before `RESOLVED`
 
+For `UPTIME`, the thresholds are the number of latest checks that the uptime is calculated from: the alert is `TRIGGERED` when the uptime of the last **failure threshold** checks is below the value, and `RESOLVED` when the uptime of the last **success threshold** checks is at or above it.
+
 Higher thresholds reduce noise; lower thresholds detect faster.
 
 ## Severity and incidents {#severity-and-incidents}

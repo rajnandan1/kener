@@ -12,7 +12,7 @@ import {
   IncidentCreateAlertMarkdown,
   ClosureCommentAlertMarkdown,
   IsUptimeLessThanXPercent,
-  IsUptimeGreaterThanXPercent,
+  IsUptimeAtLeastXPercent,
 } from "../controllers/controller.js";
 import type { MonitorSettings, MonitorAlertConfigRecord, MonitorAlertV2Record, TriggerMeta } from "../types/db.js";
 import { GetMonitorsParsed } from "../controllers/controller.js";
@@ -198,8 +198,8 @@ const addWorker = () => {
       } else if (typeOfConfig === GC.UPTIME) {
         isAffected = await IsUptimeLessThanXPercent(
           monitor_tag,
-          parseFloat(alertValue),
           failureThreshold,
+          parseFloat(alertValue),
           numerator,
           denominator,
         );
@@ -245,10 +245,10 @@ const addWorker = () => {
           } else if (typeOfConfig === GC.LATENCY) {
             isUp = await db.consecutivelyLatencyLessThan(monitor_tag, parseFloat(alertValue), successThreshold);
           } else if (typeOfConfig === GC.UPTIME) {
-            isUp = await IsUptimeGreaterThanXPercent(
+            isUp = await IsUptimeAtLeastXPercent(
               monitor_tag,
-              parseFloat(alertValue),
               successThreshold,
+              parseFloat(alertValue),
               numerator,
               denominator,
             );
