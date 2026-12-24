@@ -1,8 +1,16 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Knex } from "knex";
 
+// TEST_DATABASE_URL=postgresql://… or mysql://… runs this file on that engine instead of in-memory SQLite.
+vi.hoisted(() => {
+  if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+});
 vi.mock("$lib/server/db/db", async () => {
   const { default: DbImpl } = await import("$lib/server/db/dbimpl");
+  if (process.env.TEST_DATABASE_URL) {
+    const { default: knexOb } = await import("../../../../knexfile");
+    return { default: new DbImpl(knexOb) };
+  }
   return {
     default: new DbImpl({ client: "better-sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true }),
   };
@@ -84,13 +92,15 @@ describe("an alert with several triggers", () => {
   const sentTo = vi.fn();
 
   const addTrigger = async (name: string, trigger_type: string, meta: Record<string, unknown>) => {
-    const [id] = await db.createNewTrigger({
+    await db.createNewTrigger({
       name,
       trigger_type,
       trigger_status: "ACTIVE",
       trigger_meta: JSON.stringify(meta),
       trigger_desc: "",
     } as never);
+    // PostgreSQL does not return the id of an insert.
+    const { id } = await knex("triggers").where({ name }).first();
     return id;
   };
 
