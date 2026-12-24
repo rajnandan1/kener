@@ -24,19 +24,31 @@ Thank you for considering contributing to our project! Here are some guidelines 
 
 ## Development
 
-1. Install dependencies:
+The tests use SQLite even when you run Kener on PostgreSQL or MySQL. Follow the [SQLite prerequisites](https://kener.ing/docs/v4/setup/deployment#database-driver-prerequisites) for your system, including any compiler settings.
+
+1. Install dependencies in a clean checkout without `.env` or exported credentials.
    ```bash
-   npm install
+   npm ci
    ```
-2. Create a `.env` file in the root of the project and add the following:
+2. Run the tests. On first use, install Chromium with `npx playwright install chromium`. If an earlier install skipped SQLite, the first command checks the driver and builds it if needed.
    ```bash
-   cp .env-min.example .env
+   npm run check:sqlite || npm run build:sqlite
+   npm test
    ```
-2. Start the development server:
+3. Generate a unique `KENER_SECRET_KEY` for a new installation. Configure your development database in `.env` after this step.
    ```bash
+   npm run init:env
+   ```
+4. If you need Redis at the default `redis://localhost:6379`, create the container once. On later runs, restart it with `docker start kener-redis-local`. Then start the development server.
+   ```bash
+   docker run -d --name kener-redis-local -p 127.0.0.1:6379:6379 redis:7-alpine
    npm run dev
    ```
-3. Open [http://localhost:3000](http://localhost:3000) in your browser.
+5. Open [http://localhost:3000](http://localhost:3000) in your browser.
+
+When updating dependencies, keep `"gypfile": false` on `node_modules/better-sqlite3` in `package-lock.json`.
+[`npm install` drops this field](https://github.com/npm/cli/issues/9837) when it rewrites the lockfile.
+The npm version bundled with Node.js 24.14.0 needs it to skip the implicit `node-gyp` step so Kener can check the bundled binary first.
 
 ## Documentation
 
