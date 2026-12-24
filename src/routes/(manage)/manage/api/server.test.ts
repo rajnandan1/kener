@@ -367,6 +367,10 @@ describe("user and role changes need the permissions they touch", () => {
     ids.keyholder = (await addUser("keyholder", ["member", "key_admin", "crew"])).id;
     ids.spare = (await addUser("spare", ["member"])).id;
     ids.guest = (await addUser("guest", ["guests"])).id;
+    await addUser("pending_admin", ["admin"]);
+    await addUser("pending_member", ["member"]);
+    await knex("users").where("email", "like", "pending%").update({ password_hash: "", is_active: 0 });
+    await db.insertOrUpdateSiteData("colors", JSON.stringify({ UP: "#00ff00" }), "object");
     await db.upsertOidcGroupRoleMapping({ oidc_group: "staff", role_id: "member" });
     mappingId = (await db.getAllOidcGroupRoleMappings())[0].id;
     await knex("api_keys").insert([
@@ -525,6 +529,13 @@ describe("user and role changes need the permissions they touch", () => {
       () => ({ id: mappingId }),
       "api_keys.delete",
     ],
+    [
+      "an editor resends an invitation to an admin",
+      "editor",
+      "resendInvitation",
+      () => ({ email: "pending_admin@example.com" }),
+      "api_keys.delete",
+    ],
     ["an editor creates an API key", "editor", "createNewApiKey", () => ({ name: "editor-key" }), "api_keys.delete"],
     [
       "an editor turns an API key back on",
@@ -667,6 +678,12 @@ describe("user and role changes need the permissions they touch", () => {
 
     expect(await read()).toEqual(expected);
     expect(await accessState()).not.toEqual(before);
+  });
+
+  it("lets an editor resend an invitation to a user whose permissions it holds", async () => {
+    expect(await dashboard("editor", "resendInvitation", { email: "pending_member@example.com" })).toEqual({
+      success: true,
+    });
   });
 
   it("accepts a status that the role already has", async () => {

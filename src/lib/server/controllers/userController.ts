@@ -403,13 +403,14 @@ export const SendInvitationEmail = async (caller: Caller, email: string, role_id
 };
 
 //resend invitation email to existing user with blank password
-export const ResendInvitationEmail = async (email: string) => {
+export const ResendInvitationEmail = async (caller: Caller, email: string) => {
   const normalizedEmail = validateEmailOrThrow(email);
 
   const user = await db.getUserByEmail(normalizedEmail);
   if (!user) {
     throw new Error("User not found");
   }
+  requireHeldPermissions(caller, await db.getUserPermissionIdsAllRoles(user.id), "resendInvitation", user.id);
 
   const passwordData = await db.getUserPasswordHashById(user.id);
   if (passwordData && passwordData.password_hash !== "") {

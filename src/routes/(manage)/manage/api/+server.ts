@@ -190,7 +190,7 @@ export async function POST({ request, cookies }) {
       await SendInvitationEmail(caller, data.email, data.role_ids, data.name);
       resp = await GetUserByEmail(data.email);
     } else if (action == "resendInvitation") {
-      await ResendInvitationEmail(data.email);
+      await ResendInvitationEmail(caller, data.email);
       resp = { success: true };
     } else if (action == "sendVerificationEmail") {
       const toId = parseInt(String(data.toId));

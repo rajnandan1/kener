@@ -218,9 +218,9 @@
   }
 
   // Resend invitation email
-  async function resendInvitationEmail(email: string) {
+  async function resendInvitationEmail(email: string): Promise<boolean> {
     try {
-      await fetch(clientResolver(resolve, "/manage/api"), {
+      const response = await fetch(clientResolver(resolve, "/manage/api"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -228,9 +228,16 @@
           data: { email }
         })
       });
+      const result = await response.json();
+      if (result.error) {
+        toast.error(result.error);
+        return false;
+      }
       toast.success("Invitation email resent");
+      return true;
     } catch (error) {
       toast.error("Failed to resend invitation email");
+      return false;
     }
   }
 
@@ -610,9 +617,10 @@
                   onclick={async () => {
                     toEditUser!.actions.resendingInvitation = true;
                     manualSuccess = "";
-                    await resendInvitationEmail(toEditUser!.email);
+                    if (await resendInvitationEmail(toEditUser!.email)) {
+                      manualSuccess = "Invitation email resent successfully";
+                    }
                     toEditUser!.actions.resendingInvitation = false;
-                    manualSuccess = "Invitation email resent successfully";
                   }}
                 >
                   {#if toEditUser.actions.resendingInvitation}
