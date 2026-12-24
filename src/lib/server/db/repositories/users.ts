@@ -374,6 +374,15 @@ export class UsersRepository extends BaseRepository {
     return rows.map((r: { id: string }) => r.id);
   }
 
+  async getUserPermissionIdsAllRoles(userId: number): Promise<string[]> {
+    const rows = await this.knex("users_roles")
+      .join("roles_permissions", "roles_permissions.roles_id", "users_roles.roles_id")
+      .where("users_roles.users_id", userId)
+      .distinct("roles_permissions.permissions_id as id")
+      .select();
+    return rows.map((r: { id: string }) => r.id);
+  }
+
   // ============ OIDC ============
 
   async getUserByOidcSub(oidcSub: string): Promise<UserRecordPublic | undefined> {

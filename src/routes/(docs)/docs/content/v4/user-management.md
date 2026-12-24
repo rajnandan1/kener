@@ -21,6 +21,8 @@ Three readonly roles are seeded automatically:
 
 Built-in roles cannot be edited or deleted.
 
+`editor` lacks `api_keys.delete`, so an editor cannot change an admin, give the `admin` role, or set another user's password. See [Limits on user and role changes](#limits-on-user-and-role-changes).
+
 Every dashboard user sees stored monitor and trigger secrets as `********`. Users with `monitors.write` also see the heartbeat secret. See [Stored secrets](/docs/v4/monitors/overview#stored-secrets).
 
 ### Custom roles {#custom-roles}
@@ -32,7 +34,7 @@ From **Manage → Roles**, users with the `roles.write` permission can create cu
 3. Optionally clone permissions from an existing role.
 4. After creation, assign permissions in the **Permissions** panel.
 
-Custom roles can be edited, deactivated, or deleted. When deleting a custom role, you can either remove user assignments or migrate them to another role.
+Custom roles can be edited, deactivated, or deleted. When deleting a custom role, you can either remove user assignments or migrate them to another role. To change a role's permissions, change its status, or delete it, you must hold every permission the role holds. To migrate its users, you must also hold `roles.assign_users` and every permission of the target role.
 
 ### Permission domains {#permission-domains}
 
@@ -67,7 +69,7 @@ From the roles table, click **Permissions** on any role to view or edit its perm
 
 ### Managing role users {#managing-role-users}
 
-Click **Users** on any role to see assigned users. Users with `roles.assign_users` permission can add or remove users from roles.
+Click **Users** on any role to see assigned users. Users with `roles.assign_users` permission can add or remove users from roles. To add a user to a role, you must hold every permission the role holds. To remove a user from a role, you must hold every permission that user's roles hold.
 
 ## User management {#user-management}
 
@@ -83,6 +85,19 @@ Owner-specific restrictions:
 
 - the owner must always retain the `admin` role
 - the owner account cannot be deactivated
+- only the owner can set the owner's password
+
+### Limits on user and role changes {#limits-on-user-and-role-changes}
+
+A user can change only users and roles whose permissions they fully hold:
+
+- To give a role, in an invite or a role change, you must hold every permission the role holds.
+- To change a user's roles or account status, you must hold every permission that user's roles hold, inactive roles included.
+- To set another user's password, you must hold every permission. In practice, only admins can.
+
+For example, a custom role needs `users.write` and every `.read` permission to invite or deactivate a `member`.
+
+Your own permissions come from your active roles. The server refuses a change outside these limits with HTTP 403, and the error names the permissions you lack.
 
 ## Invite flow {#invite-flow}
 

@@ -613,13 +613,15 @@
           >
             Remove assignments
           </Button>
-          <Button
-            variant={deleteAction === "migrate" ? "default" : "outline"}
-            size="sm"
-            onclick={() => (deleteAction = "migrate")}
-          >
-            Migrate to another role
-          </Button>
+          {#if hasPermission("roles.assign_users")}
+            <Button
+              variant={deleteAction === "migrate" ? "default" : "outline"}
+              size="sm"
+              onclick={() => (deleteAction = "migrate")}
+            >
+              Migrate to another role
+            </Button>
+          {/if}
         </div>
       </div>
       {#if deleteAction === "migrate"}
