@@ -290,7 +290,7 @@ export const ManualUpdateUserData = async (
       if (forUser.is_owner === "YES") {
         refuse(caller, "manualUpdate password", forUser.id, "Only the owner can set the owner's password");
       }
-      requireHeldPermissions(caller, ALL_PERMISSION_IDS, "manualUpdate password", forUser.id);
+      RequireEveryPermission(caller, "manualUpdate password", forUser.id);
     }
     return await UpdatePassword({
       userID: forUser.id,
@@ -762,6 +762,9 @@ const requireHeldPermissions = (
     );
   }
 };
+
+export const RequireEveryPermission = (caller: Caller, action: string, targetId: string | number): void =>
+  requireHeldPermissions(caller, ALL_PERMISSION_IDS, action, targetId);
 
 const rolePermissionIds = async (roleIds: string[]): Promise<string[]> =>
   (await Promise.all(roleIds.map((id) => db.getRolePermissions(id)))).flat().map((p) => p.permissions_id);

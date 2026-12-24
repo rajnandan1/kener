@@ -128,6 +128,7 @@ import {
   UpdateRole,
   DeleteRole,
   GetUserPermissions,
+  RequireEveryPermission,
   RequirePermission,
   PermissionDeniedError,
 } from "$lib/server/controllers/userController.js";
@@ -217,6 +218,7 @@ export async function POST({ request, cookies }) {
       const total = totalResult ? Number(totalResult.count) : 0;
       resp = { users, total };
     } else if (action === "storeSiteData") {
+      if ("oidcSettings" in data) RequireEveryPermission(caller, action, "oidcSettings");
       resp = await storeSiteData(data);
     } else if (action == "storeMonitorData") {
       resp = await CreateUpdateMonitor(data);
@@ -695,6 +697,7 @@ export async function POST({ request, cookies }) {
     else if (action == "getOidcGroupRoleMappings") {
       resp = await db.getAllOidcGroupRoleMappings();
     } else if (action == "upsertOidcGroupRoleMapping") {
+      RequireEveryPermission(caller, action, data.role_id);
       if (!data.oidc_group || typeof data.oidc_group !== "string" || !data.oidc_group.trim()) {
         throw new Error("OIDC group name is required");
       }
@@ -711,6 +714,7 @@ export async function POST({ request, cookies }) {
       });
       resp = { success: true };
     } else if (action == "deleteOidcGroupRoleMapping") {
+      RequireEveryPermission(caller, action, data.id);
       const mappingId = Number(data.id);
       if (!Number.isInteger(mappingId) || mappingId <= 0) {
         throw new Error("Mapping ID is required");

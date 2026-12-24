@@ -107,6 +107,7 @@ type Session = "owner" | "admin" | "editor" | "member" | "role_writer" | "role_m
 const cookies = {} as Record<Session, Cookies>;
 const ids = {} as Record<Session | "keyholder" | "spare" | "guest", number>;
 let triggerId: number;
+let mappingId: number;
 
 async function post(session: Session, action: string, data: Record<string, unknown>) {
   const response = await POST({
@@ -315,6 +316,11 @@ describe("dashboard reads mask stored trigger secrets", () => {
 describe("user and role changes need the permissions they touch", () => {
   const CUSTOM_ROLES = ["key_admin", "crew", "role_writer", "role_mover", "guests", "visitors"];
   const NEW_PASSWORD = { password: "NewPassw0rd", passwordPlain: "NewPassw0rd" };
+  const OIDC_SETTINGS = JSON.stringify({
+    enabled: true,
+    issuer_url: "https://id.example.com",
+    default_role_id: "admin",
+  });
 
   const accessState = async () => ({
     users: await knex("users").select("id", "password_hash", "is_active").orderBy("id"),
@@ -323,6 +329,8 @@ describe("user and role changes need the permissions they touch", () => {
     rolesPermissions: await knex("roles_permissions")
       .select("roles_id", "permissions_id")
       .orderBy(["roles_id", "permissions_id"]),
+    oidcMappings: await knex("oidc_group_role_mappings").select("oidc_group", "role_id").orderBy("oidc_group"),
+    siteData: await knex("site_data").select("key", "value").orderBy("key"),
   });
 
   beforeAll(async () => {
@@ -349,6 +357,8 @@ describe("user and role changes need the permissions they touch", () => {
     ids.keyholder = (await addUser("keyholder", ["member", "key_admin", "crew"])).id;
     ids.spare = (await addUser("spare", ["member"])).id;
     ids.guest = (await addUser("guest", ["guests"])).id;
+    await db.upsertOidcGroupRoleMapping({ oidc_group: "staff", role_id: "member" });
+    mappingId = (await db.getAllOidcGroupRoleMappings())[0].id;
   });
 
   it("seeds the editor role without api_keys.delete", async () => {
@@ -478,6 +488,27 @@ describe("user and role changes need the permissions they touch", () => {
       () => ({ id: ids.keyholder, updateType: "is_active", is_active: 0 }),
       "api_keys.delete",
     ],
+    [
+      "an editor saves OIDC settings together with another setting",
+      "editor",
+      "storeSiteData",
+      () => ({ siteName: "Changed", oidcSettings: OIDC_SETTINGS }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor maps an OIDC group to a role",
+      "editor",
+      "upsertOidcGroupRoleMapping",
+      () => ({ oidc_group: "everyone", role_id: "admin" }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor deletes an OIDC group mapping",
+      "editor",
+      "deleteOidcGroupRoleMapping",
+      () => ({ id: mappingId }),
+      "api_keys.delete",
+    ],
   ];
 
   it.each(refused)("refuses %s", async (_name, session, action, data, missing) => {
@@ -519,6 +550,15 @@ describe("user and role changes need the permissions they touch", () => {
       "manualUpdate",
       () => ({ id: ids.spare, updateType: "role", role_ids: ["member", "crew"] }),
     ],
+    ["an admin saves OIDC settings", "admin", "storeSiteData", () => ({ oidcSettings: OIDC_SETTINGS })],
+    [
+      "an admin maps an OIDC group to a role",
+      "admin",
+      "upsertOidcGroupRoleMapping",
+      () => ({ oidc_group: "admins", role_id: "admin" }),
+    ],
+    ["an admin deletes an OIDC group mapping", "admin", "deleteOidcGroupRoleMapping", () => ({ id: mappingId })],
+    ["an editor saves another site setting", "editor", "storeSiteData", () => ({ siteName: "Changed by an editor" })],
   ];
 
   it.each(allowed)("allows %s", async (_name, session, action, data) => {

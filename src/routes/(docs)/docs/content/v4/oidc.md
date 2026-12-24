@@ -61,6 +61,8 @@ The claim name varies by provider. Common values: `groups` (Keycloak, Authentik)
 
 ### 3. Configure Kener {#configure-kener}
 
+Only users who hold every permission, such as admins, can change OpenID Connect settings and group mappings. See [Limits on user and role changes](/docs/v4/user-management#limits-on-user-and-role-changes).
+
 Go to **Manage → OpenID Connect** and fill in:
 
 | Setting               | Description                                                                   |
