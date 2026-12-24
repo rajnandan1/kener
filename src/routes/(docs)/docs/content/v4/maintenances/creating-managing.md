@@ -93,7 +93,7 @@ Use **Manage → Maintenances** to create and manage planned work windows.
     - Start date/time
     - Duration
 4. For a recurring maintenance, check **Timezone**. A new maintenance uses your browser timezone, and the start time is local time in that zone. Choose **None (repeat in UTC)** to repeat at one UTC time. See [Time Zones and Daylight Saving](/docs/v4/maintenances/rrule-patterns#timezone-considerations).
-5. Select affected monitors and set impact.
+5. Under **Monitors affected by maintenance**, select the monitors and set their status.
 6. Click **Create Maintenance**.
    **First Occurrence Date/Time** (Required)
 
@@ -163,7 +163,7 @@ The system calculates `duration_seconds = (hours × 3600) + (minutes × 60)`
 
 **Note:** Duration applies to **each** occurrence of the maintenance, not the entire maintenance period.
 
-### Step 6: Affected Monitors {#step-6-monitors}
+### Step 6: Monitors affected by maintenance {#step-6-monitors}
 
 Select which monitors are affected by this maintenance:
 

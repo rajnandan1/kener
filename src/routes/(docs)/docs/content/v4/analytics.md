@@ -153,8 +153,8 @@ Find your **Client ID** in OpenPanel under **Settings → Clients**. For self-ho
 1. Go to **Manage → Analytics Providers**.
 2. Select the provider from the left panel.
 3. Fill in the required fields.
-4. Set **Status** to **Enable**.
-5. Click **Save Changes**.
+4. Set **Status** to **Enabled**.
+5. Click **Save Changes for** the selected provider.
 
 A green dot next to the provider name indicates it is active on the public site.
 

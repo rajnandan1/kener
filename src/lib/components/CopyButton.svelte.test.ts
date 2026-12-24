@@ -1,4 +1,5 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
 import CopyButton from "./CopyButton.svelte";
 
@@ -37,6 +38,26 @@ describe("CopyButton", () => {
     expect(writeText).toHaveBeenCalledExactlyOnceWith("copy-me");
     await expect.element(copiedTooltip).toHaveClass(/scale-100/);
     await expect.element(screen.getByRole("button", { name: "Copied", exact: true })).toBeVisible();
+  });
+
+  it("uses the visible sitemap label before copying and restores it after feedback", async () => {
+    const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    const text = "https://example.test/sitemap.xml";
+    const children = createRawSnippet(() => ({ render: () => "<span>Copy URL</span>" }));
+    const screen = await render(CopyButton, { text, size: "default", children });
+    const button = screen.getByRole("button");
+
+    await expect.element(button).toHaveAccessibleName("Copy URL");
+    await button.click();
+    expect(writeText).toHaveBeenCalledExactlyOnceWith(text);
+    await expect.element(button).toHaveAccessibleName("Copied");
+    await expect.element(button).toHaveAccessibleName("Copy URL");
+  });
+
+  it.each(["icon", "icon-sm"] as const)("keeps a name for %s buttons with an icon child", async (size) => {
+    const children = createRawSnippet(() => ({ render: () => '<svg aria-hidden="true"></svg>' }));
+    const screen = await render(CopyButton, { size, children });
+    await expect.element(screen.getByRole("button")).toHaveAccessibleName("Copy");
   });
 
   it("keeps a descriptive public title as the accessible name", async () => {

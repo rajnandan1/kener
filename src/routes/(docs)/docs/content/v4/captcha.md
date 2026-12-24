@@ -57,8 +57,8 @@ Add a widget in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:acc
 1. Go to **Manage → Captcha Providers**.
 2. Select the provider from the left panel.
 3. Fill in the **Site Key** and **Secret Key**.
-4. Set **Status** to **Enable**.
-5. Click **Save Changes**.
+4. Set **Status** to **Enabled**.
+5. Click **Save Changes for** the selected provider.
 
 A green dot next to the provider name indicates it is active on the public site.
 

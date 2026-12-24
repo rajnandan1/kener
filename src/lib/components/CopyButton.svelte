@@ -22,6 +22,7 @@
 
   const clipboard = new UseClipboard({ delay: 1000 });
 
+  const iconOnly = $derived(size === "icon" || size === "icon-sm" || !children);
   const copyLabel = $derived(adminActive ? $adminT("Copy") : title?.trim() || $i18n.translations.Copy || "Copy");
   const copiedLabel = $derived(adminActive ? $adminT("Copied") : $t("Copied"));
 
@@ -41,7 +42,7 @@
   class="{className} relative cursor-pointer"
   onclick={handleClick}
   title={title && adminActive ? $adminT(title) : title}
-  aria-label={clipboard.copied ? copiedLabel : copyLabel}
+  aria-label={clipboard.copied ? copiedLabel : iconOnly ? copyLabel : undefined}
 >
   <span
     class="absolute flex items-center transition-all duration-200 ease-out {clipboard.copied
