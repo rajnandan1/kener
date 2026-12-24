@@ -1,8 +1,16 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Knex } from "knex";
 
+// TEST_DATABASE_URL=postgresql://… or mysql://… runs this file on that engine instead of in-memory SQLite.
+vi.hoisted(() => {
+  if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+});
 vi.mock("$lib/server/db/db", async () => {
   const { default: DbImpl } = await import("$lib/server/db/dbimpl");
+  if (process.env.TEST_DATABASE_URL) {
+    const { default: knexOb } = await import("../../../../knexfile");
+    return { default: new DbImpl(knexOb) };
+  }
   return {
     default: new DbImpl({ client: "better-sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true }),
   };
@@ -120,5 +128,22 @@ describe("an UPTIME alert", () => {
 
     await check("UP", "UP");
     expect(await alertStatuses()).toEqual(["RESOLVED"]);
+  });
+
+  it("does not count maintenance, incident and raw heartbeat rows", async () => {
+    await uptimeAlert("90", 3, 3);
+
+    await check("UP", "UP");
+    for (const [type, status] of [
+      ["MAINTENANCE", "DOWN"],
+      ["INCIDENT", "DOWN"],
+      ["SIGNAL", "UP"],
+    ]) {
+      minute += 60;
+      await knex("monitoring_data").insert({ monitor_tag: TAG, timestamp: minute, status, latency: 0, type });
+    }
+    await check("UP");
+
+    expect(await alertStatuses()).toEqual([]);
   });
 });

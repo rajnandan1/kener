@@ -681,6 +681,7 @@ export class MonitoringRepository extends BaseRepository {
         qb.select("status", "latency")
           .from("monitoring_data")
           .whereIn("monitor_tag", tags)
+          .whereIn("type", ALERT_VISIBLE_TYPES)
           .orderBy("timestamp", "desc")
           .limit(lastX);
       })
