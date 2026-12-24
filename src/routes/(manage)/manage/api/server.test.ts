@@ -16,12 +16,14 @@ vi.mock("$lib/server/db/db", async () => {
     default: new DbImpl({ client: "better-sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true }),
   };
 });
+vi.mock("$lib/server/notification/email_notification", () => ({ default: vi.fn() }));
 vi.mock("$lib/server/queues/alertingQueue", () => ({ default: { push: vi.fn() } }));
 const { listContainers } = vi.hoisted(() => ({ listContainers: vi.fn(async () => ({ data: [] })) }));
 vi.mock("$lib/server/docker", async (importOriginal) => ({ ...(await importOriginal<object>()), listContainers }));
 
 import db from "$lib/server/db/db";
 import { GenerateSessionToken, VerifyPassword } from "$lib/server/controllers/commonController";
+import sendEmail from "$lib/server/notification/email_notification";
 import { seed as seedPermissions } from "../../../../../seeds/permissions";
 import { seed as seedRoles } from "../../../../../seeds/roles";
 import { POST } from "./+server";
@@ -371,6 +373,7 @@ describe("user and role changes need the permissions they touch", () => {
     await addUser("pending_member", ["member"]);
     await knex("users").where("email", "like", "pending%").update({ password_hash: "", is_active: 0 });
     await db.insertOrUpdateSiteData("colors", JSON.stringify({ UP: "#00ff00" }), "object");
+    await knex("general_email_templates").insert({ template_id: "invite_user", template_subject: "Invitation" });
     await db.upsertOidcGroupRoleMapping({ oidc_group: "staff", role_id: "member" });
     mappingId = (await db.getAllOidcGroupRoleMappings())[0].id;
     await knex("api_keys").insert([
@@ -561,6 +564,7 @@ describe("user and role changes need the permissions they touch", () => {
     expect(status, JSON.stringify(body)).toBe(403);
     expect(body.error).toContain(missing);
     expect(await accessState()).toEqual(before);
+    expect(sendEmail).not.toHaveBeenCalled();
   });
 
   it("keeps the owner active when an admin sends is_active as text", async () => {
@@ -681,9 +685,22 @@ describe("user and role changes need the permissions they touch", () => {
   });
 
   it("lets an editor resend an invitation to a user whose permissions it holds", async () => {
-    expect(await dashboard("editor", "resendInvitation", { email: "pending_member@example.com" })).toEqual({
-      success: true,
+    await dashboard("editor", "resendInvitation", { email: "pending_member@example.com" });
+
+    expect(vi.mocked(sendEmail).mock.calls.map((call) => call[3])).toEqual([["pending_member@example.com"]]);
+  });
+
+  it("keeps a user's roles when saving the new ones fails", async () => {
+    const before = await db.getUserRoleIds(ids.spare);
+
+    const { status } = await post("admin", "manualUpdate", {
+      id: ids.spare,
+      updateType: "role",
+      role_ids: ["guests", "guests"],
     });
+
+    expect(status).toBe(500);
+    expect(await db.getUserRoleIds(ids.spare)).toEqual(before);
   });
 
   it("accepts a status that the role already has", async () => {

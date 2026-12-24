@@ -169,17 +169,19 @@ export class UsersRepository extends BaseRepository {
   }
 
   async updateUserRoles(id: number, roleIds: string[]): Promise<void> {
-    await this.knex("users_roles").where("users_id", id).delete();
-    if (roleIds.length > 0) {
-      const inserts = roleIds.map((roleId) => ({
-        users_id: id,
-        roles_id: roleId,
-        created_at: this.knex.fn.now(),
-        updated_at: this.knex.fn.now(),
-      }));
-      await this.knex("users_roles").insert(inserts);
-    }
-    await this.knex("users").where({ id }).update({ updated_at: this.knex.fn.now() });
+    await this.knex.transaction(async (trx) => {
+      await trx("users_roles").where("users_id", id).delete();
+      if (roleIds.length > 0) {
+        const inserts = roleIds.map((roleId) => ({
+          users_id: id,
+          roles_id: roleId,
+          created_at: trx.fn.now(),
+          updated_at: trx.fn.now(),
+        }));
+        await trx("users_roles").insert(inserts);
+      }
+      await trx("users").where({ id }).update({ updated_at: trx.fn.now() });
+    });
   }
 
   async updateUserIsActive(id: number, is_active: number): Promise<number> {
