@@ -72,6 +72,8 @@ The card shows a live preview before you save. It uses the number of days set fo
 
 `customCSS` is injected as a `<style>` block in the public layout `<head>`. Do not include `<style>` tags — only raw CSS.
 
+Kener skips invalid font family names and custom CSS containing a closing style tag when it renders a page. You can still review and correct the saved values in **Manage → Customizations**.
+
 Use Custom CSS to override styles, add `@font-face` rules for self-hosted fonts, or customize the status page appearance beyond the built-in settings.
 
 See [Custom Fonts guide](/docs/v4/guides/custom-fonts) for font-specific examples.

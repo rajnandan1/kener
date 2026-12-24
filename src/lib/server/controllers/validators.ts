@@ -105,13 +105,21 @@ export function IsValidAnalytics(analytics: string): boolean {
   return true;
 }
 
+export function IsValidCustomCSS(value: unknown): value is string {
+  return typeof value === "string" && !/<\/style/i.test(value);
+}
+
+export function IsValidFontFamily(value: unknown): value is string {
+  return typeof value === "string" && !/[^\p{L}\p{N} _-]/u.test(value);
+}
+
 export function IsValidFont(value: string): boolean {
   if (typeof value !== "string") return false;
   try {
     const font = JSON.parse(value);
     if (!font || typeof font !== "object" || Array.isArray(font)) return false;
     const { family = "", cssSrc = "" } = font;
-    if (typeof family !== "string" || /[^\p{L}\p{N} _-]/u.test(family)) return false;
+    if (!IsValidFontFamily(family)) return false;
     if (cssSrc === "") return true;
     if (typeof cssSrc !== "string") return false;
     const url = new URL(cssSrc);

@@ -1,6 +1,7 @@
 import {
   IsValidAnalytics,
   IsValidColors,
+  IsValidCustomCSS,
   IsValidHero,
   IsValidFont,
   IsValidI18n,
@@ -95,7 +96,7 @@ export const siteDataKeys: SiteDataKey[] = [
   {
     key: "customCSS",
     dashboardAccess: "standard",
-    isValid: (value) => typeof value === "string" && !/<\/style/i.test(value),
+    isValid: IsValidCustomCSS,
     data_type: "string",
   },
   {
