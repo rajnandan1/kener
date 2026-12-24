@@ -21,6 +21,8 @@ Three readonly roles are seeded automatically:
 
 Built-in roles cannot be edited or deleted.
 
+`editor` lacks `api_keys.delete`, so an editor cannot change an admin, give the `admin` role, set another user's password, change [OpenID Connect](/docs/v4/oidc) settings, or create an API key. See [Limits on user and role changes](#limits-on-user-and-role-changes).
+
 Every dashboard user sees stored monitor and trigger secrets as `********`. Users with `monitors.write` also see the heartbeat secret. See [Stored secrets](/docs/v4/monitors/overview#stored-secrets).
 
 ### Custom roles {#custom-roles}
@@ -32,7 +34,7 @@ From **Manage → Roles**, users with the `roles.write` permission can create cu
 3. Optionally clone permissions from an existing role.
 4. After creation, assign permissions in the **Permissions** panel.
 
-Custom roles can be edited, deactivated, or deleted. When deleting a custom role, you can either remove user assignments or migrate them to another role.
+Custom roles can be edited, deactivated, or deleted. When deleting a custom role, you can either remove user assignments or migrate them to another role. See [Limits on user and role changes](#limits-on-user-and-role-changes).
 
 ### Permission domains {#permission-domains}
 
@@ -67,7 +69,7 @@ From the roles table, click **Permissions** on any role to view or edit its perm
 
 ### Managing role users {#managing-role-users}
 
-Click **Users** on any role to see assigned users. Users with `roles.assign_users` permission can add or remove users from roles.
+Click **Users** on any role to see assigned users. Users with `roles.assign_users` permission can add or remove users from roles. See [Limits on user and role changes](#limits-on-user-and-role-changes).
 
 ## User management {#user-management}
 
@@ -83,6 +85,21 @@ Owner-specific restrictions:
 
 - the owner must always retain the `admin` role
 - the owner account cannot be deactivated
+- only the owner can set the owner's password
+
+### Limits on user and role changes {#limits-on-user-and-role-changes}
+
+The permissions you hold limit which users and roles you can change:
+
+- To give a role, in an invite, on the Users page, or on the Roles page, you must hold every permission the role holds.
+- To change a user's roles on the Users page, remove a user from a role, change a user's account status, or resend an invitation, you must hold every permission that user's roles hold, inactive roles included.
+- To change a role's permissions or status, or to delete it, you must hold every permission the role holds.
+- To migrate users while deleting a role, you must also hold `roles.assign_users` and every permission the target role holds.
+- To set another user's password, change OpenID Connect settings or group mappings, create an API key, or turn an API key back on, you must hold every permission. In practice, only admins can.
+
+For example, a custom role needs `users.write` and every `.read` permission to invite or deactivate a `member`.
+
+Your own permissions come from your active roles. The server refuses a change outside these limits with HTTP 403, and the error names the permissions you lack.
 
 ## Invite flow {#invite-flow}
 

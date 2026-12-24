@@ -128,7 +128,9 @@ import {
   UpdateRole,
   DeleteRole,
   GetUserPermissions,
+  RequireEveryPermission,
   RequirePermission,
+  PermissionDeniedError,
 } from "$lib/server/controllers/userController.js";
 import type { SiteDataForNotification } from "$lib/server/notification/types";
 import { alertToVariables, siteDataToVariables } from "$lib/server/notification/notification_utils";
@@ -155,6 +157,7 @@ export async function POST({ request, cookies }) {
 
   // Fetch user permissions once for the entire request
   const userPermissions = await GetUserPermissions(userDB.id);
+  const caller = { id: userDB.id, permissions: userPermissions };
 
   // Check permission for the action
   const requiredPermission = ACTION_PERMISSION_MAP[action];
@@ -178,16 +181,16 @@ export async function POST({ request, cookies }) {
         Object.entries(await GetAllSiteData()).map(([key, value]) => [key, MaskSiteDataSecret(key, value)]),
       );
     } else if (action == "manualUpdate") {
-      await ManualUpdateUserData(data.id, data);
+      await ManualUpdateUserData(caller, data.id, data);
       resp = await GetUserByIDDashboard(data.id);
     } else if (action == "updatePassword") {
       data.userID = userDB.id;
       resp = await UpdatePassword(data);
     } else if (action == "createNewUser") {
-      await SendInvitationEmail(data.email, data.role_ids, data.name);
+      await SendInvitationEmail(caller, data.email, data.role_ids, data.name);
       resp = await GetUserByEmail(data.email);
     } else if (action == "resendInvitation") {
-      await ResendInvitationEmail(data.email);
+      await ResendInvitationEmail(caller, data.email);
       resp = { success: true };
     } else if (action == "sendVerificationEmail") {
       const toId = parseInt(String(data.toId));
@@ -215,6 +218,7 @@ export async function POST({ request, cookies }) {
       const total = totalResult ? Number(totalResult.count) : 0;
       resp = { users, total };
     } else if (action === "storeSiteData") {
+      if ("oidcSettings" in data) RequireEveryPermission(caller, action, "oidcSettings");
       resp = await storeSiteData(data);
     } else if (action == "storeMonitorData") {
       resp = await CreateUpdateMonitor(data);
@@ -280,8 +284,10 @@ export async function POST({ request, cookies }) {
     } else if (action == "getAPIKeys") {
       resp = await GetAllAPIKeys();
     } else if (action == "createNewApiKey") {
+      RequireEveryPermission(caller, action, data.name);
       resp = await CreateNewAPIKey(data);
     } else if (action == "updateApiKeyStatus") {
+      if (data.status !== "INACTIVE") RequireEveryPermission(caller, action, data.id);
       resp = await UpdateApiKeyStatus(data);
     } else if (action == "deleteApiKey") {
       const deleted = await DeleteApiKey(data);
@@ -673,19 +679,19 @@ export async function POST({ request, cookies }) {
     } else if (action == "getRolePermissions") {
       resp = await GetRolePermissions(data.roleId);
     } else if (action == "updateRolePermissions") {
-      resp = await UpdateRolePermissions(data.roleId, data.permissionIds);
+      resp = await UpdateRolePermissions(caller, data.roleId, data.permissionIds);
     } else if (action == "getRoleUsers") {
       resp = await GetRoleUsers(data.roleId);
     } else if (action == "addUserToRole") {
-      resp = await AddUserToRole(data.roleId, data.userId);
+      resp = await AddUserToRole(caller, data.roleId, data.userId);
     } else if (action == "removeUserFromRole") {
-      resp = await RemoveUserFromRole(data.roleId, data.userId);
+      resp = await RemoveUserFromRole(caller, data.roleId, data.userId);
     } else if (action == "createRole") {
       resp = await CreateRole({ role_id: data.role_id, name: data.name });
     } else if (action == "updateRole") {
-      resp = await UpdateRole(data.roleId, { name: data.name, status: data.status });
+      resp = await UpdateRole(caller, data.roleId, { name: data.name, status: data.status });
     } else if (action == "deleteRole") {
-      resp = await DeleteRole(data.roleId, data.options);
+      resp = await DeleteRole(caller, data.roleId, data.options);
     } else if (action == "listDockerContainers") {
       resp = await ListDockerContainers(data.type_data, data.monitor_id);
     }
@@ -693,6 +699,7 @@ export async function POST({ request, cookies }) {
     else if (action == "getOidcGroupRoleMappings") {
       resp = await db.getAllOidcGroupRoleMappings();
     } else if (action == "upsertOidcGroupRoleMapping") {
+      RequireEveryPermission(caller, action, data.role_id);
       if (!data.oidc_group || typeof data.oidc_group !== "string" || !data.oidc_group.trim()) {
         throw new Error("OIDC group name is required");
       }
@@ -709,6 +716,7 @@ export async function POST({ request, cookies }) {
       });
       resp = { success: true };
     } else if (action == "deleteOidcGroupRoleMapping") {
+      RequireEveryPermission(caller, action, data.id);
       const mappingId = Number(data.id);
       if (!Number.isInteger(mappingId) || mappingId <= 0) {
         throw new Error("Mapping ID is required");
@@ -721,6 +729,7 @@ export async function POST({ request, cookies }) {
       resp = MaskSiteDataSecret("oidcSettings", await GetSiteDataByKey("oidcSettings"));
     }
   } catch (error: unknown) {
+    if (error instanceof PermissionDeniedError) return json({ error: error.message }, { status: 403 });
     console.log(error);
     const message = error instanceof Error ? error.message : String(error);
     resp = { error: message };

@@ -169,17 +169,19 @@ export class UsersRepository extends BaseRepository {
   }
 
   async updateUserRoles(id: number, roleIds: string[]): Promise<void> {
-    await this.knex("users_roles").where("users_id", id).delete();
-    if (roleIds.length > 0) {
-      const inserts = roleIds.map((roleId) => ({
-        users_id: id,
-        roles_id: roleId,
-        created_at: this.knex.fn.now(),
-        updated_at: this.knex.fn.now(),
-      }));
-      await this.knex("users_roles").insert(inserts);
-    }
-    await this.knex("users").where({ id }).update({ updated_at: this.knex.fn.now() });
+    await this.knex.transaction(async (trx) => {
+      await trx("users_roles").where("users_id", id).delete();
+      if (roleIds.length > 0) {
+        const inserts = roleIds.map((roleId) => ({
+          users_id: id,
+          roles_id: roleId,
+          created_at: trx.fn.now(),
+          updated_at: trx.fn.now(),
+        }));
+        await trx("users_roles").insert(inserts);
+      }
+      await trx("users").where({ id }).update({ updated_at: trx.fn.now() });
+    });
   }
 
   async updateUserIsActive(id: number, is_active: number): Promise<number> {
@@ -368,6 +370,15 @@ export class UsersRepository extends BaseRepository {
       .join("roles_permissions", function () {
         this.on("roles_permissions.roles_id", "roles.id").andOn("roles_permissions.status", knex.raw("?", ["ACTIVE"]));
       })
+      .where("users_roles.users_id", userId)
+      .distinct("roles_permissions.permissions_id as id")
+      .select();
+    return rows.map((r: { id: string }) => r.id);
+  }
+
+  async getUserPermissionIdsAllRoles(userId: number): Promise<string[]> {
+    const rows = await this.knex("users_roles")
+      .join("roles_permissions", "roles_permissions.roles_id", "users_roles.roles_id")
       .where("users_roles.users_id", userId)
       .distinct("roles_permissions.permissions_id as id")
       .select();
