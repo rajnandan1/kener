@@ -284,8 +284,10 @@ export async function POST({ request, cookies }) {
     } else if (action == "getAPIKeys") {
       resp = await GetAllAPIKeys();
     } else if (action == "createNewApiKey") {
+      RequireEveryPermission(caller, action, data.name);
       resp = await CreateNewAPIKey(data);
     } else if (action == "updateApiKeyStatus") {
+      if (data.status !== "INACTIVE") RequireEveryPermission(caller, action, data.id);
       resp = await UpdateApiKeyStatus(data);
     } else if (action == "deleteApiKey") {
       const deleted = await DeleteApiKey(data);

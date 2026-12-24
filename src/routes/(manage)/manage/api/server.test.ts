@@ -21,7 +21,7 @@ const { listContainers } = vi.hoisted(() => ({ listContainers: vi.fn(async () =>
 vi.mock("$lib/server/docker", async (importOriginal) => ({ ...(await importOriginal<object>()), listContainers }));
 
 import db from "$lib/server/db/db";
-import { GenerateSessionToken } from "$lib/server/controllers/commonController";
+import { GenerateSessionToken, VerifyPassword } from "$lib/server/controllers/commonController";
 import { seed as seedPermissions } from "../../../../../seeds/permissions";
 import { seed as seedRoles } from "../../../../../seeds/roles";
 import { POST } from "./+server";
@@ -108,6 +108,8 @@ const cookies = {} as Record<Session, Cookies>;
 const ids = {} as Record<Session | "keyholder" | "spare" | "guest", number>;
 let triggerId: number;
 let mappingId: number;
+let activeKeyId: number;
+let inactiveKeyId: number;
 
 async function post(session: Session, action: string, data: Record<string, unknown>) {
   const response = await POST({
@@ -331,7 +333,15 @@ describe("user and role changes need the permissions they touch", () => {
       .orderBy(["roles_id", "permissions_id"]),
     oidcMappings: await knex("oidc_group_role_mappings").select("oidc_group", "role_id").orderBy("oidc_group"),
     siteData: await knex("site_data").select("key", "value").orderBy("key"),
+    apiKeys: await knex("api_keys").select("id", "name", "status").orderBy("id"),
   });
+  const passwordIsNew = async (id: number) =>
+    VerifyPassword(NEW_PASSWORD.password, (await db.getUserPasswordHashById(id))!.password_hash);
+  const siteValue = async (key: string) => (await db.getSiteDataByKey(key))?.value;
+  const mappedRoles = async () =>
+    Object.fromEntries((await db.getAllOidcGroupRoleMappings()).map((m) => [m.oidc_group, m.role_id]));
+  const apiKeyStatuses = async () =>
+    Object.fromEntries((await db.getAllApiKeys()).map((key) => [key.name, key.status]));
 
   beforeAll(async () => {
     await knex("roles_permissions").whereIn("roles_id", CUSTOM_ROLES).del();
@@ -359,6 +369,12 @@ describe("user and role changes need the permissions they touch", () => {
     ids.guest = (await addUser("guest", ["guests"])).id;
     await db.upsertOidcGroupRoleMapping({ oidc_group: "staff", role_id: "member" });
     mappingId = (await db.getAllOidcGroupRoleMappings())[0].id;
+    await knex("api_keys").insert([
+      { name: "active-key", hashed_key: "hash-1", masked_key: "mask", status: "ACTIVE" },
+      { name: "inactive-key", hashed_key: "hash-2", masked_key: "mask", status: "INACTIVE" },
+    ]);
+    activeKeyId = (await knex("api_keys").where({ name: "active-key" }).first()).id;
+    inactiveKeyId = (await knex("api_keys").where({ name: "inactive-key" }).first()).id;
   });
 
   it("seeds the editor role without api_keys.delete", async () => {
@@ -509,6 +525,21 @@ describe("user and role changes need the permissions they touch", () => {
       () => ({ id: mappingId }),
       "api_keys.delete",
     ],
+    ["an editor creates an API key", "editor", "createNewApiKey", () => ({ name: "editor-key" }), "api_keys.delete"],
+    [
+      "an editor turns an API key back on",
+      "editor",
+      "updateApiKeyStatus",
+      () => ({ id: inactiveKeyId, status: "ACTIVE" }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor turns an API key back on with the status in a list",
+      "editor",
+      "updateApiKeyStatus",
+      () => ({ id: inactiveKeyId, status: ["ACTIVE"] }),
+      "api_keys.delete",
+    ],
   ];
 
   it.each(refused)("refuses %s", async (_name, session, action, data, missing) => {
@@ -530,42 +561,111 @@ describe("user and role changes need the permissions they touch", () => {
     expect(await accessState()).toEqual(before);
   });
 
-  const allowed: [string, Session, string, () => Record<string, unknown>][] = [
+  const allowed: [string, Session, string, () => Record<string, unknown>, () => Promise<unknown>, unknown][] = [
     [
       "the owner sets their own password",
       "owner",
       "manualUpdate",
       () => ({ id: ids.owner, updateType: "password", ...NEW_PASSWORD }),
+      () => passwordIsNew(ids.owner),
+      true,
     ],
     [
       "an admin sets an editor's password",
       "admin",
       "manualUpdate",
       () => ({ id: ids.editor, updateType: "password", ...NEW_PASSWORD }),
+      () => passwordIsNew(ids.editor),
+      true,
     ],
-    ["an admin grants a role", "admin", "addUserToRole", () => ({ roleId: "editor", userId: ids.spare })],
+    [
+      "an admin grants a role",
+      "admin",
+      "addUserToRole",
+      () => ({ roleId: "editor", userId: ids.spare }),
+      async () => (await db.getUserRoleIds(ids.spare)).sort(),
+      ["editor", "member"],
+    ],
+    [
+      "an admin replaces a user's roles",
+      "admin",
+      "manualUpdate",
+      () => ({ id: ids.spare, updateType: "role", role_ids: ["member"] }),
+      () => db.getUserRoleIds(ids.spare),
+      ["member"],
+    ],
     [
       "an editor grants a role whose permissions it holds",
       "editor",
       "manualUpdate",
       () => ({ id: ids.spare, updateType: "role", role_ids: ["member", "crew"] }),
+      async () => (await db.getUserRoleIds(ids.spare)).sort(),
+      ["crew", "member"],
     ],
-    ["an admin saves OIDC settings", "admin", "storeSiteData", () => ({ oidcSettings: OIDC_SETTINGS })],
+    [
+      "an admin saves OIDC settings",
+      "admin",
+      "storeSiteData",
+      () => ({ oidcSettings: OIDC_SETTINGS }),
+      async () => JSON.parse((await siteValue("oidcSettings"))!),
+      JSON.parse(OIDC_SETTINGS),
+    ],
     [
       "an admin maps an OIDC group to a role",
       "admin",
       "upsertOidcGroupRoleMapping",
       () => ({ oidc_group: "admins", role_id: "admin" }),
+      mappedRoles,
+      { staff: "member", admins: "admin" },
     ],
-    ["an admin deletes an OIDC group mapping", "admin", "deleteOidcGroupRoleMapping", () => ({ id: mappingId })],
-    ["an editor saves another site setting", "editor", "storeSiteData", () => ({ siteName: "Changed by an editor" })],
+    [
+      "an admin deletes an OIDC group mapping",
+      "admin",
+      "deleteOidcGroupRoleMapping",
+      () => ({ id: mappingId }),
+      mappedRoles,
+      { admins: "admin" },
+    ],
+    [
+      "an editor saves another site setting",
+      "editor",
+      "storeSiteData",
+      () => ({ siteName: "Changed by an editor" }),
+      () => siteValue("siteName"),
+      "Changed by an editor",
+    ],
+    [
+      "an editor turns an API key off",
+      "editor",
+      "updateApiKeyStatus",
+      () => ({ id: activeKeyId, status: "INACTIVE" }),
+      apiKeyStatuses,
+      { "active-key": "INACTIVE", "inactive-key": "INACTIVE" },
+    ],
+    [
+      "an admin turns an API key back on",
+      "admin",
+      "updateApiKeyStatus",
+      () => ({ id: inactiveKeyId, status: "ACTIVE" }),
+      apiKeyStatuses,
+      { "active-key": "INACTIVE", "inactive-key": "ACTIVE" },
+    ],
+    [
+      "an admin creates an API key",
+      "admin",
+      "createNewApiKey",
+      () => ({ name: "admin-key" }),
+      apiKeyStatuses,
+      { "active-key": "INACTIVE", "inactive-key": "ACTIVE", "admin-key": "ACTIVE" },
+    ],
   ];
 
-  it.each(allowed)("allows %s", async (_name, session, action, data) => {
+  it.each(allowed)("allows %s", async (_name, session, action, data, read, expected) => {
     const before = await accessState();
 
     await dashboard(session, action, data());
 
+    expect(await read()).toEqual(expected);
     expect(await accessState()).not.toEqual(before);
   });
 
