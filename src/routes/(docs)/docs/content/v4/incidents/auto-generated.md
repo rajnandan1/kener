@@ -24,7 +24,7 @@ When an alert's failure threshold is reached:
 **1. Alert Triggers**
 
 - Monitor consistently fails alert condition
-- Failure threshold consecutive checks exceeded
+- Failure threshold consecutive checks exceeded, or for `UPTIME` the uptime of that many latest checks is below the value
 - Alert status changes to TRIGGERED
 
 **2. Check Incident Setting**
@@ -70,7 +70,7 @@ When the alert resolves:
 **1. Alert Resolves**
 
 - Monitor consistently passes alert condition
-- Success threshold consecutive checks exceeded
+- Success threshold consecutive checks exceeded, or for `UPTIME` the uptime is back at the value ([details](/docs/v4/alerting/alert-configurations#threshold-behavior))
 - Alert status changes to RESOLVED
 
 **2. Check for Linked Incident**

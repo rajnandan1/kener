@@ -79,7 +79,7 @@ beforeEach(async () => {
   for (const table of ["monitor_alerts_v2", "monitor_alerts_config_triggers", "monitor_alerts_config", "triggers"]) {
     await knex(table).del();
   }
-  await knex("monitoring_data").del();
+  await knex("monitoring_data").where({ monitor_tag: TAG }).del();
 });
 
 afterAll(async () => {
