@@ -27,7 +27,10 @@ Every dashboard user sees stored monitor and trigger secrets as `********`. User
 
 ### Advanced settings {#advanced-settings}
 
-Only `admin` has `advanced.write` by default. Existing custom roles keep their permissions. To let a trusted teammate make these changes, add `advanced.write` to a custom role in **Manage → Roles → Permissions**. The teammate also needs the matching write permission.
+Only `admin` has `advanced.write` by default. To let a trusted teammate make these changes, add `advanced.write` to a custom role in **Manage → Roles → Permissions**. The teammate also needs the matching write permission.
+
+> [!IMPORTANT]
+> Upgrades do not grant `advanced.write` to existing custom roles, even those that previously held every permission. Ask an admin to grant it before relying on those roles to create or reactivate API keys, change OpenID Connect settings or group mappings, or set another user's password. These actions [require every permission](#limits-on-user-and-role-changes).
 
 | To change                                                                      | Required alongside `advanced.write` |
 | ------------------------------------------------------------------------------ | ----------------------------------- |

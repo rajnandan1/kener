@@ -106,7 +106,8 @@ export function IsValidAnalytics(analytics: string): boolean {
 }
 
 export function IsValidCustomCSS(value: unknown): value is string {
-  return typeof value === "string" && !/<\/style/i.test(value);
+  // HTML end tags require a delimiter. The layout adds whitespace after the last CSS character.
+  return typeof value === "string" && !/<\/style(?=[\t\n\f\r />]|$)/i.test(value);
 }
 
 export function IsValidFontFamily(value: unknown): value is string {
@@ -121,14 +122,9 @@ export function IsValidFont(value: string): boolean {
     const { family = "", cssSrc = "" } = font;
     if (!IsValidFontFamily(family)) return false;
     if (cssSrc === "") return true;
-    if (typeof cssSrc !== "string") return false;
+    if (typeof cssSrc !== "string" || !/^https:\/\//i.test(cssSrc)) return false;
     const url = new URL(cssSrc);
-    return (
-      url.protocol === "https:" &&
-      !url.username &&
-      !url.password &&
-      ["fonts.bunny.net", "fonts.googleapis.com"].includes(url.host)
-    );
+    return !url.username && !url.password && ["fonts.bunny.net", "fonts.googleapis.com"].includes(url.host);
   } catch {
     return false;
   }

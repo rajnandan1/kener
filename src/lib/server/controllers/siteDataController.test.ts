@@ -100,12 +100,18 @@ describe("InsertKeyValue", () => {
 });
 
 describe("style settings", () => {
-  it.each(["", "body { color: #222 }", "a:hover { font-weight: bold }"])("accepts CSS %j", async (css) => {
-    await InsertKeyValue("customCSS", css);
-  });
-  it.each(["</style>", "body {} </StYle >", "</STYLE/"])("rejects style end tags in %j", async (css) => {
-    await expect(InsertKeyValue("customCSS", css)).rejects.toThrow("Invalid value for key: customCSS");
-  });
+  it.each(["", "body { color: #222 }", "a:hover { font-weight: bold }", 'code::after { content: "</stylesheet>"; }'])(
+    "accepts CSS %j",
+    async (css) => {
+      await InsertKeyValue("customCSS", css);
+    },
+  );
+  it.each(["</style>", "body {} </StYle >", "</STYLE/", "</style\t>", "</style"])(
+    "rejects style end tags in %j",
+    async (css) => {
+      await expect(InsertKeyValue("customCSS", css)).rejects.toThrow("Invalid value for key: customCSS");
+    },
+  );
   it.each([
     { family: "", cssSrc: "" },
     { family: "Source Sans_3-Bold", cssSrc: "https://fonts.googleapis.com/css2?family=Source+Sans+3" },
@@ -123,6 +129,8 @@ describe("style settings", () => {
     { family: "Lato\n" },
     { cssSrc: 12 },
     { cssSrc: "http://fonts.bunny.net/css" },
+    { cssSrc: "https:fonts.bunny.net/css" },
+    { cssSrc: "https:/fonts.googleapis.com/css" },
     { cssSrc: "https://fonts.bunny.net.example.com/css" },
     { cssSrc: "https://user@fonts.googleapis.com/css" },
     { cssSrc: "/fonts.css" },
