@@ -157,6 +157,7 @@ export interface PageDashboardData {
   monitorTags: string[];
   monitorGroupMembersByTag: Record<string, string[]>;
   monitorGroupMemberDisplayByTag: Record<string, GroupMemberDisplay>;
+  monitorGroupLinkMembersByTag: Record<string, boolean>;
   pageDetails: PageRecordTyped;
   socialPagePreviewImage?: string;
   metaPageTitle?: string;
@@ -366,6 +367,7 @@ export const GetPageDashboardData = async (
       monitorTags,
       monitorGroupMembersByTag: {},
       monitorGroupMemberDisplayByTag: {},
+      monitorGroupLinkMembersByTag: {},
       pageDetails: pageDetailsTyped,
       socialPagePreviewImage,
       metaPageTitle,
@@ -400,6 +402,7 @@ export const GetPageDashboardData = async (
   const pageStatus = BuildPageStatus(latestData, nowTs);
   const monitorGroupMembersByTag: Record<string, string[]> = {};
   const monitorGroupMemberDisplayByTag: Record<string, GroupMemberDisplay> = {};
+  const monitorGroupLinkMembersByTag: Record<string, boolean> = {};
 
   for (const monitor of parsedMonitors) {
     if (monitor.monitor_type !== "GROUP") continue;
@@ -409,6 +412,7 @@ export const GetPageDashboardData = async (
 
     monitorGroupMembersByTag[monitor.tag] = groupData.monitors.map((member) => member.tag);
     monitorGroupMemberDisplayByTag[monitor.tag] = ResolveGroupMemberDisplay(groupData.memberDisplay);
+    monitorGroupLinkMembersByTag[monitor.tag] = groupData.linkMembers !== false;
   }
 
   return {
@@ -419,6 +423,7 @@ export const GetPageDashboardData = async (
     monitorTags,
     monitorGroupMembersByTag,
     monitorGroupMemberDisplayByTag,
+    monitorGroupLinkMembersByTag,
     pageDetails: pageDetailsTyped,
     socialPagePreviewImage,
     metaPageTitle,

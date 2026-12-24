@@ -25,10 +25,11 @@
     class?: string;
     maxDays?: number;
     groupTags?: string[];
+    groupLinkMembers?: boolean;
     groupMemberDisplay?: GroupMemberDisplay;
   }
 
-  let { monitorTag, class: className = "", maxDays = 90, groupTags = [], groupMemberDisplay }: Props = $props();
+  let { monitorTag, class: className = "", maxDays = 90, groupTags = [], groupLinkMembers = true, groupMemberDisplay }: Props = $props();
 
   // State
   let loading = $state(true);
@@ -223,7 +224,7 @@
       <!-- Add group GroupMonitorPopover here -->
       {#if groupTags.length > 0}
         <div class="flex justify-center">
-          <GroupMonitorPopover tags={groupTags} days={selectedDays} {endOfDayTodayAtTz} display={groupMemberDisplay}>
+          <GroupMonitorPopover tags={groupTags} linkMembers={groupLinkMembers} days={selectedDays} {endOfDayTodayAtTz} display={groupMemberDisplay}>
             {$t("Included Monitors (%count)", { count: String(groupTags.length) })}
             {#if groupMemberDisplay !== "INLINE"}
               <ArrowUp class="size-3" />
