@@ -276,8 +276,13 @@ export class UsersRepository extends BaseRepository {
   }
 
   async migrateUsersRole(fromRoleId: string, toRoleId: string): Promise<void> {
-    // Find users who already have the target role to avoid duplicate PK
-    const usersWithTarget = this.knex("users_roles").where("roles_id", toRoleId).select("users_id");
+    // Find users who already have the target role to avoid duplicate PK.
+    // MySQL 8 only accepts the updated table in a subquery through a derived table that DISTINCT keeps separate.
+    const targetHolders = this.knex("users_roles")
+      .where("roles_id", toRoleId)
+      .distinct("users_id")
+      .as("target_holders");
+    const usersWithTarget = this.knex.select("users_id").from(targetHolders);
 
     // Update users who don't already have the target role
     await this.knex("users_roles").where("roles_id", fromRoleId).whereNotIn("users_id", usersWithTarget).update({

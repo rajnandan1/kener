@@ -720,11 +720,17 @@ describe("user and role changes need the permissions they touch", () => {
   });
 
   it("moves a deleted role's users with roles.assign_users, and removes them from the role without it", async () => {
+    await knex("users_roles").insert([
+      { users_id: ids.spare, roles_id: "guests" },
+      { users_id: ids.spare, roles_id: "visitors" },
+    ]);
+    const spareRoles = (await db.getUserRoleIds(ids.spare)).filter((role) => role !== "guests").sort();
     await dashboard("role_mover", "deleteRole", {
       roleId: "guests",
       options: { action: "migrate", targetRoleId: "visitors" },
     });
     expect(await db.getUserRoleIds(ids.guest)).toEqual(["visitors"]);
+    expect((await db.getUserRoleIds(ids.spare)).sort()).toEqual(spareRoles);
 
     await dashboard("role_writer", "deleteRole", { roleId: "visitors", options: { action: "remove" } });
     expect(await db.getUserRoleIds(ids.guest)).toEqual([]);
