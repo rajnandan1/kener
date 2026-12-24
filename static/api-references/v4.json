@@ -1072,6 +1072,7 @@
         "tags": ["Site"],
         "operationId": "updateSiteConfig",
         "summary": "Update one site config entry",
+        "description": "For `font`, use letters, numbers, spaces, hyphens, and underscores in `family`. Leave `cssSrc` empty or use an HTTPS stylesheet on fonts.bunny.net or fonts.googleapis.com. For `customCSS`, send CSS without a closing style tag.",
         "requestBody": {
           "required": true,
           "content": {

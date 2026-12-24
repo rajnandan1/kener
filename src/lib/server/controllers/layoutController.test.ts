@@ -120,3 +120,29 @@ describe("GetLayoutServerData barStyle", () => {
     await knex("site_data").where({ key: "barStyle" }).del();
   });
 });
+
+describe("layout styles saved before validation", () => {
+  it("uses defaults for invalid inline styles and leaves the stored settings available for editing", async () => {
+    const font = { family: "Invalid' family", cssSrc: "https://fonts.bunny.net/css?family=lato" };
+    const css = "body { color: green } </STYLE>";
+    await db.insertOrUpdateSiteData("font", JSON.stringify(font), "object");
+    await db.insertOrUpdateSiteData("customCSS", css, "string");
+
+    const layout = await GetLayoutServerData(anonymous, new Request("http://localhost/"));
+    expect(layout.font.family).toBe("");
+    expect(layout.customCSS).toBeUndefined();
+    expect((await db.getSiteDataByKey("font"))?.value).toBe(JSON.stringify(font));
+    expect((await db.getSiteDataByKey("customCSS"))?.value).toBe(css);
+  });
+
+  it("keeps valid inline styles and existing font hosts", async () => {
+    const font = { family: "Noto Sans", cssSrc: "https://example.com/styles/fonts.css" };
+    const css = "body { color: green }";
+    await db.insertOrUpdateSiteData("font", JSON.stringify(font), "object");
+    await db.insertOrUpdateSiteData("customCSS", css, "string");
+
+    const layout = await GetLayoutServerData(anonymous, new Request("http://localhost/"));
+    expect(layout.font).toEqual(font);
+    expect(layout.customCSS).toBe(css);
+  });
+});

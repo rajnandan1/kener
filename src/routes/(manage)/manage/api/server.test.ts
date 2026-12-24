@@ -26,6 +26,7 @@ import { GenerateSessionToken, VerifyPassword } from "$lib/server/controllers/co
 import sendEmail from "$lib/server/notification/email_notification";
 import { seed as seedPermissions } from "../../../../../seeds/permissions";
 import { seed as seedRoles } from "../../../../../seeds/roles";
+import { siteDataKeys } from "$lib/server/controllers/siteDataKeys";
 import { POST } from "./+server";
 
 const migrations = import.meta.glob<Knex.Migration>("/migrations/*.ts", { eager: true });
@@ -105,7 +106,7 @@ const RAW_SECRETS = [
   "raw-trigger-token",
 ];
 
-type Session = "owner" | "admin" | "editor" | "member" | "role_writer" | "role_mover";
+type Session = "owner" | "admin" | "editor" | "member" | "role_writer" | "role_mover" | "advanced";
 const cookies = {} as Record<Session, Cookies>;
 const ids = {} as Record<Session | "keyholder" | "spare" | "guest", number>;
 let triggerId: number;
@@ -728,5 +729,107 @@ describe("user and role changes need the permissions they touch", () => {
     await dashboard("role_writer", "deleteRole", { roleId: "visitors", options: { action: "remove" } });
     expect(await db.getUserRoleIds(ids.guest)).toEqual([]);
     expect(await db.getRoleById("visitors")).toBeUndefined();
+  });
+});
+
+describe("advanced dashboard changes", () => {
+  const signInTemplates = ["forgot_password", "invite_user", "verify_email"];
+  const subscriptionTemplates = ["subscription_account_code", "subscription_update"];
+  beforeAll(async () => {
+    for (const template_id of [...signInTemplates, ...subscriptionTemplates]) {
+      await knex("general_email_templates")
+        .insert({ template_id, template_subject: "Original" })
+        .onConflict("template_id")
+        .ignore();
+    }
+  });
+
+  it("grants advanced.write to admins only by default", async () => {
+    const roles = await knex("roles_permissions")
+      .where({ permissions_id: "advanced.write" })
+      .whereIn("roles_id", ["admin", "editor", "member"])
+      .pluck("roles_id");
+    expect(roles).toEqual(["admin"]);
+  });
+
+  it.each([
+    ["siteURL", "https://status.example.com"],
+    ["footerHTML", "<p>Status</p>"],
+    ["nav", "[]"],
+    ["announcement", JSON.stringify({ title: "Update", message: "News" })],
+    ["analytics", "[]"],
+    ...siteDataKeys.filter(({ key }) => key.startsWith("analytics.")).map(({ key }) => [key, "{}"]),
+  ])("checks %s before writing any part of the request", async (key, value) => {
+    const before = await db.getAllSiteData();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const response = await post("editor", "storeSiteData", { siteName: "New name", [key]: value });
+      expect(response.status).toBe(403);
+      expect(response.body.error).toContain("advanced.write");
+      expect(await db.getAllSiteData()).toEqual(before);
+      expect(warn).toHaveBeenCalledExactlyOnceWith(`Refused storeSiteData: caller ${ids.editor}, target "${key}"`);
+    } finally {
+      warn.mockRestore();
+    }
+    await dashboard("admin", "storeSiteData", { [key]: value });
+    expect((await db.getSiteDataByKey(key))?.value).toBe(value);
+  });
+
+  it.each(signInTemplates)("limits %s to template writers with advanced.write", async (templateId) => {
+    const before = await db.getEmailTemplateById(templateId);
+    const data = {
+      templateId,
+      template_subject: "Updated",
+      template_html_body: "<p>Welcome</p>",
+      template_text_body: "Welcome",
+    };
+    const response = await post("editor", "updateGeneralEmailTemplate", data);
+    expect(response.status).toBe(403);
+    expect(response.body.error).toContain("advanced.write");
+    expect(await db.getEmailTemplateById(templateId)).toEqual(before);
+    await dashboard("admin", "updateGeneralEmailTemplate", data);
+    expect((await db.getEmailTemplateById(templateId))?.template_subject).toBe("Updated");
+  });
+
+  it("adds advanced.write to a custom role without granting unrelated actions", async () => {
+    const roleId = "advanced_settings";
+    await knex("roles_permissions").where({ roles_id: roleId }).del();
+    await knex("roles").where({ id: roleId }).del();
+    await knex("roles").insert({ id: roleId, role_name: "Advanced settings", readonly: 0, status: "ACTIVE" });
+    await signIn("advanced", await addUser("advanced", [roleId]));
+    await dashboard("admin", "updateRolePermissions", { roleId, permissionIds: ["settings.write"] });
+    await seedRoles(knex);
+    const settings = { siteURL: "https://new.example.com" };
+    expect((await post("advanced", "storeSiteData", settings)).status).toBe(403);
+    await dashboard("admin", "updateRolePermissions", { roleId, permissionIds: ["settings.write", "advanced.write"] });
+    await dashboard("advanced", "storeSiteData", settings);
+    expect((await db.getSiteDataByKey("siteURL"))?.value).toBe(settings.siteURL);
+    expect((await post("advanced", "storeSiteData", { oidcSettings: "{}" })).status).toBe(403);
+    const data = { templateId: "verify_email", template_subject: "Verify account" };
+    expect((await post("advanced", "updateGeneralEmailTemplate", data)).status).toBe(403);
+    await dashboard("admin", "updateRolePermissions", {
+      roleId,
+      permissionIds: ["email_templates.write", "advanced.write"],
+    });
+    await dashboard("advanced", "updateGeneralEmailTemplate", data);
+    expect((await db.getEmailTemplateById(data.templateId))?.template_subject).toBe(data.template_subject);
+    expect((await post("advanced", "storeSiteData", settings)).status).toBe(403);
+  });
+
+  it.each(subscriptionTemplates)("keeps %s editable by editors", async (templateId) => {
+    await dashboard("editor", "updateGeneralEmailTemplate", { templateId, template_subject: "Subscription news" });
+    expect((await db.getEmailTemplateById(templateId))?.template_subject).toBe("Subscription news");
+  });
+
+  it("keeps ordinary settings editable", async () => {
+    const data = {
+      siteName: "A new name",
+      customCSS: "body { color: gray }",
+      font: JSON.stringify({ family: "Noto Sans", cssSrc: "https://fonts.bunny.net/css?family=noto-sans" }),
+    };
+    await dashboard("editor", "storeSiteData", data);
+    for (const [key, value] of Object.entries(data)) expect((await db.getSiteDataByKey(key))?.value).toBe(value);
+    await dashboard("editor", "updateSubscriptionsConfig", { enable: true });
+    expect(JSON.parse((await db.getSiteDataByKey("subscriptionsSettings"))!.value)).toEqual({ enable: true });
   });
 });
