@@ -1,4 +1,9 @@
 <script lang="ts">
+  import { getAdminI18n } from "$lib/admin-i18n/context";
+  import { adminLocaleTag } from "$lib/admin-i18n/messages";
+  const { t: adminT, locale, editorPhrases: adminEditorPhrases } = getAdminI18n();
+  const editorLocale = $derived(EditorState.phrases.of($adminEditorPhrases));
+
   import { Button } from "$lib/components/ui/button/index.js";
   import { Input } from "$lib/components/ui/input/index.js";
   import { Textarea } from "$lib/components/ui/textarea/index.js";
@@ -16,11 +21,12 @@
   import { mode } from "mode-watcher";
   import constants from "$lib/global-constants";
 
-  import CodeMirror from "svelte-codemirror-editor";
+  import { EditorState } from "@codemirror/state";
+  import CodeMirror from "$lib/components/manage/CodeEditor.svelte";
   import { html } from "@codemirror/lang-html";
   import { css } from "@codemirror/lang-css";
   import { githubLight, githubDark } from "@uiw/codemirror-theme-github";
-  import ColorPicker from "svelte-awesome-color-picker";
+  import ColorPicker from "$lib/components/manage/ColorPicker.svelte";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   import type { SiteAnnouncement, PageOrderingSettings } from "$lib/types/site.js";
@@ -207,6 +213,13 @@
   // Made-up history for the preview: mostly up, with one degraded, one down and one
   // maintenance day near the end (so they show up even with few days) and no data
   // for the oldest days, like on a fresh install.
+  const previewDate = $derived(
+    new Intl.DateTimeFormat(adminLocaleTag($locale), {
+      dateStyle: "medium",
+      timeZone: $selectedTimezone
+    })
+  );
+
   let barPreviewData: TimestampStatusCount[] = $derived.by(() => {
     // Noon of today in the time zone the tooltip uses, so every sample day keeps
     // its date, also across a daylight saving change
@@ -244,7 +257,7 @@
       });
       const result = await response.json();
       if (result.error) {
-        toast.error(result.error);
+        toast.error($adminT(result.error));
       } else {
         if (result.footerHTML) {
           footerHTML = result.footerHTML;
@@ -321,7 +334,7 @@
   </div>
 </div>`;
     } catch (e) {
-      toast.error("Failed to load settings");
+      toast.error($adminT("Failed to load settings"));
     } finally {
       loading = false;
     }
@@ -341,12 +354,12 @@
       });
       const result = await response.json();
       if (result.error) {
-        toast.error(result.error);
+        toast.error($adminT(result.error));
       } else {
-        toast.success("Footer saved successfully");
+        toast.success($adminT("Footer saved successfully"));
       }
     } catch (e) {
-      toast.error("Failed to save footer");
+      toast.error($adminT("Failed to save footer"));
     } finally {
       savingFooter = false;
     }
@@ -365,12 +378,12 @@
       });
       const result = await response.json();
       if (result.error) {
-        toast.error(result.error);
+        toast.error($adminT(result.error));
       } else {
-        toast.success("Status colors saved successfully");
+        toast.success($adminT("Status colors saved successfully"));
       }
     } catch (e) {
-      toast.error("Failed to save colors");
+      toast.error($adminT("Failed to save colors"));
     } finally {
       savingColors = false;
     }
@@ -389,12 +402,12 @@
       });
       const result = await response.json();
       if (result.error) {
-        toast.error(result.error);
+        toast.error($adminT(result.error));
       } else {
-        toast.success("Status bar settings saved successfully");
+        toast.success($adminT("Status bar settings saved successfully"));
       }
     } catch (e) {
-      toast.error("Failed to save status bar settings");
+      toast.error($adminT("Failed to save status bar settings"));
     } finally {
       savingBarLayout = false;
     }
@@ -413,12 +426,12 @@
       });
       const result = await response.json();
       if (result.error) {
-        toast.error(result.error);
+        toast.error($adminT(result.error));
       } else {
-        toast.success("Font settings saved successfully");
+        toast.success($adminT("Font settings saved successfully"));
       }
     } catch (e) {
-      toast.error("Failed to save font settings");
+      toast.error($adminT("Failed to save font settings"));
     } finally {
       savingFont = false;
     }
@@ -437,12 +450,12 @@
       });
       const result = await response.json();
       if (result.error) {
-        toast.error(result.error);
+        toast.error($adminT(result.error));
       } else {
-        toast.success("Custom CSS saved successfully");
+        toast.success($adminT("Custom CSS saved successfully"));
       }
     } catch (e) {
-      toast.error("Failed to save custom CSS");
+      toast.error($adminT("Failed to save custom CSS"));
     } finally {
       savingCSS = false;
     }
@@ -461,12 +474,12 @@
       });
       const result = await response.json();
       if (result.error) {
-        toast.error(result.error);
+        toast.error($adminT(result.error));
       } else {
-        toast.success("Theme settings saved successfully");
+        toast.success($adminT("Theme settings saved successfully"));
       }
     } catch (e) {
-      toast.error("Failed to save theme settings");
+      toast.error($adminT("Failed to save theme settings"));
     } finally {
       savingTheme = false;
     }
@@ -500,13 +513,13 @@
 
       const result = await response.json();
       if (result.error) {
-        toast.error(result.error);
+        toast.error($adminT(result.error));
       } else {
         announcement.reshowAfterInHours = reshowAfterInHours == null ? "" : String(reshowAfterInHours);
-        toast.success("Announcement settings saved successfully");
+        toast.success($adminT("Announcement settings saved successfully"));
       }
     } catch (e) {
-      toast.error("Failed to save announcement settings");
+      toast.error($adminT("Failed to save announcement settings"));
     } finally {
       savingAnnouncement = false;
     }
@@ -556,13 +569,13 @@
       });
       const result = await response.json();
       if (result.error) {
-        toast.error(result.error);
+        toast.error($adminT(result.error));
       } else {
         orderedPageIds = displayPages.map((p) => p.id);
-        toast.success("Page ordering saved successfully");
+        toast.success($adminT("Page ordering saved successfully"));
       }
     } catch (e) {
-      toast.error("Failed to save page ordering");
+      toast.error($adminT("Failed to save page ordering"));
     } finally {
       savingPageOrdering = false;
     }
@@ -607,15 +620,16 @@
     <!-- Footer HTML Section -->
     <Card.Root>
       <Card.Header class="border-b">
-        <Card.Title>Site Footer</Card.Title>
+        <Card.Title>{$adminT("Site Footer")}</Card.Title>
         <Card.Description>
-          Add links and text with HTML. Saving the footer requires settings.write and advanced.write.
+          {$adminT("Add links and text with HTML. Saving the footer requires settings.write and advanced.write.")}
         </Card.Description>
       </Card.Header>
       <Card.Content class="pt-6">
         <div class="w-full">
           <div class="overflow-hidden rounded-md border">
             <CodeMirror
+              extensions={[editorLocale]}
               bind:value={footerHTML}
               lang={html()}
               theme={mode.current === "dark" ? githubDark : githubLight}
@@ -631,12 +645,14 @@
         </div>
       </Card.Content>
       <Card.Footer class="flex justify-between border-t pt-6">
-        <Button variant="outline" onclick={resetFooter} disabled={!canEditAdvancedSettings}>Reset to Default</Button>
+        <Button variant="outline" onclick={resetFooter} disabled={!canEditAdvancedSettings}
+          >{$adminT("Reset to Default")}</Button
+        >
         <Button onclick={saveFooter} disabled={savingFooter || !canEditAdvancedSettings}>
           {#if savingFooter}
             <Loader class="h-4 w-4 animate-spin" />
           {/if}
-          Save Footer
+          {$adminT("Save Footer")}
         </Button>
       </Card.Footer>
     </Card.Root>
@@ -644,10 +660,11 @@
     <!-- Status Colors Section -->
     <Card.Root>
       <Card.Header class="border-b">
-        <Card.Title>Status Colors</Card.Title>
+        <Card.Title>{$adminT("Status Colors")}</Card.Title>
         <Card.Description
-          >Customize the colors used to represent different monitor statuses. Set separate colors for light and dark
-          themes.</Card.Description
+          >{$adminT(
+            "Customize the colors used to represent different monitor statuses. Set separate colors for light and dark themes."
+          )}</Card.Description
         >
       </Card.Header>
       <Card.Content class="pt-6">
@@ -655,14 +672,14 @@
           <Table.Root>
             <Table.Header>
               <Table.Row>
-                <Table.Head>Name</Table.Head>
-                <Table.Head>Light</Table.Head>
-                <Table.Head>Dark</Table.Head>
+                <Table.Head>{$adminT("Name")}</Table.Head>
+                <Table.Head>{$adminT("Light")}</Table.Head>
+                <Table.Head>{$adminT("Dark")}</Table.Head>
               </Table.Row>
             </Table.Header>
             <Table.Body>
               <Table.Row>
-                <Table.Cell class="font-medium">{constants.UP}</Table.Cell>
+                <Table.Cell class="font-medium">{$adminT(String(constants.UP ?? ""))}</Table.Cell>
                 <Table.Cell>
                   <ColorPicker
                     bind:hex={colors.UP}
@@ -687,7 +704,7 @@
                 </Table.Cell>
               </Table.Row>
               <Table.Row>
-                <Table.Cell class="font-medium">{constants.DEGRADED}</Table.Cell>
+                <Table.Cell class="font-medium">{$adminT(String(constants.DEGRADED ?? ""))}</Table.Cell>
                 <Table.Cell>
                   <ColorPicker
                     bind:hex={colors.DEGRADED}
@@ -712,7 +729,7 @@
                 </Table.Cell>
               </Table.Row>
               <Table.Row>
-                <Table.Cell class="font-medium">{constants.DOWN}</Table.Cell>
+                <Table.Cell class="font-medium">{$adminT(String(constants.DOWN ?? ""))}</Table.Cell>
                 <Table.Cell>
                   <ColorPicker
                     bind:hex={colors.DOWN}
@@ -737,7 +754,7 @@
                 </Table.Cell>
               </Table.Row>
               <Table.Row>
-                <Table.Cell class="font-medium">{constants.MAINTENANCE}</Table.Cell>
+                <Table.Cell class="font-medium">{$adminT(String(constants.MAINTENANCE ?? ""))}</Table.Cell>
                 <Table.Cell>
                   <ColorPicker
                     bind:hex={colors.MAINTENANCE}
@@ -762,7 +779,7 @@
                 </Table.Cell>
               </Table.Row>
               <Table.Row>
-                <Table.Cell class="font-medium">Accent</Table.Cell>
+                <Table.Cell class="font-medium">{$adminT("Accent")}</Table.Cell>
                 <Table.Cell>
                   <ColorPicker
                     bind:hex={colors.ACCENT}
@@ -787,7 +804,7 @@
                 </Table.Cell>
               </Table.Row>
               <Table.Row>
-                <Table.Cell class="font-medium">Accent Foreground</Table.Cell>
+                <Table.Cell class="font-medium">{$adminT("Accent Foreground")}</Table.Cell>
                 <Table.Cell>
                   <ColorPicker
                     bind:hex={colors.ACCENT_FOREGROUND}
@@ -820,7 +837,7 @@
           {#if savingColors}
             <Loader class="h-4 w-4 animate-spin" />
           {/if}
-          Save Colors
+          {$adminT("Save Colors")}
         </Button>
       </Card.Footer>
     </Card.Root>
@@ -828,46 +845,52 @@
     <!-- Status Bars Section -->
     <Card.Root>
       <Card.Header class="border-b">
-        <Card.Title>Status Bars</Card.Title>
-        <Card.Description>Choose how the daily uptime bars of each monitor look on the status page.</Card.Description>
+        <Card.Title>{$adminT("Status Bars")}</Card.Title>
+        <Card.Description
+          >{$adminT("Choose how the daily uptime bars of each monitor look on the status page.")}</Card.Description
+        >
       </Card.Header>
       <Card.Content class="space-y-6 pt-6">
         <div class="space-y-3">
-          <Label id="bar-layout-label">Bar Layout</Label>
+          <Label id="bar-layout-label">{$adminT("Bar Layout")}</Label>
           <RadioGroup.Root bind:value={barLayout} aria-labelledby="bar-layout-label" class="flex flex-col gap-3">
             <div class="flex items-center space-x-2">
               <RadioGroup.Item value="JOINED" id="bar-layout-joined" />
               <Label for="bar-layout-joined" class="cursor-pointer font-normal">
-                Joined <span class="text-muted-foreground">– the days form one continuous strip</span>
+                {$adminT("Joined")}
+                <span class="text-muted-foreground">{$adminT("– the days form one continuous strip")}</span>
               </Label>
             </div>
             <div class="flex items-center space-x-2">
               <RadioGroup.Item value="SEPARATED" id="bar-layout-separated" />
               <Label for="bar-layout-separated" class="cursor-pointer font-normal">
-                Separated <span class="text-muted-foreground">– every day is its own bar with a small gap</span>
+                {$adminT("Separated")}
+                <span class="text-muted-foreground">{$adminT("– every day is its own bar with a small gap")}</span>
               </Label>
             </div>
           </RadioGroup.Root>
           <p class="text-muted-foreground text-xs">
-            Applies to the status page, monitor pages and embeds. On small screens the gap between separated bars
-            shrinks automatically.
+            {$adminT(
+              "Applies to the status page, monitor pages and embeds. On small screens the gap between separated bars shrinks automatically."
+            )}
           </p>
         </div>
 
         <div class="space-y-3">
-          <Label id="bar-style-label">Bar Color</Label>
+          <Label id="bar-style-label">{$adminT("Bar Color")}</Label>
           <RadioGroup.Root bind:value={barStyle} aria-labelledby="bar-style-label" class="flex flex-col gap-3">
             <div class="flex items-center space-x-2">
               <RadioGroup.Item value="PARTIAL" id="bar-style-partial" />
               <Label for="bar-style-partial" class="cursor-pointer font-normal">
-                Share of the day <span class="text-muted-foreground">– each status fills its share of the bar</span>
+                {$adminT("Share of the day")}
+                <span class="text-muted-foreground">{$adminT("– each status fills its share of the bar")}</span>
               </Label>
             </div>
             <div class="flex items-center space-x-2">
               <RadioGroup.Item value="FULL" id="bar-style-full" />
               <Label for="bar-style-full" class="cursor-pointer font-normal">
-                Worst status of the day
-                <span class="text-muted-foreground">– a short outage colors the whole bar</span>
+                {$adminT("Worst status of the day")}
+                <span class="text-muted-foreground">{$adminT("– a short outage colors the whole bar")}</span>
               </Label>
             </div>
           </RadioGroup.Root>
@@ -875,7 +898,7 @@
 
         <div class="space-y-3">
           <div class="flex flex-wrap items-end justify-between gap-3">
-            <Label>Preview</Label>
+            <Label>{$adminT("Preview")}</Label>
             <div class="flex flex-wrap items-center gap-2">
               {#if allPages.length > 1}
                 <Select.Root
@@ -883,8 +906,8 @@
                   value={barPreviewPage ? String(barPreviewPage.id) : undefined}
                   onValueChange={(v) => (barPreviewPageId = Number(v))}
                 >
-                  <Select.Trigger class="w-48" aria-label="Page for the preview">
-                    <span class="truncate">{barPreviewPage?.page_title ?? "Page"}</span>
+                  <Select.Trigger class="w-48" aria-label={$adminT("Page for the preview")}>
+                    <span class="truncate">{barPreviewPage?.page_title ?? $adminT("Page")}</span>
                   </Select.Trigger>
                   <Select.Content>
                     {#each allPages as p (p.id)}
@@ -901,7 +924,7 @@
                   class="h-7"
                   onclick={() => (barPreviewDevice = "desktop")}
                 >
-                  Desktop
+                  {$adminT("Desktop")}
                 </Button>
                 <Button
                   size="sm"
@@ -910,15 +933,17 @@
                   class="h-7"
                   onclick={() => (barPreviewDevice = "mobile")}
                 >
-                  Mobile
+                  {$adminT("Mobile")}
                 </Button>
               </div>
             </div>
           </div>
           {#if barPreviewIsCompact}
             <p class="text-muted-foreground text-xs">
-              “{barPreviewPage?.page_title}” uses a compact monitor layout, which shows no daily bars. The preview shows
-              how they look on pages with a list or grid layout.
+              {$adminT(
+                "“{page}” uses a compact monitor layout, which shows no daily bars. The preview shows how they look on pages with a list or grid layout.",
+                { page: barPreviewPage?.page_title ?? $adminT("Page") }
+              )}
             </p>
           {/if}
           <!-- Limit the width to roughly what one monitor gets on the status page (or a phone), so the bars get the same size -->
@@ -926,6 +951,11 @@
             <StatusBarCalendar
               data={barPreviewData}
               monitorTag="preview"
+              previewLabels={{
+                label: $adminT("Status calendar showing {days}-day uptime data", { days: barPreviewData.length }),
+                status: $adminT,
+                date: (timestamp) => previewDate.format(timestamp * 1000)
+              }}
               layout={barLayout}
               {barStyle}
               barHeight={40}
@@ -933,11 +963,17 @@
             />
           </div>
           <p class="text-muted-foreground text-xs">
-            Shows {barPreviewDays} days, as set for {barPreviewPage
-              ? `the page “${barPreviewPage.page_title}”`
-              : "pages by default"} on {barPreviewDevice} (the status page shows at most {STATUS_PAGE_MAX_DAYS}). Change
-            the number of days in Manage → Pages. The width follows the page's monitor layout and is approximate; the
-            status data is sample data.
+            {$adminT(
+              "{scope} · {device} · Days shown: {days} (maximum: {max}). Change the number of days in Manage → Pages. The width approximates the monitor layout. The preview uses sample data.",
+              {
+                scope: barPreviewPage
+                  ? $adminT("Page “{page}”", { page: barPreviewPage.page_title })
+                  : $adminT("Default page settings"),
+                device: barPreviewDevice === "desktop" ? $adminT("Desktop") : $adminT("Mobile"),
+                days: barPreviewDays,
+                max: STATUS_PAGE_MAX_DAYS
+              }
+            )}
           </p>
         </div>
       </Card.Content>
@@ -946,7 +982,7 @@
           {#if savingBarLayout}
             <Loader class="h-4 w-4 animate-spin" />
           {/if}
-          Save Status Bars
+          {$adminT("Save Status Bars")}
         </Button>
       </Card.Footer>
     </Card.Root>
@@ -955,22 +991,22 @@
     <Card.Root>
       <Card.Header class="border-b">
         <Card.Title class="flex items-center gap-2">
-          Font
+          {$adminT("Font")}
           <Tooltip.Root>
-            <Tooltip.Trigger>
+            <Tooltip.Trigger aria-label={$adminT("Font")}>
               <Info class="text-muted-foreground h-4 w-4" />
             </Tooltip.Trigger>
             <Tooltip.Content class="max-w-xs">
-              <p>Use Google Fonts or Bunny Fonts here. For self-hosted fonts, use Custom CSS.</p>
+              <p>{$adminT("Use Google Fonts or Bunny Fonts here. For self-hosted fonts, use Custom CSS.")}</p>
             </Tooltip.Content>
           </Tooltip.Root>
         </Card.Title>
-        <Card.Description>Customize the font used throughout your status page.</Card.Description>
+        <Card.Description>{$adminT("Customize the font used throughout your status page.")}</Card.Description>
       </Card.Header>
       <Card.Content class="pt-6">
         <div class="grid gap-4 md:grid-cols-2">
           <div>
-            <Label for="font-url">Font CSS URL</Label>
+            <Label for="font-url">{$adminT("Font CSS URL")}</Label>
             <Input
               bind:value={font.cssSrc}
               type="text"
@@ -979,26 +1015,26 @@
               class="mt-1"
             />
             <p class="text-muted-foreground mt-1 text-xs">
-              Use an HTTPS URL from fonts.bunny.net or fonts.googleapis.com.
+              {$adminT("Use an HTTPS URL from fonts.bunny.net or fonts.googleapis.com.")}
             </p>
           </div>
           <div>
-            <Label for="font-family">Font Family Name</Label>
-            <Input bind:value={font.family} type="text" id="font-family" placeholder="Lato" class="mt-1" />
+            <Label for="font-family">{$adminT("Font Family Name")}</Label>
+            <Input bind:value={font.family} type="text" id="font-family" placeholder={$adminT("Lato")} class="mt-1" />
             <p class="text-muted-foreground mt-1 text-xs">
-              Use letters, numbers, spaces, hyphens, and underscores only.
+              {$adminT("Use letters, numbers, spaces, hyphens, and underscores only.")}
             </p>
           </div>
         </div>
 
         <p class="text-muted-foreground mt-4 text-sm">
-          Want to upload and use custom fonts? Read more about it in the
+          {$adminT("Want to upload and use custom fonts? Read more about it in the")}
           <a
             href="https://kener.ing/docs/v4/guides/custom-fonts"
             target="_blank"
             class="text-foreground underline underline-offset-4"
           >
-            documentation
+            {$adminT("documentation (in documentation)")}
           </a>.
         </p>
       </Card.Content>
@@ -1007,7 +1043,7 @@
           {#if savingFont}
             <Loader class="h-4 w-4 animate-spin" />
           {/if}
-          Save Font
+          {$adminT("Save Font")}
         </Button>
       </Card.Footer>
     </Card.Root>
@@ -1015,28 +1051,30 @@
     <!-- Theme Configuration Section -->
     <Card.Root>
       <Card.Header class="border-b">
-        <Card.Title>Theme</Card.Title>
-        <Card.Description>Configure the default theme and user preferences for your status page.</Card.Description>
+        <Card.Title>{$adminT("Theme")}</Card.Title>
+        <Card.Description
+          >{$adminT("Configure the default theme and user preferences for your status page.")}</Card.Description
+        >
       </Card.Header>
       <Card.Content class="space-y-6 pt-6">
         <div class="space-y-3">
-          <Label>Default Theme</Label>
+          <Label>{$adminT("Default Theme")}</Label>
           <RadioGroup.Root bind:value={theme} class="flex flex-col gap-3">
             <div class="flex items-center space-x-2">
               <RadioGroup.Item value="light" id="theme-light" />
-              <Label for="theme-light" class="cursor-pointer font-normal">Light</Label>
+              <Label for="theme-light" class="cursor-pointer font-normal">{$adminT("Light")}</Label>
             </div>
             <div class="flex items-center space-x-2">
               <RadioGroup.Item value="dark" id="theme-dark" />
-              <Label for="theme-dark" class="cursor-pointer font-normal">Dark</Label>
+              <Label for="theme-dark" class="cursor-pointer font-normal">{$adminT("Dark")}</Label>
             </div>
             <div class="flex items-center space-x-2">
               <RadioGroup.Item value="system" id="theme-system" />
-              <Label for="theme-system" class="cursor-pointer font-normal">System</Label>
+              <Label for="theme-system" class="cursor-pointer font-normal">{$adminT("System")}</Label>
             </div>
           </RadioGroup.Root>
           <p class="text-muted-foreground text-xs">
-            The theme that will be used by default when users visit your status page.
+            {$adminT("The theme that will be used by default when users visit your status page.")}
           </p>
         </div>
 
@@ -1047,9 +1085,9 @@
             onCheckedChange={(checked) => (themeToggle = checked ? "YES" : "NO")}
           />
           <div class="space-y-1">
-            <Label for="theme-toggle" class="cursor-pointer">Allow users to toggle theme</Label>
+            <Label for="theme-toggle" class="cursor-pointer">{$adminT("Allow users to toggle theme")}</Label>
             <p class="text-muted-foreground text-sm">
-              When enabled, users can switch between light and dark themes using a toggle button.
+              {$adminT("When enabled, users can switch between light and dark themes using a toggle button.")}
             </p>
           </div>
         </div>
@@ -1059,7 +1097,7 @@
           {#if savingTheme}
             <Loader class="h-4 w-4 animate-spin" />
           {/if}
-          Save Theme
+          {$adminT("Save Theme")}
         </Button>
       </Card.Footer>
     </Card.Root>
@@ -1067,58 +1105,66 @@
     <!-- Announcement Section -->
     <Card.Root>
       <Card.Header class="border-b">
-        <Card.Title>Announcement</Card.Title>
+        <Card.Title>{$adminT("Announcement")}</Card.Title>
         <Card.Description
-          >Show a message to visitors. Saving announcements requires settings.write and advanced.write.</Card.Description
+          >{$adminT(
+            "Show a message to visitors. Saving announcements requires settings.write and advanced.write."
+          )}</Card.Description
         >
       </Card.Header>
       <Card.Content class="space-y-4 pt-6">
         <div class="grid gap-4 md:grid-cols-2">
           <div class="space-y-2">
-            <Label for="announcement-title">Title</Label>
-            <Input id="announcement-title" bind:value={announcement.title} placeholder="Scheduled Maintenance" />
+            <Label for="announcement-title">{$adminT("Title")}</Label>
+            <Input
+              id="announcement-title"
+              bind:value={announcement.title}
+              placeholder={$adminT("Scheduled Maintenance")}
+            />
           </div>
           <div class="space-y-2">
-            <Label for="announcement-type">Type</Label>
+            <Label for="announcement-type">{$adminT("Type")}</Label>
             <Select.Root
               type="single"
               value={announcement.type}
               onValueChange={(v: string | undefined) => v && (announcement.type = v as "INFO" | "WARNING" | "ERROR")}
             >
-              <Select.Trigger id="announcement-type" class="w-full">{announcement.type}</Select.Trigger>
+              <Select.Trigger id="announcement-type" class="w-full"
+                >{$adminT(String(announcement.type ?? ""))}</Select.Trigger
+              >
               <Select.Content>
-                <Select.Item value="INFO">INFO</Select.Item>
-                <Select.Item value="WARNING">WARNING</Select.Item>
-                <Select.Item value="ERROR">ERROR</Select.Item>
+                <Select.Item value="INFO">{$adminT("INFO")}</Select.Item>
+                <Select.Item value="WARNING">{$adminT("WARNING")}</Select.Item>
+                <Select.Item value="ERROR">{$adminT("ERROR")}</Select.Item>
               </Select.Content>
             </Select.Root>
           </div>
         </div>
 
         <div class="space-y-2">
-          <Label for="announcement-message">Message</Label>
+          <Label for="announcement-message">{$adminT("Message")}</Label>
           <Textarea
             id="announcement-message"
             bind:value={announcement.message}
-            placeholder="We are currently performing infrastructure upgrades."
+            placeholder={$adminT("We are currently performing infrastructure upgrades.")}
             rows={4}
           />
         </div>
 
         <div class="grid gap-4 md:grid-cols-3">
           <div class="space-y-2">
-            <Label for="announcement-reshow">Reshow After (hours)</Label>
+            <Label for="announcement-reshow">{$adminT("Reshow After (hours)")}</Label>
             <Input
               id="announcement-reshow"
               type="number"
               min="0"
               bind:value={announcement.reshowAfterInHours}
-              placeholder="Leave empty to never reshow automatically"
+              placeholder={$adminT("Leave empty to never reshow automatically")}
             />
-            <p class="text-muted-foreground text-xs">Leave empty for null.</p>
+            <p class="text-muted-foreground text-xs">{$adminT("Leave empty for null.")}</p>
           </div>
           <div class="space-y-2">
-            <Label for="announcement-cta">CTA URL (optional)</Label>
+            <Label for="announcement-cta">{$adminT("CTA URL (optional)")}</Label>
             <Input
               id="announcement-cta-url"
               bind:value={announcement.ctaURL}
@@ -1126,8 +1172,8 @@
             />
           </div>
           <div class="space-y-2">
-            <Label for="announcement-cta-text">CTA Text (optional)</Label>
-            <Input id="announcement-cta-text" bind:value={announcement.ctaText} placeholder="Learn more" />
+            <Label for="announcement-cta-text">{$adminT("CTA Text (optional)")}</Label>
+            <Input id="announcement-cta-text" bind:value={announcement.ctaText} placeholder={$adminT("Learn more")} />
           </div>
         </div>
 
@@ -1138,8 +1184,8 @@
             onCheckedChange={(checked) => (announcement.cancellable = checked === true)}
           />
           <div class="space-y-1">
-            <Label for="announcement-cancellable" class="cursor-pointer">Cancellable</Label>
-            <p class="text-muted-foreground text-sm">Allow users to dismiss the announcement.</p>
+            <Label for="announcement-cancellable" class="cursor-pointer">{$adminT("Cancellable")}</Label>
+            <p class="text-muted-foreground text-sm">{$adminT("Allow users to dismiss the announcement.")}</p>
           </div>
         </div>
       </Card.Content>
@@ -1148,7 +1194,7 @@
           {#if savingAnnouncement}
             <Loader class="h-4 w-4 animate-spin" />
           {/if}
-          Save Announcement
+          {$adminT("Save Announcement")}
         </Button>
       </Card.Footer>
     </Card.Root>
@@ -1156,9 +1202,11 @@
     <!-- Page Ordering Section -->
     <Card.Root>
       <Card.Header class="border-b">
-        <Card.Title>Page Ordering</Card.Title>
+        <Card.Title>{$adminT("Page Ordering")}</Card.Title>
         <Card.Description>
-          Control the display order of pages in the page switcher. New pages will appear at the end of the list.
+          {$adminT(
+            "Control the display order of pages in the page switcher. New pages will appear at the end of the list."
+          )}
         </Card.Description>
       </Card.Header>
       <Card.Content class="space-y-4 pt-6">
@@ -1169,9 +1217,11 @@
             onCheckedChange={(checked) => (pageOrderingEnabled = checked === true)}
           />
           <div class="space-y-1">
-            <Label for="page-ordering-enabled" class="cursor-pointer">Enable custom page ordering</Label>
+            <Label for="page-ordering-enabled" class="cursor-pointer">{$adminT("Enable custom page ordering")}</Label>
             <p class="text-muted-foreground text-sm">
-              When enabled, pages will be displayed in the order below instead of the default creation order.
+              {$adminT(
+                "When enabled, pages will be displayed in the order below instead of the default creation order."
+              )}
             </p>
           </div>
         </div>
@@ -1181,7 +1231,7 @@
             <Spinner class="h-5 w-5" />
           </div>
         {:else if allPages.length === 0}
-          <p class="text-muted-foreground py-4 text-center text-sm">No pages found.</p>
+          <p class="text-muted-foreground py-4 text-center text-sm">{$adminT("No pages found.")}</p>
         {:else}
           <div class="rounded-lg border">
             {#each displayPages as page, index (page.id)}
@@ -1198,6 +1248,7 @@
                 {#if pageOrderingEnabled}
                   <div class="flex items-center gap-1">
                     <Button
+                      aria-label={$adminT("Move page up")}
                       variant="ghost"
                       size="icon"
                       class="h-8 w-8"
@@ -1207,6 +1258,7 @@
                       <ArrowUp class="h-4 w-4" />
                     </Button>
                     <Button
+                      aria-label={$adminT("Move page down")}
                       variant="ghost"
                       size="icon"
                       class="h-8 w-8"
@@ -1227,7 +1279,7 @@
           {#if savingPageOrdering}
             <Loader class="h-4 w-4 animate-spin" />
           {/if}
-          Save Page Ordering
+          {$adminT("Save Page Ordering")}
         </Button>
       </Card.Footer>
     </Card.Root>
@@ -1235,16 +1287,17 @@
     <!-- Custom CSS Section -->
     <Card.Root>
       <Card.Header class="border-b">
-        <Card.Title>Custom CSS</Card.Title>
+        <Card.Title>{$adminT("Custom CSS")}</Card.Title>
         <Card.Description>
-          Add custom CSS to further customize the appearance of your status page. Do not include &lt;style&gt; tags.
-          Learn more in the
+          {$adminT(
+            "Add custom CSS to further customize the appearance of your status page. Do not include <style> tags. Learn more in the"
+          )}
           <a
             href="https://kener.ing/docs/v4/guides/custom-js-css-guide"
             target="_blank"
             class="text-foreground underline underline-offset-4"
           >
-            documentation
+            {$adminT("documentation (in documentation)")}
           </a>.
         </Card.Description>
       </Card.Header>
@@ -1252,6 +1305,7 @@
         <div class="w-full">
           <div class="overflow-hidden rounded-md border">
             <CodeMirror
+              extensions={[editorLocale]}
               bind:value={customCSS}
               lang={css()}
               theme={mode.current === "dark" ? githubDark : githubLight}
@@ -1271,7 +1325,7 @@
           {#if savingCSS}
             <Loader class="h-4 w-4 animate-spin" />
           {/if}
-          Save Custom CSS
+          {$adminT("Save Custom CSS")}
         </Button>
       </Card.Footer>
     </Card.Root>

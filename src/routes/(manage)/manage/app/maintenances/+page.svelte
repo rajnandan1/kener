@@ -1,4 +1,8 @@
 <script lang="ts">
+  import { formatAdminDuration, formatAdminRelative } from "$lib/admin-i18n/formatters";
+  import { getAdminI18n } from "$lib/admin-i18n/context";
+  const { t: adminT, locale } = getAdminI18n();
+
   import { Button } from "$lib/components/ui/button/index.js";
   import { Spinner } from "$lib/components/ui/spinner/index.js";
   import { Badge } from "$lib/components/ui/badge/index.js";
@@ -17,7 +21,7 @@
   import ClockIcon from "@lucide/svelte/icons/clock";
   import UsersIcon from "@lucide/svelte/icons/users";
   import { goto } from "$app/navigation";
-  import { formatDistanceToNow, isPast, isFuture, isWithinInterval } from "date-fns";
+  import { isPast, isFuture, isWithinInterval } from "date-fns";
   import LocalTime from "$lib/components/LocalTime.svelte";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
@@ -87,17 +91,6 @@
     return rrule.includes("COUNT=1");
   }
 
-  // Format duration in seconds
-  function formatDuration(seconds: number): string {
-    if (seconds < 60) return `${seconds}s`;
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    if (mins === 0) return `${hours}h`;
-    return `${hours}h ${mins}m`;
-  }
-
   // Get status badge variant
   function getStatusBadgeVariant(status: string): "default" | "secondary" | "destructive" | "outline" {
     switch (status) {
@@ -124,16 +117,16 @@
     // Check if currently ongoing
     if (isWithinInterval(now, { start: startDate, end: endDate })) {
       return {
-        label: "Ongoing",
+        label: $adminT("Ongoing"),
         variant: "default"
       };
     }
 
     // Check if in the future (upcoming)
     if (isFuture(startDate)) {
-      const distance = formatDistanceToNow(startDate, { addSuffix: false });
+      const distance = formatAdminRelative(startDate, $locale);
       return {
-        label: `In ${distance}`,
+        label: $adminT("In {distance}", { distance }),
         variant: "outline"
       };
     }
@@ -141,14 +134,14 @@
     // If in the past (completed)
     if (isPast(endDate)) {
       return {
-        label: "Completed",
+        label: $adminT("Completed"),
         variant: "secondary"
       };
     }
 
     // Fallback
     return {
-      label: "Scheduled",
+      label: $adminT("Scheduled"),
       variant: "outline"
     };
   }
@@ -192,12 +185,12 @@
       <div class="flex items-center gap-3">
         <Select.Root type="single" value={status} onValueChange={handleStatusChange}>
           <Select.Trigger class="w-40">
-            {status === "ALL" ? "All" : status === "ACTIVE" ? "Active" : "Inactive"}
+            {status === "ALL" ? $adminT("All") : status === "ACTIVE" ? $adminT("Active") : $adminT("Inactive")}
           </Select.Trigger>
           <Select.Content>
-            <Select.Item value="ALL">All</Select.Item>
-            <Select.Item value="ACTIVE">Active</Select.Item>
-            <Select.Item value="INACTIVE">Inactive</Select.Item>
+            <Select.Item value="ALL">{$adminT("All")}</Select.Item>
+            <Select.Item value="ACTIVE">{$adminT("Active")}</Select.Item>
+            <Select.Item value="INACTIVE">{$adminT("Inactive")}</Select.Item>
           </Select.Content>
         </Select.Root>
       </div>
@@ -208,7 +201,7 @@
     <div class="flex items-center gap-3">
       <Button onclick={createNewMaintenance}>
         <PlusIcon class="size-4" />
-        New Maintenance
+        {$adminT("New Maintenance")}
       </Button>
     </div>
   </div>
@@ -220,20 +213,22 @@
     <Table.Root>
       <Table.Header>
         <Table.Row>
-          <Table.Head class="w-16">ID</Table.Head>
-          <Table.Head>Title</Table.Head>
-          <Table.Head class="w-32">Type</Table.Head>
-          <Table.Head class="w-40">Duration</Table.Head>
-          <Table.Head class="w-24">Monitors</Table.Head>
-          <Table.Head class="w-40">Next Event</Table.Head>
-          <Table.Head class="w-24">Status</Table.Head>
-          <Table.Head class="w-24 text-right">Actions</Table.Head>
+          <Table.Head class="w-16">{$adminT("ID")}</Table.Head>
+          <Table.Head>{$adminT("Title")}</Table.Head>
+          <Table.Head class="w-32">{$adminT("Type")}</Table.Head>
+          <Table.Head class="w-40">{$adminT("Duration")}</Table.Head>
+          <Table.Head class="w-24">{$adminT("Monitors")}</Table.Head>
+          <Table.Head class="w-40">{$adminT("Next Event")}</Table.Head>
+          <Table.Head class="w-24">{$adminT("Status")}</Table.Head>
+          <Table.Head class="w-24 text-right">{$adminT("Actions")}</Table.Head>
         </Table.Row>
       </Table.Header>
       <Table.Body>
         {#if maintenances.length === 0 && !loading}
           <Table.Row>
-            <Table.Cell colspan={8} class="text-muted-foreground py-8 text-center">No maintenances found</Table.Cell>
+            <Table.Cell colspan={8} class="text-muted-foreground py-8 text-center"
+              >{$adminT("No maintenances found")}</Table.Cell
+            >
           </Table.Row>
         {:else}
           {#each maintenances as maintenance}
@@ -256,10 +251,10 @@
                 <Badge variant="outline" class="gap-1">
                   {#if isOneTime(maintenance.rrule)}
                     <CalendarIcon class="size-3" />
-                    One-Time
+                    {$adminT("One-Time")}
                   {:else}
                     <RepeatIcon class="size-3" />
-                    Recurring
+                    {$adminT("Recurring")}
                   {/if}
                 </Badge>
               </Table.Cell>
@@ -268,21 +263,23 @@
                   <Tooltip.Trigger>
                     <div class="flex items-center gap-1">
                       <ClockIcon class="text-muted-foreground size-3" />
-                      <span class="text-muted-foreground text-sm">{formatDuration(maintenance.duration_seconds)}</span>
+                      <span class="text-muted-foreground text-sm"
+                        >{formatAdminDuration(maintenance.duration_seconds, $locale)}</span
+                      >
                     </div>
                   </Tooltip.Trigger>
                   <Tooltip.Content>
                     <div class="text-sm">
                       <div>
-                        <span class="text-muted-foreground">Start:</span>
+                        <span class="text-muted-foreground">{$adminT("Start:")}</span>
                         <LocalTime value={maintenance.start_date_time} format="yyyy-MM-dd HH:mm" />
                       </div>
                       <div>
-                        <span class="text-muted-foreground">Duration:</span>
-                        {formatDuration(maintenance.duration_seconds)}
+                        <span class="text-muted-foreground">{$adminT("Duration:")}</span>
+                        {formatAdminDuration(maintenance.duration_seconds, $locale)}
                       </div>
                       <div>
-                        <span class="text-muted-foreground">RRULE:</span>
+                        <span class="text-muted-foreground">{$adminT("RRULE:")}</span>
                         {maintenance.rrule}
                       </div>
                     </div>
@@ -307,7 +304,7 @@
                     </Tooltip.Content>
                   </Tooltip.Root>
                 {:else}
-                  <span class="text-muted-foreground text-sm">None</span>
+                  <span class="text-muted-foreground text-sm">{$adminT("None")}</span>
                 {/if}
               </Table.Cell>
               <Table.Cell>
@@ -322,23 +319,23 @@
                     <Tooltip.Content>
                       <div class="text-sm">
                         <div>
-                          <span class="text-muted-foreground">Start:</span>
+                          <span class="text-muted-foreground">{$adminT("Start:")}</span>
                           <LocalTime value={maintenance.upcoming_event.start_date_time} format="MMM d, yyyy HH:mm" />
                         </div>
                         <div>
-                          <span class="text-muted-foreground">End:</span>
+                          <span class="text-muted-foreground">{$adminT("End:")}</span>
                           <LocalTime value={maintenance.upcoming_event.end_date_time} format="MMM d, yyyy HH:mm" />
                         </div>
                       </div>
                     </Tooltip.Content>
                   </Tooltip.Root>
                 {:else}
-                  <span class="text-muted-foreground text-sm">No events</span>
+                  <span class="text-muted-foreground text-sm">{$adminT("No events")}</span>
                 {/if}
               </Table.Cell>
               <Table.Cell>
                 <Badge variant={getStatusBadgeVariant(maintenance.status)}>
-                  {maintenance.status}
+                  {$adminT(String(maintenance.status ?? ""))}
                 </Badge>
               </Table.Cell>
               <Table.Cell class="text-right">
@@ -350,7 +347,8 @@
                     openMaintenance(maintenance.id);
                   }}
                 >
-                  <PencilIcon class="size-4" /> Edit
+                  <PencilIcon class="size-4" />
+                  {$adminT("Edit")}
                 </Button>
               </Table.Cell>
             </Table.Row>
@@ -365,10 +363,22 @@
     {@const startItem = (pageNo - 1) * limit + 1}
     {@const endItem = Math.min(pageNo * limit, totalCount)}
     <div class="flex items-center justify-between">
-      <span class="text-muted-foreground text-sm">Showing {startItem}-{endItem} of {totalCount}</span>
+      <span class="text-muted-foreground text-sm"
+        >{$adminT("Showing {startItem}-{endItem} of {totalCount}", {
+          startItem: startItem,
+          endItem: endItem,
+          totalCount: totalCount
+        })}</span
+      >
       {#if totalPages > 1}
         <div class="flex items-center gap-2">
-          <Button variant="outline" size="icon" disabled={pageNo === 1} onclick={() => goToPage(pageNo - 1)}>
+          <Button
+            aria-label={$adminT("Previous page")}
+            variant="outline"
+            size="icon"
+            disabled={pageNo === 1}
+            onclick={() => goToPage(pageNo - 1)}
+          >
             <ChevronLeftIcon class="size-4" />
           </Button>
           <div class="flex items-center gap-1">
@@ -382,7 +392,13 @@
               {/if}
             {/each}
           </div>
-          <Button variant="outline" size="icon" disabled={pageNo === totalPages} onclick={() => goToPage(pageNo + 1)}>
+          <Button
+            aria-label={$adminT("Next page")}
+            variant="outline"
+            size="icon"
+            disabled={pageNo === totalPages}
+            onclick={() => goToPage(pageNo + 1)}
+          >
             <ChevronRightIcon class="size-4" />
           </Button>
         </div>

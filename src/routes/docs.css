@@ -5,8 +5,7 @@
    brightened in dark mode (6.9:1 on the dark background).
    Tokens live on body so portaled dialogs inherit them too.
 
-   Every route group's CSS ends up in one file (kit.output.bundleStrategy "single"), so the whole
-   sheet is scoped to pages that mount <main class="kener-docs">: the status page and /manage render
+   Scope the sheet to pages that mount <main class="kener-docs">: the status page and /manage render
    the same .prose and .markdown-alert markup and must keep their own look. Geist is loaded by the
    docs layout's <link>, not an @import here, for the same reason. */
 body:has(.kener-docs) {
