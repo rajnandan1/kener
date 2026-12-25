@@ -116,6 +116,7 @@ const localeMap: Record<string, Locale> = {
   cs: cs,
   cy: cy,
   da: da,
+  dk: da, // Kener stores Danish under the catalogue code "dk".
   de: de,
   "de-AT": deAT,
   el: el,
@@ -132,6 +133,7 @@ const localeMap: Record<string, Locale> = {
   es: es,
   et: et,
   eu: eu,
+  fa: faIR,
   "fa-IR": faIR,
   fi: fi,
   fr: fr,
@@ -191,6 +193,7 @@ const localeMap: Record<string, Locale> = {
   vi: vi,
   "zh-CN": zhCN,
   "zh-HK": zhHK,
+  "zh-MO": zhHK, // date-fns has no Macao locale. Use Hong Kong Traditional Chinese.
   "zh-TW": zhTW,
 };
 

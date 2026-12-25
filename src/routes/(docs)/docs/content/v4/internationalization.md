@@ -161,7 +161,9 @@ Formats use [date-fns `format` tokens](https://date-fns.org/docs/format). Common
 
 ### What does "Locale" mean? {#locale-format}
 
-Tokens that start with an uppercase `P` (like `PP`, `PPp`) are **locale-aware** — they automatically adapt to the user's browser language. For example, `PP` renders as "Apr 29, 2025" in English but "29 avr. 2025" in French. Non-locale tokens like `yyyy-MM-dd` always produce the same output regardless of language.
+On the status page, tokens such as `PP`, `PPPP`, and `PPp` follow the visitor's selected language. In **Manage → Internationalization**, the preview uses the default public language selected in **Languages**. For Traditional Chinese (Macao), Kener uses the Hong Kong date format.
+
+For example, `PP` renders as "Apr 29, 2025" in English and "29 avr. 2025" in French. A numeric format such as `yyyy-MM-dd` stays the same across languages.
 
 > [!TIP]
 > Kener does not display seconds anywhere in the UI. Avoid adding seconds tokens (`ss`, `pp` with seconds) to keep the interface clean. Use `PPp` instead of `PPpp`, and `p` or `HH:mm` instead of `pp` or `HH:mm:ss`.
