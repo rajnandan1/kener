@@ -123,7 +123,7 @@ subscriberQueue ──────── Fans out notifications to subscribers
 emailQueue ───────────── Sends individual emails
 ```
 
-Each queue has configurable retries (3 attempts with exponential backoff) and deduplication to prevent duplicate processing.
+Each queue has configurable retries (3 attempts with exponential backoff) and deduplication to prevent duplicate processing. In each Kener instance, `monitorExecuteQueue` runs at most 50 checks at once, and each of the other four queues runs at most 5 jobs at once.
 
 ### Middleware {#middleware}
 

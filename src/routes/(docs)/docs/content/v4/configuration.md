@@ -141,9 +141,6 @@ Adjust monitor check frequency:
 ```env
 # Minimum interval between checks (seconds)
 MIN_CHECK_INTERVAL=30
-
-# Maximum concurrent checks
-MAX_CONCURRENT_CHECKS=10
 ```
 
 ### Database Optimization
