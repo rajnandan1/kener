@@ -4,6 +4,7 @@
   import "../layout.css";
   import "../kener.css";
   import "../manage.css";
+  import "highlight.js/styles/github-dark.css";
   import { ModeWatcher } from "mode-watcher";
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
