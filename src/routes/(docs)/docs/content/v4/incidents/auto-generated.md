@@ -70,7 +70,7 @@ When the alert resolves:
 **1. Alert Resolves**
 
 - Monitor consistently passes alert condition
-- Success threshold consecutive checks exceeded, or for `UPTIME` the uptime of both check windows is at or above the value ([details](/docs/v4/alerting/alert-configurations#threshold-behavior))
+- Success threshold consecutive checks exceeded, or for `UPTIME` the uptime of the last failure threshold checks and of the last success threshold checks is at or above the value ([details](/docs/v4/alerting/alert-configurations#threshold-behavior))
 - Alert status changes to RESOLVED
 
 **2. Check for Linked Incident**
