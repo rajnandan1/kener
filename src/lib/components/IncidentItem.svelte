@@ -147,7 +147,7 @@
         >
           <span>
             {incident.comments && incident.comments.length > 0
-              ? `${incident.comments.length} ${$t("Updates")}`
+              ? $t("Updates (%count)", { count: String(incident.comments.length) })
               : $t("No Updates")}
           </span>
           <Button

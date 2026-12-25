@@ -1,7 +1,12 @@
 <script lang="ts">
   import "../layout.css";
   import "../kener.css";
+  import { onMount } from "svelte";
   import { ModeWatcher } from "mode-watcher";
+  // Account pages are English-only and do not load translations: reset the document language.
+  onMount(() => {
+    document.documentElement.lang = "en";
+  });
   import { resolve } from "$app/paths";
   import { Toaster } from "$lib/components/ui/sonner/index.js";
   import clientResolver from "$lib/client/resolver.js";
