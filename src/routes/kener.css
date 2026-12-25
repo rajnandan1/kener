@@ -313,12 +313,12 @@ body::-webkit-scrollbar {
   display: none;
 }
 .rounded-btn-grp > button:first-of-type {
-  border-top-left-radius: calc(infinity * 1px);
-  border-bottom-left-radius: calc(infinity * 1px);
+  border-start-start-radius: calc(infinity * 1px);
+  border-end-start-radius: calc(infinity * 1px);
 }
 .rounded-btn-grp > button:last-of-type {
-  border-top-right-radius: calc(infinity * 1px);
-  border-bottom-right-radius: calc(infinity * 1px);
+  border-start-end-radius: calc(infinity * 1px);
+  border-end-end-radius: calc(infinity * 1px);
 }
 .theme-plus-bar button {
   cursor: pointer;

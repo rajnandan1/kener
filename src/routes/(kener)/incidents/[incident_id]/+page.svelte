@@ -39,7 +39,7 @@
     <Item.Root class="mb-4 px-0">
       <Item.Content class="min-w-0 flex-1 px-0">
         <h1>
-          <Item.Title class="text-3xl wrap-break-word">{data.incident.title}</Item.Title>
+          <Item.Title class="text-3xl wrap-break-word" dir="auto">{data.incident.title}</Item.Title>
         </h1>
       </Item.Content>
     </Item.Root>
@@ -72,7 +72,10 @@
                     {$formatDate(comment.commented_at, page.data.dateAndTimeFormat.datePlusTime)}
                   </span>
                 </div>
-                <div class="prose prose-sm dark:prose-invert max-w-none min-w-0 overflow-x-auto wrap-break-word">
+                <div
+                  class="prose prose-sm dark:prose-invert max-w-none min-w-0 overflow-x-auto wrap-break-word"
+                  dir="auto"
+                >
                   <SveltePurify html={mdToHTML(comment.comment)} />
                 </div>
               </div>
@@ -115,7 +118,7 @@
                     </Tooltip.Root>
                   </Item.Media>
                   <Item.Content>
-                    <Item.Title>{monitor.monitor_name}</Item.Title>
+                    <Item.Title dir="auto">{monitor.monitor_name}</Item.Title>
                     <Item.Description>
                       {#if monitor.monitor_impact}
                         <span class="text-{monitor.monitor_impact.toLowerCase()}">
@@ -133,7 +136,7 @@
                       class="rounded-btn"
                       size="icon"
                     >
-                      <ArrowRight class="h-4 w-4" />
+                      <ArrowRight class="h-4 w-4 rtl:rotate-180" />
                     </Button>
                   </Item.Actions>
                 </Item.Root>

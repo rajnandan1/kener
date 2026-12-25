@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { documentDirection } from "$lib/stores/i18n";
 	import { LinkPreview as HoverCardPrimitive } from "bits-ui";
 	import { cn, type WithoutChildrenOrChild } from "$lib/utils.js";
 	import HoverCardPortal from "./hover-card-portal.svelte";
@@ -18,6 +19,7 @@
 
 <HoverCardPortal {...portalProps}>
 	<HoverCardPrimitive.Content
+		dir={$documentDirection}
 		bind:ref
 		data-slot="hover-card-content"
 		{align}

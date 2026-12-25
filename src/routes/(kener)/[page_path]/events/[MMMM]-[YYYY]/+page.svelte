@@ -185,7 +185,7 @@
             class="size-8 rounded-full p-0 shadow-none"
             href={clientResolver(resolve, `${pagePath}/events/${prevMonthPath}`)}
           >
-            <ICONS.CHEVRON_LEFT class="size-5" />
+            <ICONS.CHEVRON_LEFT class="size-5 rtl:rotate-180" />
           </Button>
           <p class="text-2xl">{$formatDate(parsedDate, "MMMM yyyy")}</p>
           <Button
@@ -194,7 +194,7 @@
             variant="outline"
             class="size-8 rounded-full p-0 shadow-none"
           >
-            <ICONS.CHEVRON_RIGHT class="size-5" />
+            <ICONS.CHEVRON_RIGHT class="size-5 rtl:rotate-180" />
           </Button>
         </div>
       </div>
@@ -280,7 +280,7 @@
         class="rounded-full shadow-none"
         href={clientResolver(resolve, `${pagePath}/events/${prevMonthPath}`)}
       >
-        <ArrowLeft class="h-4 w-4" />
+        <ArrowLeft class="h-4 w-4 rtl:rotate-180" />
         {$formatDate(prevMonth, "MMMM yyyy")}
       </Button>
     {:else}
@@ -294,7 +294,7 @@
         href={clientResolver(resolve, `${pagePath}/events/${nextMonthPath}`)}
       >
         {$formatDate(nextMonth, "MMMM yyyy")}
-        <ArrowRight class="h-4 w-4" />
+        <ArrowRight class="h-4 w-4 rtl:rotate-180" />
       </Button>
     {:else}
       <div></div>

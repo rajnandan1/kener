@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { documentDirection } from "$lib/stores/i18n";
   import { Tooltip as TooltipPrimitive } from "bits-ui";
   import { cn } from "$lib/utils.js";
   import TooltipPortal from "./tooltip-portal.svelte";
@@ -22,6 +23,7 @@
 
 <TooltipPortal {...portalProps}>
   <TooltipPrimitive.Content
+    dir={$documentDirection}
     bind:ref
     data-slot="tooltip-content"
     {sideOffset}

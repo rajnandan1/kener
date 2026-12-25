@@ -78,8 +78,8 @@
                   {monitor.name.charAt(0).toUpperCase()}
                 </div>
               {/if}
-              <span class="truncate">{monitor.name}</span>
-              <span class="text-muted-foreground ml-auto truncate text-xs">{monitor.tag}</span>
+              <span class="truncate" dir="auto">{monitor.name}</span>
+              <span class="text-muted-foreground ms-auto truncate text-xs">{monitor.tag}</span>
             </Command.Item>
           {/each}
         </Command.Group>

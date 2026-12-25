@@ -84,7 +84,7 @@
     <Item.Root class="mb-4 flex-col items-start px-0 sm:flex-row sm:items-center">
       <Item.Content class="min-w-0 flex-1 px-0">
         <h1>
-          <Item.Title class="text-3xl wrap-break-word">{data.maintenance.title}</Item.Title>
+          <Item.Title class="text-3xl wrap-break-word" dir="auto">{data.maintenance.title}</Item.Title>
         </h1>
       </Item.Content>
     </Item.Root>
@@ -122,7 +122,10 @@
       <!-- Description -->
       {#if data.maintenance.description}
         <div class="bg-background min-w-0 rounded-3xl border">
-          <div class="prose prose-sm dark:prose-invert max-w-none min-w-0 overflow-x-auto p-4 wrap-break-word">
+          <div
+            class="prose prose-sm dark:prose-invert max-w-none min-w-0 overflow-x-auto p-4 wrap-break-word"
+            dir="auto"
+          >
             <SveltePurify html={mdToHTML(data.maintenance.description)} />
           </div>
         </div>
@@ -143,7 +146,7 @@
               <div
                 data-current={event.id === data.maintenanceEvent.id}
                 class="p-4 {event.id === data.maintenanceEvent.id && data.maintenance.events.length > 1
-                  ? 'bg-maintenance/10 border-l-maintenance border-l-4'
+                  ? 'bg-maintenance/10 border-s-maintenance border-s-4'
                   : ''}"
               >
                 <div class="mb-2 flex items-center justify-between gap-2">
@@ -165,7 +168,7 @@
                   class="text-muted-foreground flex flex-col gap-1 text-sm sm:flex-row sm:items-center sm:justify-between"
                 >
                   <span>{$formatDate(event.start_date_time, page.data.dateAndTimeFormat.datePlusTime)}</span>
-                  <span class="hidden sm:inline">→</span>
+                  <span class="hidden sm:inline-block rtl:rotate-180">→</span>
                   <span>{$formatDate(event.end_date_time, page.data.dateAndTimeFormat.datePlusTime)}</span>
                 </div>
               </div>
@@ -206,7 +209,7 @@
                     </Tooltip.Root>
                   </Item.Media>
                   <Item.Content>
-                    <Item.Title>{monitor.monitor_name}</Item.Title>
+                    <Item.Title dir="auto">{monitor.monitor_name}</Item.Title>
                     <Item.Description>
                       <span class="text-{monitor.monitor_impact.toLowerCase()}">
                         {$t(monitor.monitor_impact)}
@@ -220,7 +223,7 @@
                       href={clientResolver(resolve, `/monitors/${monitor.monitor_tag}`)}
                       size="icon"
                     >
-                      <ArrowRight class="h-4 w-4" />
+                      <ArrowRight class="h-4 w-4 rtl:rotate-180" />
                     </Button>
                   </Item.Actions>
                 </Item.Root>

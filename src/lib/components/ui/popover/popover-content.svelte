@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { documentDirection } from "$lib/stores/i18n";
 	import { Popover as PopoverPrimitive } from "bits-ui";
 	import PopoverPortal from "./popover-portal.svelte";
 	import { cn, type WithoutChildrenOrChild } from "$lib/utils.js";
@@ -18,6 +19,7 @@
 
 <PopoverPortal {...portalProps}>
 	<PopoverPrimitive.Content
+		dir={$documentDirection}
 		bind:ref
 		data-slot="popover-content"
 		{sideOffset}
