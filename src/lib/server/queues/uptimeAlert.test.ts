@@ -130,6 +130,29 @@ describe("an UPTIME alert", () => {
     expect(await alertStatuses()).toEqual(["RESOLVED"]);
   });
 
+  it("does not resolve while no check of the failure threshold window counts", async () => {
+    const setSettings = (settings: object) =>
+      knex("monitors")
+        .where({ tag: TAG })
+        .update({ monitor_settings_json: JSON.stringify(settings) });
+    // DEGRADED counts on neither side, so the uptime of a DEGRADED check alone is undefined.
+    await setSettings({ uptime_formula_numerator: "up", uptime_formula_denominator: "up + down" });
+    try {
+      await uptimeAlert("90", 1, 2);
+
+      await check("DOWN");
+      expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+
+      await check("UP", "DEGRADED");
+      expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+
+      await check("UP");
+      expect(await alertStatuses()).toEqual(["RESOLVED"]);
+    } finally {
+      await setSettings({});
+    }
+  });
+
   it("does not count maintenance, incident and raw heartbeat rows", async () => {
     await uptimeAlert("90", 3, 3);
 

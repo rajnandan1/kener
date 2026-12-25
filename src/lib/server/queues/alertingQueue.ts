@@ -245,13 +245,10 @@ const addWorker = () => {
           } else if (typeOfConfig === GC.LATENCY) {
             isUp = await db.consecutivelyLatencyLessThan(monitor_tag, parseFloat(alertValue), successThreshold);
           } else if (typeOfConfig === GC.UPTIME) {
-            isUp = await IsUptimeAtLeastXPercent(
-              monitor_tag,
-              successThreshold,
-              parseFloat(alertValue),
-              numerator,
-              denominator,
-            );
+            const isUptimeBack = (lastX: number) =>
+              IsUptimeAtLeastXPercent(monitor_tag, lastX, parseFloat(alertValue), numerator, denominator);
+            // The uptime of a window without counted checks is NaN: not below the value, but not back either.
+            isUp = (await isUptimeBack(failureThreshold)) && (await isUptimeBack(successThreshold));
           } else {
             isUp = false;
           }
