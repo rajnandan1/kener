@@ -45,7 +45,13 @@ beforeEach(() => {
           };
           break;
         case "getMonitors":
-          result = [{ id: 1, tag: "safe-tag", name: "Save", status: "ACTIVE" }];
+          result = body.data?.tag === "missing" ? [] : [{ id: 1, tag: "safe-tag", name: "Save", status: "ACTIVE" }];
+          break;
+        case "getPages":
+          result = [];
+          break;
+        case "getSiteDataByKey":
+          result = {};
           break;
         case "getAllAlertsPaginated":
           result = { alerts: alertLog ? [alertLog] : [], total: alertLog ? 1 : 0 };
@@ -83,6 +89,16 @@ afterEach(() => {
 });
 
 describe("administrative language review regressions", () => {
+  it("retranslates an already displayed missing monitor without refetching", async () => {
+    const screen = await render(Harness, { view: "missing-monitor" });
+    await expect.element(screen.getByText("Nie znaleziono monitora", { exact: true })).toBeVisible();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), "cs");
+    await expect.element(screen.getByText("Monitor nebyl nalezen", { exact: true })).toBeVisible();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Jazyk panelu" }), "en");
+    await expect.element(screen.getByText("Monitor not found", { exact: true })).toBeVisible();
+    expect(requests.filter(({ action, data }) => action === "getMonitors" && data?.tag === "missing")).toHaveLength(1);
+  });
+
   describe("badge previews", () => {
     beforeEach(async () => {
       await commands.mockBadgeImages();

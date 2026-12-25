@@ -97,6 +97,121 @@ describe("administrative language catalogues", () => {
       "tcpEval nie zwrócił statusu lub opóźnienia.",
     );
   });
+  it.each(["pl", "cs"] as const)(
+    "translates management API errors in %s without changing parameter names",
+    (locale) => {
+      for (const message of [
+        "User not logged in",
+        "Monitor alert config not found",
+        "API key not found",
+        "subscriberId and method are required",
+      ]) {
+        expect(translateAdmin(locale, message)).not.toBe(message);
+        expect(translateAdmin("en", message)).toBe(message);
+      }
+      const validation = translateAdmin(locale, "subscriberId and method are required");
+      expect(validation).toContain("subscriberId");
+      expect(validation).toContain("method");
+    },
+  );
+  it.each(["pl", "cs"] as const)("recognizes only Kener DNS and host diagnostics in %s", (locale) => {
+    for (const message of [
+      "No customer account records returned for alice",
+      "No DNS NOT_A_RECORD records returned for example.test",
+      "No HTTP A response found for api.test",
+      "SQL query failed for example.test (A): timeout",
+      "DNS query failed for example.test (unknown): timeout",
+      "DNS TXT mismatch for two hosts. Missing: data",
+      "File checksum mismatch for invoice. Got: 42",
+      "Application readiness check did not return a definitive result for alice",
+      "Host lookup service is unreachable.",
+      "Host api.example.org:443 is ready for maintenance",
+      "Host a.test:443 is timeout; Host b.test:80 is pending",
+      "Host a.test is unreachable.; Host b.test:80 is error",
+    ]) {
+      expect(translateAdmin(locale, message), message).toBe(message);
+    }
+    for (const message of [
+      "No DNS A records returned for example.test",
+      "No DNS-over-TLS AAAA response found for example.test",
+      "DNS-over-TLS query failed for example.test (MX): refused",
+      "DNS TXT mismatch for example.test. Missing: value; $&",
+      "DNS CNAME mismatch for example.test. Got: host",
+      "DNS NS check did not return a definitive result for example.test",
+    ]) {
+      expect(translateAdmin(locale, message), message).not.toBe(message);
+      expect(translateAdmin(locale, message)).toContain("example.test");
+      expect(translateAdmin("en", message)).toBe(message);
+    }
+  });
+  it.each(["pl", "cs"] as const)(
+    "preserves network diagnostics while translating the %s evaluation suffix",
+    (locale) => {
+      const details = "bad JSON | Eval error: value  12; $&";
+      for (const request of [
+        "getaddrinfo ENOTFOUND demo.example",
+        "connect ECONNREFUSED 127.0.0.1:8080",
+        "read ECONNRESET",
+        "socket hang up",
+      ]) {
+        const message = request + " | Eval error: " + details;
+        expect(translateAdmin(locale, message)).toBe(
+          request + " | " + translateAdmin(locale, "Eval error: {value0}", { value0: details }),
+        );
+        expect(translateAdmin("en", message)).toBe(message);
+        expect(translateAdmin(locale, request + " | Eval unknown")).toBe(request + " | Eval unknown");
+      }
+      const latency = "| Eval 'latency' must be a number. Using measured latency instead";
+      const prefix = "getaddrinfo EAI_AGAIN example.test ";
+      expect(translateAdmin(locale, prefix + latency)).toBe(prefix + translateAdmin(locale, latency));
+    },
+  );
+  it.each(["pl", "cs"] as const)("translates each failed host in a %s ping or TCP check", (locale) => {
+    for (const failures of [
+      ["Host alpha.test is unreachable.", "Host 2001:db8::1 is unreachable."],
+      ["Host alpha.test:443 is timeout", "Host 2001:db8::2:80 is error"],
+    ]) {
+      const joined = failures.join("; ");
+      const translated = failures.map((failure) => translateAdmin(locale, failure));
+      expect(translated[0]).not.toBe(failures[0]);
+      expect(translated[1]).not.toBe(failures[1]);
+      expect(translateAdmin(locale, joined)).toBe(translated.join("; "));
+      expect(translateAdmin("en", joined)).toBe(joined);
+    }
+  });
+  it.each(["pl", "cs"] as const)("localizes the request and evaluation parts of a %s API diagnostic", (locale) => {
+    const details = "bad  value | Eval error: raw; $&\n  line 2";
+    const timeout = translateAdmin(locale, "Request timed out");
+    const evaluation = translateAdmin(locale, "Eval error: {value0}", { value0: details });
+    const combined = "Request timed out | Eval error: " + details;
+    expect(translateAdmin(locale, combined)).toBe(timeout + " | " + evaluation);
+    expect(translateAdmin("en", combined)).toBe(combined);
+    const missing = "Eval must return an object with 'status' and 'latency' fields, got no response";
+    expect(translateAdmin(locale, " | " + missing)).toBe(translateAdmin(locale, missing));
+    const invalid = "Eval returned invalid 'status' value \"custom\". Must be one of: UP, DOWN";
+    expect(translateAdmin(locale, "Request failed with status code 503 | " + invalid)).toBe(
+      "Request failed with status code 503 | " + translateAdmin(locale, invalid),
+    );
+    const latency = "| Eval 'latency' must be a number. Using measured latency instead";
+    expect(translateAdmin(locale, "Request timed out " + latency)).toBe(
+      timeout + " " + translateAdmin(locale, latency),
+    );
+  });
+  it.each(["pl", "cs"] as const)("does not split unrelated %s logs or translate opaque values", (locale) => {
+    for (const raw of [
+      "Host alpha.test:443 is error; Save",
+      "Host lookup failed; Host beta.test is unreachable.",
+      "Save | Delete",
+      "Request timed out | Eval custom value",
+      "External log | Eval error: retained",
+    ]) {
+      expect(translateAdmin(locale, raw)).toBe(raw);
+    }
+    const original = "Host a.test is unreachable.; Host b.test is unreachable.";
+    expect(translateAdmin(locale, "Eval error: " + original)).toBe(
+      translateAdmin(locale, "Eval error: {value0}", { value0: original }),
+    );
+  });
   it("preserves spaces and line breaks in expanded and explicit diagnostics", () => {
     const diagnostic = "bad  value\nat line 2\n  with indentation";
     expect(translateAdmin("pl", `Eval error: ${diagnostic}`)).toBe(`Błąd skryptu oceny: ${diagnostic}`);
@@ -131,6 +246,12 @@ describe("administrative locale resolution", () => {
   it("prefers an explicit panel cookie over the public/browser language", () => {
     expect(resolveAdminLocale("pl", "en-US,en;q=0.9")).toBe("pl");
     expect(resolveAdminLocale("en", "pl-PL,pl;q=0.9")).toBe("en");
+  });
+  it("ignores optional whitespace before language weights without changing priority", () => {
+    expect(resolveAdminLocale(undefined, "pl ;q=0.9,cs;q=0.6")).toBe("pl");
+    expect(resolveAdminLocale(undefined, "CS\t; q=0.9,pl;q=0.6")).toBe("cs");
+    expect(resolveAdminLocale(undefined, "pl ;q=0,cs;q=0.6")).toBe("cs");
+    expect(resolveAdminLocale("en", "pl ;q=0.9,cs;q=0.6")).toBe("en");
   });
   it("handles language regions, ordering and quality weights", () => {
     expect(resolveAdminLocale(undefined, "en-US;q=0.4,pl-PL;q=0.9")).toBe("pl");

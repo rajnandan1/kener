@@ -17,7 +17,6 @@
   import PencilIcon from "@lucide/svelte/icons/pencil";
   import SirenIcon from "@lucide/svelte/icons/siren";
   import { goto } from "$app/navigation";
-  import { formatDistanceToNow } from "date-fns";
   import { formatAdminDuration, formatAdminRelative } from "$lib/admin-i18n/formatters";
   import LocalTime from "$lib/components/LocalTime.svelte";
   import GC from "$lib/global-constants";
@@ -58,17 +57,7 @@
       });
       const result = await response.json();
       if (!result.error) {
-        incidents = result.incidents.map((incident: any) => {
-          // Calculate duration
-          let duration: string;
-          if (!incident.end_date_time) {
-            duration = formatDistanceToNow(new Date(incident.start_date_time * 1000), { addSuffix: false });
-          } else {
-            const durationMs = (incident.end_date_time - incident.start_date_time) * 1000;
-            duration = formatDuration(durationMs);
-          }
-          return { ...incident, duration };
-        });
+        incidents = result.incidents;
         totalCount = result.total;
         totalPages = Math.ceil(result.total / limit);
       }
@@ -77,19 +66,6 @@
     } finally {
       loading = false;
     }
-  }
-
-  // Format duration from milliseconds
-  function formatDuration(ms: number): string {
-    const seconds = Math.floor(ms / 1000);
-    const minutes = Math.floor(seconds / 60);
-    const hours = Math.floor(minutes / 60);
-    const days = Math.floor(hours / 24);
-
-    if (days > 0) return `${days}d ${hours % 24}h`;
-    if (hours > 0) return `${hours}h ${minutes % 60}m`;
-    if (minutes > 0) return `${minutes}m`;
-    return `${seconds}s`;
   }
 
   // Get state badge variant

@@ -1,8 +1,27 @@
+import { AllRecordTypes } from "$lib/clientTools";
 import type english from "./en.json";
+
+// These templates also resemble free-form text. Constrain the fields produced by
+// dnsCall, pingCall and tcpCall before interpolating any translated message.
+const transport = "DNS(?:-over-TLS)?";
+const record = Object.keys(AllRecordTypes).join("|");
+const host = "[^\\s;]+";
+const lookup = [transport, record, host];
+export const diagnosticFields = new Map<keyof typeof english, readonly string[]>([
+  ["Host {value0} is unreachable.", [host]],
+  ["Host {value0}:{value1} is {value2}", [host, "\\d+", "timeout|error|DOWN"]],
+  ["No {value0} {value1} records returned for {value2}", lookup],
+  ["No {value0} {value1} response found for {value2}", lookup],
+  ["{value0} query failed for {value1} ({value2}): {value3}", [transport, host, record]],
+  ["{value0} {value1} check did not return a definitive result for {value2}", lookup],
+  ["{value0} {value1} mismatch for {value2}. Got: {value3}", lookup],
+  ["{value0} {value1} mismatch for {value2}. Missing: {value3}", lookup],
+]);
 
 // Only these Kener diagnostics and alert descriptions arrive with their values already
 // substituted. UI templates must pass values explicitly so they cannot match arbitrary logs.
 export const expandedMessages: readonly (keyof typeof english)[] = [
+  ...diagnosticFields.keys(),
   "A user with email {value0} already exists",
   "Alert when latency exceeds {value}ms for {thresholdValue} consecutive checks. Resolve after {resolveThreshold} check(s) below threshold.",
   "Alert when uptime falls below {value}% for {thresholdValue} checks. Resolve after {resolveThreshold} check(s) above threshold.",
@@ -25,8 +44,6 @@ export const expandedMessages: readonly (keyof typeof english)[] = [
   "Eval must return an object with a 'status' field (one of: {value0}), but 'status' was missing",
   "Eval returned invalid 'status' value \"{value0}\". Must be one of: {value1}",
   "Heartbeat secret breaks the rule. {value0}",
-  "Host {value0} is unreachable.",
-  "Host {value0}:{value1} is {value2}",
   "Hosts is undefined. The TCP monitor has changed in version 3.0.10. Please update your monitor with tag {tag}",
   "Hosts is undefined. The ping monitor has changed in version 3.0.10. Please update your monitor with tag {tag}",
   "Incident with id '{value0}' not found",
@@ -57,8 +74,6 @@ export const expandedMessages: readonly (keyof typeof english)[] = [
   "Monitor {value0} is not attached to maintenance {value1}",
   "No container configured for monitor {value0}",
   "No heartbeat received in the last {value0} minutes",
-  "No {value0} {value1} records returned for {value2}",
-  "No {value0} {value1} response found for {value2}",
   "OIDC Discovery failed: {value0}",
   "Page with id {value0} not found",
   'Page with path "{value0}" already exists',
@@ -83,8 +98,4 @@ export const expandedMessages: readonly (keyof typeof english)[] = [
   "Trigger with id '{value0}' not found",
   "Unsupported update type: {value0}",
   "timezone '{value0}' is not a known IANA time zone",
-  "{value0} query failed for {value1} ({value2}): {value3}",
-  "{value0} {value1} check did not return a definitive result for {value2}",
-  "{value0} {value1} mismatch for {value2}. Got: {value3}",
-  "{value0} {value1} mismatch for {value2}. Missing: {value3}",
 ];

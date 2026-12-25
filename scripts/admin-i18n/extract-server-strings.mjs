@@ -62,6 +62,7 @@ export function extractServerStrings(root = process.cwd()) {
     "src/lib/allPerms.ts",
     "src/lib/global-constants.ts",
     "src/routes/(account)",
+    "src/routes/(manage)",
     "src/lib/alerts",
     "seeds/roles.ts",
     "src/lib/server/templates/general",
@@ -70,7 +71,7 @@ export function extractServerStrings(root = process.cwd()) {
     if (fs.existsSync(absolute)) files.push(...(fs.statSync(absolute).isDirectory() ? walk(absolute) : [absolute]));
   }
   const rows = [];
-  for (const file of files.filter((file) => /\.(ts|js)$/.test(file) && !file.endsWith(".test.ts"))) {
+  for (const file of files.filter((file) => /\.(ts|js)$/.test(file) && !/\.(?:test|spec)\.[jt]s$/.test(file))) {
     const source = fs.readFileSync(file, "utf8");
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
     const relative = path.relative(root, file);

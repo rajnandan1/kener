@@ -21,7 +21,7 @@
   import ClockIcon from "@lucide/svelte/icons/clock";
   import UsersIcon from "@lucide/svelte/icons/users";
   import { goto } from "$app/navigation";
-  import { formatDistanceToNow, isPast, isFuture, isWithinInterval } from "date-fns";
+  import { isPast, isFuture, isWithinInterval } from "date-fns";
   import LocalTime from "$lib/components/LocalTime.svelte";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
@@ -89,17 +89,6 @@
   // Check if RRULE is one-time (contains COUNT=1)
   function isOneTime(rrule: string): boolean {
     return rrule.includes("COUNT=1");
-  }
-
-  // Format duration in seconds
-  function formatDuration(seconds: number): string {
-    if (seconds < 60) return `${seconds}s`;
-    const minutes = Math.floor(seconds / 60);
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.floor(minutes / 60);
-    const mins = minutes % 60;
-    if (mins === 0) return `${hours}h`;
-    return `${hours}h ${mins}m`;
   }
 
   // Get status badge variant

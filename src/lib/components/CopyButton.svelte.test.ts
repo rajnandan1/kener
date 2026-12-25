@@ -1,4 +1,4 @@
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
 import CopyButton from "./CopyButton.svelte";
@@ -22,6 +22,10 @@ describe("CopyButton", () => {
     vi.restoreAllMocks();
   });
 
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("copies the text prop and shows the copied state on click", async () => {
     const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
 
@@ -33,6 +37,8 @@ describe("CopyButton", () => {
     // Hidden before the click (class-based visibility)
     await expect.element(copiedTooltip).toHaveClass(/opacity-0/);
 
+    // A slow browser round trip must not consume the one-second feedback window.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await screen.getByRole("button").click();
 
     expect(writeText).toHaveBeenCalledExactlyOnceWith("copy-me");
@@ -48,9 +54,11 @@ describe("CopyButton", () => {
     const button = screen.getByRole("button");
 
     await expect.element(button).toHaveAccessibleName("Copy URL");
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     await button.click();
     expect(writeText).toHaveBeenCalledExactlyOnceWith(text);
     await expect.element(button).toHaveAccessibleName("Copied");
+    await vi.advanceTimersByTimeAsync(1000);
     await expect.element(button).toHaveAccessibleName("Copy URL");
   });
 

@@ -17545,6 +17545,126 @@
         "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
         "kind": "text"
       }
+    ],
+    "API key not found": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Invalid monitoring status": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Key is required": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Maintenance event not found": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Mapping ID is required": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Method ID and event type are required": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Method ID is required": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Method is required": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Monitor alert config not found": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "OIDC group name is required": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Site data not found for the given key": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Template ID is required": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Template not found": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Tests can't be run on monitor type NONE": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Unknown action": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Unsupported trigger type for testing": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "User not logged in": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "subscriberId and method are required": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "subscriptionId and status are required": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "subscriptionId is required": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
     ]
   }
 }

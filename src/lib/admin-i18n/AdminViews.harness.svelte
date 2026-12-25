@@ -3,6 +3,7 @@
   import type { ComponentProps } from "svelte";
   import LanguageSwitcher from "./LanguageSwitcher.svelte";
   import Internationalization from "../../routes/(manage)/manage/app/internationalization/+page.svelte";
+  import Monitor from "../../routes/(manage)/manage/app/monitors/[tag]/+page.svelte";
   import Badges from "../../routes/(manage)/manage/app/badges/+page.svelte";
   import AlertLogs from "../../routes/(manage)/manage/app/alerts/logs/[alert_config_id]/+page.svelte";
   import Oidc from "../../routes/(manage)/manage/app/oidc/+page.svelte";
@@ -12,7 +13,11 @@
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
   import type { MonitorRecord } from "$lib/server/types/db";
 
-  let { view }: { view: "internationalization" | "alert-logs" | "oidc" | "danger" | "provider" | "badges" } = $props();
+  let {
+    view
+  }: { view: "internationalization" | "alert-logs" | "oidc" | "danger" | "provider" | "badges" | "missing-monitor" } =
+    $props();
+  const monitorData = {} as ComponentProps<typeof Monitor>["data"];
   const alertLogData = { alert_config_id: "1" } as ComponentProps<typeof AlertLogs>["data"];
   createAdminI18n("pl");
 </script>
@@ -20,6 +25,10 @@
 <LanguageSwitcher />
 {#if view === "internationalization"}
   <Internationalization />
+{:else if view === "missing-monitor"}
+  <Tooltip.Provider>
+    <Monitor params={{ tag: "missing" }} data={monitorData} form={null} />
+  </Tooltip.Provider>
 {:else if view === "badges"}
   <Badges />
 {:else if view === "alert-logs"}

@@ -161,7 +161,7 @@
         // Fetch comments and monitors
         await Promise.all([fetchComments(), fetchIncidentMonitors()]);
       } else {
-        error = $adminT("Incident not found");
+        error = "Incident not found";
       }
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to fetch incident";
@@ -763,7 +763,7 @@
       <Card.Content class="pt-6">
         <div class="flex items-center gap-2">
           <AlertTriangleIcon class="text-destructive size-5" />
-          <p class="text-destructive">{$adminT(String(error ?? ""))}</p>
+          <p class="text-destructive">{$adminT(error)}</p>
         </div>
       </Card.Content>
     </Card.Root>

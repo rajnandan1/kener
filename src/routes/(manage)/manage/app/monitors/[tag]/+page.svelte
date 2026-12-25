@@ -154,7 +154,7 @@
           }
         }
       } else {
-        error = $adminT("Monitor not found");
+        error = "Monitor not found";
       }
     } catch (e) {
       error = e instanceof Error ? e.message : "Failed to fetch monitor";
@@ -322,7 +322,7 @@
   {:else if error}
     <Card.Root class="border-destructive">
       <Card.Content class="pt-6">
-        <p class="text-destructive">{$adminT(String(error ?? ""))}</p>
+        <p class="text-destructive">{$adminT(error)}</p>
       </Card.Content>
     </Card.Root>
   {:else}

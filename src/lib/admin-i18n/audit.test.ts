@@ -53,6 +53,26 @@ describe("panel translation audit", () => {
     expect(report.findings).toEqual([]);
     expect(report.warnings).toEqual([{ kind: "upstream-version-changed", reviewed: "4.2.1", current: "4.2.2" }]);
   });
+  it("reports missing management API messages at their source and ignores test fixtures", () => {
+    const root = fixture();
+    const directory = path.join(root, "src/routes/(manage)/manage/api");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(
+      path.join(directory, "+server.ts"),
+      ['const response = { error: "Missing session" };', 'throw new Error("Missing configuration");'].join("\n"),
+    );
+    writeFileSync(path.join(directory, "api.test.ts"), 'throw new Error("Test-only message");');
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual(
+      ["Missing session", "Missing configuration"].map((text, index) => ({
+        kind: "missing-message",
+        text,
+        line: index + 1,
+        file: path.relative(root, path.join(directory, "+server.ts")),
+      })),
+    );
+  });
   it("rejects a literal key whose placeholder name differs from the catalogue", () => {
     const { status, report } = audit(fixture("{count} Days"));
     expect(status).toBe(1);

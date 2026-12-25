@@ -82,7 +82,8 @@ describe("account header", () => {
     await expect.element(screen.getByRole("link", { name: "Zaloguj się", exact: true })).toBeVisible();
     await expect.element(screen.getByRole("link", { name: "Save", exact: true })).toBeVisible();
     await userEvent.keyboard("{Escape}");
-    await vi.waitFor(() => expectSelectorBelowNavigation());
+    // Wait for the closing animation and pointer lock to release the selector.
+    await vi.waitFor(expectSelectorBelowNavigation, { timeout: 5000 });
     await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), "en");
     await expect.element(screen.getByRole("button", { name: "Open navigation menu" })).toBeVisible();
     expectSelectorBelowNavigation();

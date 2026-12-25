@@ -1,5 +1,5 @@
 import english from "./en.json";
-import { expandedMessages } from "./expanded-messages";
+import { diagnosticFields, expandedMessages } from "./expanded-messages";
 import { getAdminLanguage, isAdminLocale, type AdminLocale } from "./languages";
 
 export type { AdminLocale } from "./languages";
@@ -14,16 +14,54 @@ const patterns = [...expandedMessages]
     const names: string[] = [];
     const escaped = message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const expression = escaped.replace(/\\\{([a-zA-Z][a-zA-Z0-9_]*)\\\}/g, (_, name: string) => {
+      const field = diagnosticFields.get(message)?.[names.length];
       names.push(name);
-      if (message === "Host {value0}:{value1} is {value2}" && name === "value1") return "(\\d+)";
-      return "([\\s\\S]*?)";
+      return field ? "(" + field + ")" : "([\\s\\S]*?)";
     });
     return { message, names, expression: new RegExp("^" + expression.replace(/\s+/g, "\\s+") + "$") };
   });
 
+const hostPatterns = patterns.filter(({ message }) => message.startsWith("Host {value0}"));
+// A failed request may include a Node network diagnostic before Kener's Eval error.
+// Keep the original error code, address and port, and never split unrelated logs.
+const networkError =
+  /^(?:(?:getaddrinfo|connect|read|write|syscall|query[A-Z]+) E[A-Z0-9_]+(?: [^|\r\n]*)?|socket hang up|Network Error)$/;
+
+function translateCompoundDiagnostic(locale: AdminLocale, message: string): string | undefined {
+  if (message.startsWith("Host ") && message.includes("; ")) {
+    const hosts = message.split("; ");
+    if (!hostPatterns.some(({ expression }) => hosts.every((entry) => expression.test(entry)))) return message;
+    return hosts.map((entry) => translateSingle(locale, entry)).join("; ");
+  }
+
+  // Split once. Further separators can be part of the evaluation details.
+  const separator = message.indexOf(" | Eval ");
+  if (separator < 0) return undefined;
+  const request = message.slice(0, separator);
+  const knownRequest = /^(?:Request timed out|Unknown error|Request failed with status code \d{3})$/.test(request);
+  if (request && !knownRequest && !networkError.test(request)) return undefined;
+
+  const evaluation = message.slice(separator + 3);
+  // The latency warning is catalogued with its original leading pipe.
+  const suffix = "| " + evaluation;
+  const detail = Object.hasOwn(fallbackMessages, suffix)
+    ? translateSingle(locale, suffix).replace(/^\|\s*/, "")
+    : translateSingle(locale, evaluation);
+  if (detail === evaluation) return message;
+  if (!request) return detail;
+  return (knownRequest ? translateSingle(locale, request) : request) + " | " + detail;
+}
+
 /** Pure formatting; values are rendered as text by Svelte, never interpreted as HTML. */
 export function translateAdmin(locale: AdminLocale, message: string, values: AdminMessageValues = {}): string {
   if (typeof message !== "string" || !message) return message;
+  if (locale !== "en" && (message.includes("; ") || message.includes(" | Eval ")) && Object.keys(values).length === 0) {
+    return translateCompoundDiagnostic(locale, message) ?? translateSingle(locale, message);
+  }
+  return translateSingle(locale, message, values);
+}
+
+function translateSingle(locale: AdminLocale, message: string, values: AdminMessageValues = {}): string {
   const key = normalize(message);
   const dictionary: Record<string, string> = getAdminLanguage(locale).messages;
   const direct = Object.hasOwn(dictionary, key)
@@ -51,9 +89,12 @@ export function resolveAdminLocale(cookie: string | undefined, acceptLanguage: s
   const languages = (acceptLanguage ?? "")
     .split(",")
     .map((item, order) => {
-      const [tag, ...parameters] = item.trim().toLowerCase().split(";");
-      const quality = parameters.find((part) => part.trim().startsWith("q="));
-      const q = quality === undefined ? 1 : Number(quality.trim().slice(2));
+      const [tag, ...parameters] = item
+        .toLowerCase()
+        .split(";")
+        .map((part) => part.trim());
+      const quality = parameters.find((part) => part.startsWith("q="));
+      const q = quality === undefined ? 1 : Number(quality.slice(2));
       return { tag, q: Number.isFinite(q) && q >= 0 && q <= 1 ? q : 0, order };
     })
     .filter((item) => item.q > 0)
