@@ -25,6 +25,7 @@
   import { onMount } from "svelte";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
+  import { permissions } from "$lib/allPerms.js";
   import type { OidcSettings } from "$lib/types/site.js";
 
   // ============ Types ============
@@ -43,6 +44,9 @@
     readonly: number;
     status: string;
   }
+
+  let { data }: { data: { userPermissions: string[] } } = $props();
+  let canEdit = $derived(permissions.every((p) => data.userPermissions.includes(p.id)));
 
   // ============ State ============
 
@@ -279,6 +283,13 @@
       <Spinner class="h-6 w-6" />
     </div>
   {:else}
+    {#if !canEdit}
+      <p class="text-muted-foreground text-sm">
+        {$adminT(
+          "You can view these settings. To change them, you must hold every permission, as the admin role does."
+        )}
+      </p>
+    {/if}
     <!-- ============ OIDC Settings Card ============ -->
     <Card.Root>
       <Card.Header>
@@ -497,7 +508,7 @@
         {:else}
           <div></div>
         {/if}
-        <Button disabled={saving} onclick={saveSettings}>
+        <Button disabled={saving || !canEdit} onclick={saveSettings}>
           {#if saving}
             <Spinner class="mr-2 h-4 w-4" />
           {:else}
@@ -547,7 +558,7 @@
                 </Select.Content>
               </Select.Root>
             </div>
-            <Button disabled={addingMapping} onclick={addMapping}>
+            <Button disabled={addingMapping || !canEdit} onclick={addMapping}>
               {#if addingMapping}
                 <Spinner class="mr-2 h-4 w-4" />
               {:else}
@@ -590,6 +601,7 @@
                         aria-label={$adminT("Delete Group Mapping")}
                         variant="destructive"
                         size="sm"
+                        disabled={!canEdit}
                         onclick={() => openDeleteMappingDialog(mapping)}
                       >
                         <TrashIcon class="h-4 w-4" />

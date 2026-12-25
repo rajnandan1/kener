@@ -1,3 +1,5 @@
+import { IsValidCustomCSS, IsValidFontFamily } from "./validators.js";
+import type { SiteFont } from "$lib/types/site.js";
 import MobileDetect from "mobile-detect";
 import type { Cookies } from "@sveltejs/kit";
 import type { UserRecordPublic } from "$lib/server/types/db";
@@ -126,6 +128,14 @@ function NormalizeEventDisplaySettings(settings?: Partial<EventDisplaySettings>)
   };
 }
 
+// Validate inline styles on every render. Existing stylesheet hosts remain usable until the next save.
+export function ResolveLayoutFont(font?: SiteFont): SiteFont {
+  return {
+    family: IsValidFontFamily(font?.family) ? font.family : "",
+    cssSrc: typeof font?.cssSrc === "string" ? font.cssSrc : "",
+  };
+}
+
 export async function GetLayoutServerData(cookies: Cookies, request: Request): Promise<LayoutServerData> {
   const userAgent = request.headers.get("user-agent") ?? "";
   const md = new MobileDetect(userAgent);
@@ -165,7 +175,6 @@ export async function GetLayoutServerData(cookies: Cookies, request: Request): P
   const isTimezoneEnabled = !!siteData.tzToggle && siteData.tzToggle !== "NO";
   const isThemeToggleEnabled = !!siteData.themeToggle && siteData.themeToggle !== "NO";
   const defaultSiteTheme = siteData.theme || "system";
-  const font = siteData.font || { cssSrc: "", family: "" };
   const canSendEmail = IsEmailSetup();
   return {
     isMobile,
@@ -191,12 +200,12 @@ export async function GetLayoutServerData(cookies: Cookies, request: Request): P
     isTimezoneEnabled,
     isThemeToggleEnabled,
     defaultSiteTheme,
-    font,
+    font: ResolveLayoutFont(siteData.font),
     canSendEmail,
     announcement: siteData.announcement,
     eventDisplaySettings: NormalizeEventDisplaySettings(siteData.eventDisplaySettings),
     socialPreviewImage: siteData.socialPreviewImage,
-    customCSS: siteData.customCSS,
+    customCSS: IsValidCustomCSS(siteData.customCSS) ? siteData.customCSS : undefined,
     globalPageVisibilitySettings: siteData.globalPageVisibilitySettings || seedSiteData.globalPageVisibilitySettings,
     dateAndTimeFormat: siteData.dateAndTimeFormat || seedSiteData.dateAndTimeFormat,
     metaSiteTitle: siteData.metaSiteTitle,

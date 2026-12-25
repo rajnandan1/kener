@@ -1,5 +1,5 @@
 <script lang="ts">
-  import type { DocsTableOfContentsItem, DocsPage } from "$lib/types/docs";
+  import type { DocsConfig, DocsTableOfContentsItem, DocsPage } from "$lib/types/docs";
   import DocsTableOfContents from "../../DocsTableOfContents.svelte";
   import DocsPageNavigation from "../../DocsPageNavigation.svelte";
   import Copy from "@lucide/svelte/icons/copy";
@@ -14,6 +14,7 @@
   import { afterNavigate } from "$app/navigation";
   interface Props {
     data: {
+      config: DocsConfig;
       title: string;
       description?: string;
       slug: string;
@@ -156,11 +157,22 @@
   <meta property="og:type" content="article" />
   <meta property="og:url" content={`https://kener.ing/docs/${data.slug}`} />
   <meta property="og:logo" content="https://kener.ing/logo96.png" />
+  <meta property="og:site_name" content={data.config.name} />
   <meta property="og:image" content="https://kener.ing/og.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta
+    property="og:image:alt"
+    content="Kener: open source status page, running on your own server, above a wall of uptime bars"
+  />
   <meta name="twitter:title" content="{data.title} - Documentation" />
   <meta name="twitter:card" content="summary_large_image" />
   <meta name="twitter:description" content={data.description || `Documentation for ${data.title}`} />
   <meta name="twitter:image" content="https://kener.ing/og.jpg" />
+  <meta
+    name="twitter:image:alt"
+    content="Kener: open source status page, running on your own server, above a wall of uptime bars"
+  />
   {@html `<script type="application/ld+json">${JSON.stringify({
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
@@ -193,12 +205,16 @@
 <div class="mx-auto flex justify-between gap-8">
   <article class=" min-w-0 flex-1">
     <div class="relative mb-8">
-      <span class="text-accent-foreground mb-2 inline-block text-xs font-semibold tracking-wide uppercase">
+      <span class="text-muted-foreground mb-3 inline-block text-sm font-medium">
         {data.group}
       </span>
-      <h1 class="text-foreground m-0 text-3xl leading-tight font-bold">{data.title}</h1>
+      <h1
+        class="text-foreground m-0 text-[clamp(2rem,4vw,2.75rem)] leading-[1.08] font-medium tracking-[-0.035em] text-balance"
+      >
+        {data.title}
+      </h1>
       {#if data.description}
-        <p class="text-muted-foreground mt-1">{data.description}</p>
+        <p class="text-muted-foreground mt-3 max-w-[60ch] text-lg">{data.description}</p>
       {/if}
 
       <ButtonGroup.Root class=" absolute top-0 right-0 hidden cursor-pointer sm:flex">

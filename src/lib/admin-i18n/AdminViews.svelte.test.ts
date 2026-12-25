@@ -218,6 +218,7 @@ describe("administrative language review regressions", () => {
 
   it("translates readonly role names in OIDC while retaining an identically named custom role", async () => {
     const screen = await render(Harness, { view: "oidc" });
+    await expect.element(screen.getByText("Możesz przeglądać te ustawienia.", { exact: false })).toBeVisible();
     const selector = screen.getByLabelText("Domyślna rola", { exact: true });
     await expect.element(selector).toHaveTextContent("Użytkownik");
     await selector.click();

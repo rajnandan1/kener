@@ -37,7 +37,7 @@
     <AlertLogs data={alertLogData} />
   </Tooltip.Provider>
 {:else if view === "oidc"}
-  <Oidc />
+  <Oidc data={{ userPermissions: [] }} />
 {:else if view === "danger"}
   <DangerZone monitor={{ id: 1, tag: "Save", name: "Delete" } as MonitorRecord} status="ACTIVE" />
 {:else}

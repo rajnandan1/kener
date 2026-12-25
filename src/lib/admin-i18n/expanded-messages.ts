@@ -98,4 +98,6 @@ export const expandedMessages: readonly (keyof typeof english)[] = [
   "Trigger with id '{value0}' not found",
   "Unsupported update type: {value0}",
   "timezone '{value0}' is not a known IANA time zone",
+  "You cannot clone this role. Missing permissions: {value0}",
+  "You do not have permission to perform this action. Missing permissions: {value0}",
 ];

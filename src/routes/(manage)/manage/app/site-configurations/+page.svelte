@@ -26,6 +26,7 @@
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   import { page } from "$app/state";
+  import { CanEditAdvancedSettings } from "$lib/allPerms.js";
   import type {
     DataRetentionPolicy,
     EventDisplaySettings,
@@ -146,9 +147,12 @@
     Boolean(currentOrigin && enteredSiteOrigin && currentOrigin !== enteredSiteOrigin)
   );
 
+  const canEditAdvancedSettings = $derived(CanEditAdvancedSettings(page.data.userPermissions));
+
   // Validation
   const isValidSiteInfo = $derived(
-    siteData.siteName.trim().length > 0 && siteData.siteURL.trim().length > 0 && isOriginOnlySiteURL
+    siteData.siteName.trim().length > 0 &&
+      (!canEditAdvancedSettings || (siteData.siteURL.trim().length > 0 && isOriginOnlySiteURL))
   );
 
   async function fetchSiteData() {
@@ -274,7 +278,7 @@
           action: "storeSiteData",
           data: {
             siteName: siteData.siteName,
-            siteURL: siteData.siteURL
+            siteURL: canEditAdvancedSettings ? siteData.siteURL : undefined
           }
         })
       });
@@ -819,9 +823,17 @@
 
           <!-- Site URL -->
           <div class="space-y-2">
-            <Label for="siteURL">{$adminT("Site URL *")}</Label>
-            <Input id="siteURL" type="url" bind:value={siteData.siteURL} placeholder="https://status.example.com" />
-            {#if siteData.siteURL.trim().length > 0 && !isOriginOnlySiteURL}
+            <Label for="siteURL">{canEditAdvancedSettings ? $adminT("Site URL *") : $adminT("Site URL")}</Label>
+            <Input
+              id="siteURL"
+              type="url"
+              disabled={!canEditAdvancedSettings}
+              bind:value={siteData.siteURL}
+              placeholder="https://status.example.com"
+            />
+            {#if !canEditAdvancedSettings}
+              <p>{$adminT("Changing the site URL requires settings.write and advanced.write.")}</p>
+            {:else if siteData.siteURL.trim().length > 0 && !isOriginOnlySiteURL}
               <p class="text-destructive text-xs">
                 {$adminT("Invalid site URL. Please enter only protocol + domain (no path, query, or hash).")}
               </p>
@@ -1110,7 +1122,9 @@
     <Card.Root>
       <Card.Header>
         <Card.Title>{$adminT("Navigation Menu")}</Card.Title>
-        <Card.Description>{$adminT("Add custom navigation links to your status page header")}</Card.Description>
+        <Card.Description
+          >{$adminT("Changing navigation links requires settings.write and advanced.write.")}</Card.Description
+        >
       </Card.Header>
       <Card.Content class="space-y-4">
         {#each nav as item, index (index)}
@@ -1187,7 +1201,7 @@
         </Button>
       </Card.Content>
       <Card.Footer class="flex justify-end">
-        <Button onclick={saveNavigation} disabled={savingNav} class="cursor-pointer">
+        <Button onclick={saveNavigation} disabled={savingNav || !canEditAdvancedSettings} class="cursor-pointer">
           {#if savingNav}
             <Loader class="h-4 w-4 animate-spin" />
             {$adminT("Saving...")}

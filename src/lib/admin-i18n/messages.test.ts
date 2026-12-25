@@ -212,6 +212,15 @@ describe("administrative language catalogues", () => {
       translateAdmin(locale, "Eval error: {value0}", { value0: original }),
     );
   });
+  it.each(["pl", "cs"] as const)("preserves permission IDs in %s access errors", (locale) => {
+    const ids = "settings.write, advanced.write";
+    for (const prefix of ["You cannot clone this role", "You do not have permission to perform this action"]) {
+      const raw = prefix + ". Missing permissions: " + ids;
+      const translated = translateAdmin(locale, raw);
+      expect(translated).not.toBe(raw);
+      expect(translated.endsWith(ids)).toBe(true);
+    }
+  });
   it("preserves spaces and line breaks in expanded and explicit diagnostics", () => {
     const diagnostic = "bad  value\nat line 2\n  with indentation";
     expect(translateAdmin("pl", `Eval error: ${diagnostic}`)).toBe(`Błąd skryptu oceny: ${diagnostic}`);

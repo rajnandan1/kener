@@ -1,9 +1,9 @@
 {
   "upstream": {
-    "version": "4.3.1",
-    "tag": "v4.3.1",
-    "commit": "38bbd002f2803365d6059c18e9d9ec62397a6376",
-    "checkedAt": "2026-12-23"
+    "version": "4.3.3",
+    "tag": "v4.3.3",
+    "commit": "6b9bd38d32ffc52f32d7b330784a6640ea2e22ea",
+    "checkedAt": "2026-12-25"
   },
   "messages": {
     "-----BEGIN CERTIFICATE----- or $DOCKER_TLS_CA": [
@@ -17663,6 +17663,124 @@
     "subscriptionId is required": [
       {
         "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Add links and text with HTML. Saving the footer requires settings.write and advanced.write.": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "Advanced": [
+      {
+        "file": "src/lib/allPerms.ts",
+        "line": 79,
+        "category": "derived-permission-group",
+        "values": []
+      }
+    ],
+    "Change the site URL, navigation, announcements, footer HTML, analytics, and sign-in emails. Give only to trusted users.": [
+      {
+        "file": "src/lib/allPerms.ts",
+        "line": 81,
+        "category": "display-property",
+        "values": []
+      }
+    ],
+    "Changing navigation links requires settings.write and advanced.write.": [
+      {
+        "file": "src/routes/(manage)/manage/app/site-configurations/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "Changing the site URL requires settings.write and advanced.write.": [
+      {
+        "file": "src/routes/(manage)/manage/app/site-configurations/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "Invalid template ID": [
+      {
+        "file": "src/routes/(manage)/manage/api/+server.ts",
+        "kind": "error"
+      }
+    ],
+    "Invitation email resent successfully": [
+      {
+        "file": "src/routes/(manage)/manage/app/users/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "Invitation, verification, and password reset emails require advanced.write in addition to email_templates.write.": [
+      {
+        "file": "src/routes/(manage)/manage/app/templates/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "Only the owner can set the owner's password": [
+      {
+        "file": "src/lib/server/controllers/userController.ts",
+        "kind": "error"
+      }
+    ],
+    "Saving analytics settings requires settings.write and advanced.write.": [
+      {
+        "file": "src/routes/(manage)/manage/app/analytics-providers/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "Show a message to visitors. Saving announcements requires settings.write and advanced.write.": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "Site URL": [
+      {
+        "file": "src/routes/(manage)/manage/app/site-configurations/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "To create a key or turn one back on, you must hold every permission, as the admin role does.": [
+      {
+        "file": "src/routes/(manage)/manage/app/api-keys/+page.svelte",
+        "kind": "error"
+      }
+    ],
+    "Use Google Fonts or Bunny Fonts here. For self-hosted fonts, use Custom CSS.": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "Use an HTTPS URL from fonts.bunny.net or fonts.googleapis.com.": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "Use letters, numbers, spaces, hyphens, and underscores only.": [
+      {
+        "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
+        "kind": "dynamic-ui"
+      }
+    ],
+    "You can view these settings. To change them, you must hold every permission, as the admin role does.": [
+      {
+        "file": "src/routes/(manage)/manage/app/oidc/+page.svelte",
+        "kind": "error"
+      }
+    ],
+    "You cannot clone this role. Missing permissions: {value0}": [
+      {
+        "file": "src/routes/(manage)/manage/app/roles/+page.svelte",
+        "kind": "error"
+      }
+    ],
+    "You do not have permission to perform this action. Missing permissions: {value0}": [
+      {
+        "file": "src/lib/server/controllers/userController.ts",
         "kind": "error"
       }
     ]

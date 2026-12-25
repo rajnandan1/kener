@@ -20,9 +20,10 @@
     description: string;
     learnMoreUrl?: string;
     enforceSingleActive?: boolean;
+    readOnly?: boolean;
   }
 
-  let { initialProviders, description, learnMoreUrl, enforceSingleActive = false }: Props = $props();
+  let { initialProviders, description, learnMoreUrl, enforceSingleActive = false, readOnly = false }: Props = $props();
 
   let loading = $state(true);
   let saving = $state(false);
@@ -77,7 +78,7 @@
   }
 
   async function save() {
-    if (!selected) return;
+    if (!selected || readOnly) return;
 
     if (enforceSingleActive && selected.isEnabled && !loadSucceeded) {
       toast.error(
@@ -219,6 +220,7 @@
                     type={req.type}
                     id={fieldId}
                     placeholder={$adminT(String(req.placeholder ?? ""))}
+                    disabled={readOnly}
                     required={req.required}
                   />
                 </div>
@@ -227,6 +229,7 @@
                 <Label for="provider-enabled">{$adminT("Status")}</Label>
                 <Select.Root
                   type="single"
+                  disabled={readOnly}
                   value={selected.isEnabled ? "enabled" : "disabled"}
                   onValueChange={(value) => {
                     if (!value || !selected) return;
@@ -245,7 +248,7 @@
             </div>
 
             <div class="mt-4 flex flex-row items-center justify-between">
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || readOnly}>
                 {$adminT("Save Changes for")}
                 {$adminT(String(selected.label ?? ""))}
                 {#if saving}

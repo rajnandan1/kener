@@ -45,6 +45,8 @@
   import { selectedTimezone } from "$lib/stores/timezone";
   import { getStartOfDayAtTz } from "$lib/client/datetime";
 
+  const canEditAdvancedSettings = $derived(CanEditAdvancedSettings(page.data.userPermissions));
+
   interface StatusColors {
     UP: string;
     DOWN: string;
@@ -598,6 +600,8 @@
   }
 
   import { onMount } from "svelte";
+  import { page } from "$app/state";
+  import { CanEditAdvancedSettings } from "$lib/allPerms.js";
   import { Spinner } from "$lib/components/ui/spinner";
 
   // Initialize on mount
@@ -618,7 +622,7 @@
       <Card.Header class="border-b">
         <Card.Title>{$adminT("Site Footer")}</Card.Title>
         <Card.Description>
-          {$adminT("Customize the footer HTML of your status page. Use HTML to add links, text, and other content.")}
+          {$adminT("Add links and text with HTML. Saving the footer requires settings.write and advanced.write.")}
         </Card.Description>
       </Card.Header>
       <Card.Content class="pt-6">
@@ -641,8 +645,10 @@
         </div>
       </Card.Content>
       <Card.Footer class="flex justify-between border-t pt-6">
-        <Button variant="outline" onclick={resetFooter}>{$adminT("Reset to Default")}</Button>
-        <Button onclick={saveFooter} disabled={savingFooter}>
+        <Button variant="outline" onclick={resetFooter} disabled={!canEditAdvancedSettings}
+          >{$adminT("Reset to Default")}</Button
+        >
+        <Button onclick={saveFooter} disabled={savingFooter || !canEditAdvancedSettings}>
           {#if savingFooter}
             <Loader class="h-4 w-4 animate-spin" />
           {/if}
@@ -991,11 +997,7 @@
               <Info class="text-muted-foreground h-4 w-4" />
             </Tooltip.Trigger>
             <Tooltip.Content class="max-w-xs">
-              <p>
-                {$adminT(
-                  "You can use any web font by providing the CSS URL and font family name. Popular sources include Google Fonts and Bunny Fonts."
-                )}
-              </p>
+              <p>{$adminT("Use Google Fonts or Bunny Fonts here. For self-hosted fonts, use Custom CSS.")}</p>
             </Tooltip.Content>
           </Tooltip.Root>
         </Card.Title>
@@ -1012,13 +1014,15 @@
               placeholder="https://fonts.bunny.net/css?family=lato:400,700&display=swap"
               class="mt-1"
             />
-            <p class="text-muted-foreground mt-1 text-xs">{$adminT("The URL to the CSS file that loads the font")}</p>
+            <p class="text-muted-foreground mt-1 text-xs">
+              {$adminT("Use an HTTPS URL from fonts.bunny.net or fonts.googleapis.com.")}
+            </p>
           </div>
           <div>
             <Label for="font-family">{$adminT("Font Family Name")}</Label>
             <Input bind:value={font.family} type="text" id="font-family" placeholder={$adminT("Lato")} class="mt-1" />
             <p class="text-muted-foreground mt-1 text-xs">
-              {$adminT("The name of the font family as defined in the CSS")}
+              {$adminT("Use letters, numbers, spaces, hyphens, and underscores only.")}
             </p>
           </div>
         </div>
@@ -1102,7 +1106,11 @@
     <Card.Root>
       <Card.Header class="border-b">
         <Card.Title>{$adminT("Announcement")}</Card.Title>
-        <Card.Description>{$adminT("Configure a site-wide announcement message shown to visitors.")}</Card.Description>
+        <Card.Description
+          >{$adminT(
+            "Show a message to visitors. Saving announcements requires settings.write and advanced.write."
+          )}</Card.Description
+        >
       </Card.Header>
       <Card.Content class="space-y-4 pt-6">
         <div class="grid gap-4 md:grid-cols-2">
@@ -1182,7 +1190,7 @@
         </div>
       </Card.Content>
       <Card.Footer class="flex justify-end border-t pt-6">
-        <Button onclick={saveAnnouncement} disabled={savingAnnouncement}>
+        <Button onclick={saveAnnouncement} disabled={savingAnnouncement || !canEditAdvancedSettings}>
           {#if savingAnnouncement}
             <Loader class="h-4 w-4 animate-spin" />
           {/if}

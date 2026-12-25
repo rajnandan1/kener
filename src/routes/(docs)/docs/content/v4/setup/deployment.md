@@ -70,7 +70,7 @@ PORT=3000
 ```
 
 > [!IMPORTANT]
-> For subpath deployments, `ORIGIN` remains the domain root (for example `https://example.com`), and `KENER_BASE_PATH` carries the subpath (for example `/status`).
+> Keep `ORIGIN` at the domain root. For a [source build](#build-and-start-kener), set `KENER_BASE_PATH` during the build as well as at runtime.
 
 ## Email examples in .env {#email-examples-in-env}
 
@@ -250,24 +250,63 @@ Requirements:
 - Node.js `>= 24.14`
 - Redis
 
+### Database driver prerequisites {#database-driver-prerequisites}
+
+Install dependencies and build in a clean checkout without a runtime `.env` file or exported secrets. On upgrades, reuse your existing configuration after the build and [preserve your SQLite database](#sqlite-upgrades) before starting Kener.
+
+**PostgreSQL or MySQL** — To skip SQLite setup on a deployment server, replace `npm ci` below with `DATABASE_URL=postgresql:// npm ci` or `DATABASE_URL=mysql:// npm ci`. The installer only checks the prefix. These values apply to that command alone and contain no credentials.
+
+**SQLite (default) and test environments** — Use the SQLite steps whenever you plan to run `npm test`, regardless of the database you use at runtime. `npm ci` opens an in-memory database and builds the driver from source only if the bundled binary cannot load. On Linux with glibc, the x64 and arm64 binaries require glibc 2.34 or later and `GLIBCXX_3.4.29` from libstdc++. Alpine uses separate musl binaries.
+
+SQLite on 32-bit ARM, ppc64le and older glibc systems needs Python 3, `make` and a C++20 compiler that accepts `-std=c++20` (GCC 10 or later). Use the install command for your system in place of the plain `npm ci` below.
+
+| System       | Install build tools                                       | Install Kener dependencies                                                  |
+| ------------ | --------------------------------------------------------- | --------------------------------------------------------------------------- |
+| Debian 11    | `sudo apt install python3 build-essential`                | `npm ci`                                                                    |
+| Ubuntu 20.04 | `sudo apt install python3 build-essential gcc-10 g++-10`  | `CC=gcc-10 CXX=g++-10 npm ci`                                               |
+| RHEL 8       | `sudo dnf install python3.11 make gcc-toolset-12-gcc-c++` | `source /opt/rh/gcc-toolset-12/enable && PYTHON=/usr/bin/python3.11 npm ci` |
+
+If SQLite needs compilation and your server has no compiler, [install and build Kener](#build-and-start-kener) on a machine with the same OS version, CPU architecture and Node.js version. Copy `build/` and `node_modules/` into a checkout of the same Kener revision on the server. Run `npm run check:sqlite` there before starting Kener. Running `npm ci` again on the server would remove the compiled driver.
+
+If you switch to SQLite later, run `npm run check:sqlite` before migrating. Use `npm run build:sqlite` with the same compiler settings to rebuild and verify the driver if needed.
+
+### Build and configure Kener {#build-and-start-kener}
+
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
-mv .env-min.example .env
-npm install
-npm run build
-npm run start
+npm ci
 ```
 
-Minimum `.env`:
+Choose the build command for the public URL, including on upgrades.
 
-```dotenv
-KENER_SECRET_KEY=replace_with_a_random_string
-ORIGIN=https://status.example.com
-REDIS_URL=redis://localhost:6379
-PORT=3000
-# Optional (defaults to SQLite):
-# DATABASE_URL=sqlite://./database/kener.sqlite.db
+| Public URL                   | Build command                           | Runtime `.env`                |
+| :--------------------------- | :-------------------------------------- | :---------------------------- |
+| `https://example.com`        | `npm run build`                         | Leave `KENER_BASE_PATH` unset |
+| `https://example.com/status` | `KENER_BASE_PATH=/status npm run build` | Set `KENER_BASE_PATH=/status` |
+
+SvelteKit builds asset URLs with this path. If you change the [subpath](/docs/v4/guides/base-path), rebuild with the new path and use the same value at runtime. Keep runtime secrets out of the build.
+
+For a **new installation only**, generate `.env` with a unique random `KENER_SECRET_KEY`. The command refuses to overwrite an existing file. If you already have one, [replace any example key](/docs/v4/setup/environment-variables#kener-secret-key) before startup.
+
+```bash
+npm run init:env
+```
+
+Set `ORIGIN` to the site origin without the subpath (for example `https://example.com`) and `REDIS_URL` to your Redis address in `.env`. For PostgreSQL or MySQL, supply the real [`DATABASE_URL`](/docs/v4/setup/database-setup#quick-configuration) at runtime, before migrations or startup. A new SQLite installation can leave it unset.
+
+### SQLite upgrades {#sqlite-upgrades}
+
+Kener resolves the default `./database/kener.sqlite.db` and other relative paths from its working directory. Git omits the database, so starting in a new checkout can create an empty instance.
+
+1. Block public access and stop Kener. Use the SQLite CLI's `.backup` command to save the existing database to a new file outside both checkouts.
+2. Keep the existing private `KENER_SECRET_KEY`. Set `DATABASE_URL` to an [absolute SQLite URL](/docs/v4/setup/database-setup#sqlite) pointing to the existing file, or restore the backup at the same relative path in the new checkout. Verify that the file exists and Kener can write to it and its directory.
+3. Keep public access blocked through startup. Sign in with an existing administrator account and confirm that your users and monitors are present before restoring access. If you see **Create Admin Account**, stop Kener and check the database path.
+
+### Start Kener {#start-kener}
+
+```bash
+npm run start
 ```
 
 ## Healthcheck URL {#healthcheck-url}
