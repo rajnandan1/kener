@@ -480,9 +480,12 @@ export class MonitoringRepository extends BaseRepository {
       const results: unknown[] = [];
 
       // Manual writes of one monitor run one at a time, so a carry cannot overwrite a write that commits during
-      // it (#949). PostgreSQL, MySQL and MariaDB lock the monitor's row. SQLite ignores forUpdate(), and its one
-      // connection already runs one transaction at a time. Keep this the first statement, and use only trx here.
-      await trx("monitors").select("tag").where("tag", monitor_tag).forUpdate();
+      // it (#949). PostgreSQL, MySQL and MariaDB lock the monitor's row. Keep this the first statement, and use only
+      // trx here. On SQLite the web server has one connection, which already runs one transaction at a time. A read
+      // before the first write would only hold a shared lock there, and the scheduler's connection could not commit.
+      if (this.knex.client.config.client !== "better-sqlite3") {
+        await trx("monitors").select("tag").where("tag", monitor_tag).forUpdate();
+      }
 
       for (let i = 0; i < records.length; i += batchSize) {
         const batch = records.slice(i, i + batchSize);

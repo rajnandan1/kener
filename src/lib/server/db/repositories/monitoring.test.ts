@@ -1,4 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach, afterEach, vi } from "vitest";
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import Knex from "knex";
 import type { Knex as KnexType } from "knex";
 import { MonitoringRepository } from "./monitoring.js";
@@ -137,6 +140,44 @@ describe("MonitoringRepository.updateMonitoringData with carryForward", () => {
     expect(await writtenRows()).toBe(3);
     expect(await writtenRows()).toBe(1);
   });
+
+  // In production the scheduler and the web server each have a connection to the same SQLite file.
+  it.each([false, true])(
+    "lets another SQLite connection write until its first write, carryForward %s",
+    async (carry) => {
+      const dir = mkdtempSync(join(tmpdir(), "kener-monitoring-"));
+      const filename = join(dir, "kener.sqlite.db");
+      await db.raw("vacuum into ?", [filename]);
+      const web = Knex({ client: "better-sqlite3", connection: { filename }, useNullAsDefault: true });
+      const schedulerKnex = Knex({ client: "better-sqlite3", connection: { filename }, useNullAsDefault: true });
+      const scheduler = await schedulerKnex.client.acquireConnection();
+      // Without a timeout, a lock fails at once.
+      scheduler.pragma("busy_timeout = 0");
+      const prototype = web.client.constructor.prototype;
+      const query = prototype._query;
+      const schedulerWrite = vi.fn(() =>
+        scheduler
+          .prepare("insert into monitoring_data (monitor_tag, timestamp, status) values (?, 300, 'UP')")
+          .run(tag),
+      );
+      const spy = vi.spyOn(prototype, "_query").mockImplementation(async function (this: unknown, ...args: unknown[]) {
+        if (/^insert/i.test((args[1] as { sql: string }).sql)) schedulerWrite();
+        return query.apply(this, args);
+      });
+      try {
+        await new MonitoringRepository(web).updateMonitoringData(tag, 60, 60, "DOWN", "MANUAL", 0, 0, carry);
+
+        expect(schedulerWrite).toHaveBeenCalledOnce();
+        expect(await web("monitoring_data").orderBy("timestamp").pluck("timestamp")).toEqual([60, 300]);
+      } finally {
+        spy.mockRestore();
+        schedulerKnex.client.releaseConnection(scheduler);
+        await schedulerKnex.destroy();
+        await web.destroy();
+        rmSync(dir, { recursive: true });
+      }
+    },
+  );
 
   it("rewrites copies of an older manual status, skips overlays, and stops at the next manual write", async () => {
     await db("monitoring_data").insert([
