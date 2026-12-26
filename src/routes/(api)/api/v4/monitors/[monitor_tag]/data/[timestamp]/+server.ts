@@ -98,37 +98,19 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
   );
   if (body instanceof Response) return body;
 
-  // Get existing data if it exists
-  const existingData = await db.getMonitoringDataAt(monitorTag, timestamp);
-
-  // Determine values - use provided values or fall back to existing/defaults
-  let status: string;
-  let latency: number;
-
-  if (body.status !== undefined) {
-    status = body.status;
-  } else if (existingData?.status) {
-    status = existingData.status;
-  } else {
-    status = monitor.default_status || GC.UP;
+  if (body.latency !== undefined && body.latency < 0) {
+    const errorResponse: BadRequestResponse = {
+      error: {
+        code: "BAD_REQUEST",
+        message: "latency must be a non-negative number",
+      },
+    };
+    return json(errorResponse, { status: 400 });
   }
 
-  if (body.latency !== undefined) {
-    if (body.latency < 0) {
-      const errorResponse: BadRequestResponse = {
-        error: {
-          code: "BAD_REQUEST",
-          message: "latency must be a non-negative number",
-        },
-      };
-      return json(errorResponse, { status: 400 });
-    }
-    latency = body.latency;
-  } else if (existingData?.latency !== null && existingData?.latency !== undefined) {
-    latency = existingData.latency;
-  } else {
-    latency = 0;
-  }
+  // The values for a field that is not in the body are only for a minute without a row.
+  const status = body.status !== undefined ? body.status : monitor.default_status || GC.UP;
+  const latency = body.latency !== undefined ? body.latency : 0;
 
   await UpdateMonitoringData(
     {
@@ -139,7 +121,7 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
       type: GC.MANUAL,
       latency: latency,
     },
-    body.status !== undefined,
+    (["status", "latency"] as const).filter((field) => body[field] !== undefined),
   );
 
   // Fetch the updated data

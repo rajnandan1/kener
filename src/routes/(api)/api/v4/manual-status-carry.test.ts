@@ -198,6 +198,16 @@ function pauseAfterNextWriteLookup() {
   return { atPause, release };
 }
 
+// Runs `other` to its end when `request` is about to write, after everything that `request` reads before that.
+async function runJustBeforeTheWriteOf<T>(request: () => Promise<T>, other: () => Promise<void>): Promise<T> {
+  const write = db.updateMonitoringData;
+  vi.spyOn(db, "updateMonitoringData").mockImplementationOnce(async (...args) => {
+    await other();
+    return write(...args);
+  });
+  return await request();
+}
+
 // Asks the database whether a second write would have to wait. SQLite has one connection, so look at the pool.
 async function writesMustWait(): Promise<boolean> {
   if (client === "better-sqlite3") return knex.client.pool.numFree() === 0;
@@ -242,6 +252,16 @@ describe("a status sent for one minute on a NONE monitor that copies its last ma
     await patchMinute("none", 2, { latency: 500 });
 
     expect(await readRows("none")).toEqual([...copies(0, 1, "UP"), direct(2, "UP", 500), ...copies(3, 5, "UP")]);
+  });
+
+  it("fills the missing field of a minute without a row", async () => {
+    await knex("monitors").where({ tag: "none" }).update({ default_status: "DEGRADED" });
+    await insertRows("none", copies(0, 1, "UP"));
+
+    await patchMinute("none", 2, { latency: 5 });
+    await patchMinute("none", 3, { status: "DOWN" });
+
+    expect(await readRows("none")).toEqual([...copies(0, 1, "UP"), direct(2, "DEGRADED", 5), direct(3, "DOWN", 0)]);
   });
 
   it("stops at the next direct manual write", async () => {
@@ -364,6 +384,50 @@ describe("two manual writes of one monitor that overlap", () => {
     await overlap(first, second);
 
     expect(await readRows("none")).toEqual(oneAfterTheOther);
+  });
+
+  it.each([
+    ["just before it", (patchLatency: () => Promise<Response>) => runJustBeforeTheWriteOf(patchLatency, minute0)],
+    [
+      "while it waits",
+      async (patchLatency: () => Promise<Response>) => {
+        let response!: Response;
+        await overlap(minute0, async () => void (response = await patchLatency()));
+        return response;
+      },
+    ],
+  ])("a latency-only write keeps the status that another write stores %s", async (_, interleave) => {
+    await insertRows("none", fourFilled);
+
+    const response = await interleave(async () =>
+      send(monitorDataPoint.PATCH, "none", { latency: 77 }, { timestamp: String(at(2)) }),
+    );
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({ status: "DOWN", latency: 77 });
+    expect(await readRows("none")).toEqual([
+      direct(0, "DOWN", 50),
+      copy(1, "DOWN", 50),
+      direct(2, "DOWN", 77),
+      copy(3, "DOWN", 50),
+    ]);
+    expect(alertingQueue.push).toHaveBeenCalledWith("none", at(2), "DOWN");
+  });
+
+  it("a status-only write keeps and carries the latency that another write stores just before it", async () => {
+    await insertRows("none", fourFilled);
+
+    await runJustBeforeTheWriteOf(
+      () => patchMinute("none", 1, { status: "DOWN" }),
+      () => patchMinute("none", 1, { latency: 77 }),
+    );
+
+    expect(await readRows("none")).toEqual([
+      fill(0, "UP"),
+      direct(1, "DOWN", 77),
+      copy(2, "DOWN", 77),
+      copy(3, "DOWN", 77),
+    ]);
   });
 
   it("keeps a range that the API writes during the carry", async () => {

@@ -448,6 +448,8 @@ export class MonitoringRepository extends BaseRepository {
     latency: number = 0,
     deviation: number = 0,
     carryForward: boolean = false,
+    // A row that exists keeps its value of a field that is not listed here.
+    fields: ("status" | "latency")[] = ["status", "latency"],
   ): Promise<unknown[]> {
     const count = Math.floor((end - start) / 60) + 1;
     const timestamps = Array.from({ length: count }, (_, i) => start + i * 60);
@@ -485,11 +487,11 @@ export class MonitoringRepository extends BaseRepository {
         const result = await trx("monitoring_data")
           .insert(batch)
           .onConflict(["monitor_tag", "timestamp"])
-          .merge(["status", "type", "latency", "raw_status"]);
+          .merge([...fields, "type", "raw_status"]);
         results.push(result);
       }
 
-      if (carryForward) await this.carryManualStatusForward(trx, monitor_tag, end, newStatus, latency);
+      if (carryForward) await this.carryManualStatusForward(trx, monitor_tag, end, newStatus);
 
       return results;
     });
@@ -506,10 +508,15 @@ export class MonitoringRepository extends BaseRepository {
     monitor_tag: string,
     after: number,
     status: string,
-    latency: number,
   ): Promise<void> {
-    // A locking read. After a plain read, MariaDB (innodb_snapshot_isolation, on by default since 11.6) refuses
+    // Locking reads. After a plain read, MariaDB (innodb_snapshot_isolation, on by default since 11.6) refuses
     // to update a row that the scheduler changed in the meantime.
+    const written = await trx("monitoring_data")
+      .select("latency")
+      .where({ monitor_tag, timestamp: after })
+      .first()
+      .forUpdate();
+    const latency = written?.latency ?? 0;
     const nextWrite = await trx("monitoring_data")
       .select("timestamp")
       .where("monitor_tag", monitor_tag)
@@ -525,6 +532,17 @@ export class MonitoringRepository extends BaseRepository {
       // every MANUAL row before the next direct write is a copy
       .whereIn("type", [GC.DEFAULT_STATUS, GC.MANUAL]);
     if (nextWrite) query.where("timestamp", "<", nextWrite.timestamp);
+    // Leave out the copies that are already right: PostgreSQL writes a new version of each row that an UPDATE matches.
+    // MySQL and MariaDB skip unchanged rows by themselves, and their <> would treat "down" and "DOWN" as equal.
+    if (this.knex.client.config.client !== "mysql2") {
+      query.where((stale) =>
+        stale
+          .where("type", "<>", GC.MANUAL)
+          .orWhere("status", "<>", status)
+          .orWhere("latency", "<>", latency)
+          .orWhereNull("latency"),
+      );
+    }
     await query.update({ status, latency, type: GC.MANUAL, raw_status: status, error_message: null });
   }
 

@@ -126,6 +126,18 @@ describe("MonitoringRepository.updateMonitoringData with carryForward", () => {
     ]);
   });
 
+  it("does not write the copies again when they are already right", async () => {
+    await db("monitoring_data").insert([60, 120, 180].map((ts) => row(ts, "UP", "DEFAULT")));
+    const writtenRows = async () => {
+      const [{ total }] = await db.raw("select total_changes() as total");
+      await repo.updateMonitoringData(tag, 60, 60, "DOWN", "MANUAL", 100, 0, true);
+      return (await db.raw("select total_changes() as total"))[0].total - total;
+    };
+
+    expect(await writtenRows()).toBe(3);
+    expect(await writtenRows()).toBe(1);
+  });
+
   it("rewrites copies of an older manual status, skips overlays, and stops at the next manual write", async () => {
     await db("monitoring_data").insert([
       row(60, "UP", "MANUAL", "UP"),
