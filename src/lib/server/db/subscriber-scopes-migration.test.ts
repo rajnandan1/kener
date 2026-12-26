@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import Knex from "knex";
 import type { Knex as KnexType } from "knex";
-import { down, up } from "../../../../migrations/20261116120000_add_subscriber_scopes.js";
+import { up } from "../../../../migrations/20261116120000_add_subscriber_scopes.js";
 
 // TEST_DATABASE_URL=postgresql://… or mysql://… runs this file on that migrated database instead of in-memory SQLite.
+// There the migration has already run, so the test only reads its result and touches only its own `scope-test-` rows.
 const url = process.env.TEST_DATABASE_URL;
 
 async function connect(): Promise<KnexType> {
@@ -51,10 +52,9 @@ describe("subscriber scopes migration", () => {
 
   beforeAll(async () => {
     db = await connect();
-    // A migrated database already has the scopes: take them away so the existing subscriber below predates them.
     if (url) {
-      await down(db);
       await clean();
+      return;
     }
     await db("subscriber_users").insert({ email: "scope-test-existing@example.com" });
     await up(db);
@@ -65,7 +65,8 @@ describe("subscriber scopes migration", () => {
     await db.destroy();
   });
 
-  it("keeps existing subscribers and makes them site-wide", async () => {
+  // Only SQLite can insert a subscriber before the migration runs.
+  it.skipIf(url)("keeps existing subscribers and makes them site-wide", async () => {
     const [subscriber] = await db("subscriber_users")
       .where({ email: "scope-test-existing@example.com" })
       .select("is_site_wide");
