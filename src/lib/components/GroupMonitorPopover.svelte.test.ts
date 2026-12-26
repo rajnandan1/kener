@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
-import { page as browserPage } from "vitest/browser";
+import { page as browserPage, userEvent } from "vitest/browser";
 import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
 import { timezone } from "$lib/stores/timezone";
 import GroupMonitorPopover from "./GroupMonitorPopover.svelte";
@@ -145,5 +145,19 @@ describe("GroupMonitorPopover", () => {
     const drawer = browserPage.getByRole("dialog");
     await expect.element(drawer.getByText("Member api")).toBeInTheDocument();
     await expect.element(drawer.getByText("Member db")).toBeInTheDocument();
+  });
+
+  it("closes and reopens the drawer when a member has the tag constructor", async () => {
+    const screen = await render(GroupMonitorPopover, { ...props, tags: ["constructor"] });
+    const button = screen.getByRole("button", { name: "Included Monitors" });
+    const drawer = browserPage.getByRole("dialog");
+
+    await button.click();
+    await expect.element(drawer.getByText("Member constructor")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(drawer).not.toBeInTheDocument();
+
+    await button.click();
+    await expect.element(drawer.getByText("Member constructor")).toBeInTheDocument();
   });
 });

@@ -49,6 +49,17 @@ it("splits more than 100 queued tags into requests of at most 100", async () => 
   }
 });
 
+it("rejects a tag that the response leaves out, even constructor, and asks again", async () => {
+  const leftOut = async () => Response.json({ data: {}, missingTags: ["constructor"] });
+  const fetchNothing = vi.fn(leftOut);
+  vi.stubGlobal("fetch", fetchNothing);
+  const request = () => requestMonitorBar("constructor", 30, END, "America/New_York");
+
+  await expect(request()).rejects.toThrow("Monitor data not found for tag: constructor");
+  await expect(request()).rejects.toThrow("Monitor data not found for tag: constructor");
+  expect(fetchNothing).toHaveBeenCalledTimes(2);
+});
+
 it("asks for all monitors of one timezone in one request", async () => {
   const request = () => Promise.all(["api", "db"].map((tag) => requestMonitorBar(tag, 30, END, "America/New_York")));
 
