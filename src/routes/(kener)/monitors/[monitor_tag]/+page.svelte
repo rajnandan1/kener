@@ -192,6 +192,7 @@
     monitorTag={data.monitorTag}
     maxDays={data.maxDays}
     groupTags={data.extendedTags || []}
+    groupLinkMembers={data.groupLinkMembers}
     groupMemberDisplay={data.groupMemberDisplay}
     class="mb-4"
   />

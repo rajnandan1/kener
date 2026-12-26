@@ -95,6 +95,8 @@ export interface GroupMonitorTypeData extends Record<string, unknown> {
   executionDelay: number;
   latencyCalculation: "AVG" | "MAX" | "MIN";
   memberDisplay?: GroupMemberDisplay;
+  /** Link member names to their monitor pages in the Included Monitors drawer. Default true. */
+  linkMembers?: boolean;
 }
 
 export interface GamedigMonitorTypeData {

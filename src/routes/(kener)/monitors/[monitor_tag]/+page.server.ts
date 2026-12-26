@@ -69,12 +69,14 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 
   //get status summary
   let extendedTags: string[] = [];
+  let groupLinkMembers = true;
   let monitorGroupMembersByTag: Record<string, string[]> = {};
   let groupMemberDisplay: GroupMemberDisplay | undefined;
   if (monitor.monitor_type === "GROUP") {
     const groupData = monitor.type_data as GroupMonitorTypeData;
     const memberTags = groupData.monitors.map((m) => m.tag);
     extendedTags = extendedTags.concat(memberTags);
+    groupLinkMembers = groupData.linkMembers !== false;
     groupMemberDisplay = ResolveGroupMemberDisplay(groupData.memberDisplay);
   }
 
@@ -119,6 +121,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
       upcomingMaintenances,
       externalUrl: monitor.external_url,
       extendedTags,
+      groupLinkMembers,
       monitorGroupMembersByTag,
       groupMemberDisplay,
       maxDays,

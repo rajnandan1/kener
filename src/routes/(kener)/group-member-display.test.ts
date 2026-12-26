@@ -49,7 +49,7 @@ beforeAll(async () => {
     { tag: "api", name: "api", status: "ACTIVE", monitor_type: "NONE", type_data: "{}" },
     { tag: "db", name: "db", status: "ACTIVE", monitor_type: "NONE", type_data: "{}" },
     group("inline-group", { memberDisplay: "INLINE" }),
-    group("drawer-group", { memberDisplay: "DRAWER" }),
+    group("drawer-group", { memberDisplay: "DRAWER", linkMembers: false }),
     group("legacy-group", {}),
     group("bad-value-group", { memberDisplay: "SIDEBAR" }),
   ]);
@@ -70,7 +70,7 @@ beforeAll(async () => {
 const loadMonitor = (tag: string) =>
   loadMonitorPage({ params: { monitor_tag: tag }, parent: async () => layout } as unknown as Parameters<
     typeof loadMonitorPage
-  >[0]) as Promise<{ groupMemberDisplay?: string }>;
+  >[0]) as Promise<{ groupMemberDisplay?: string; groupLinkMembers?: boolean }>;
 
 describe("group member display", () => {
   it("gives the status page each group's display and treats a missing or unknown value as DRAWER", async () => {
@@ -91,5 +91,23 @@ describe("group member display", () => {
 
   it("gives the monitor page no display for a monitor that is not a group", async () => {
     expect((await loadMonitor("api")).groupMemberDisplay).toBeUndefined();
+  });
+});
+
+describe("group member links", () => {
+  it("gives the status page each group's link setting and treats a missing value as linked", async () => {
+    const data = await GetPageDashboardData("", layout);
+
+    expect(data!.monitorGroupLinkMembersByTag).toEqual({
+      "inline-group": true,
+      "drawer-group": false,
+      "legacy-group": true,
+      "bad-value-group": true,
+    });
+  });
+
+  it("gives the monitor page the group's link setting", async () => {
+    expect((await loadMonitor("drawer-group")).groupLinkMembers).toBe(false);
+    expect((await loadMonitor("legacy-group")).groupLinkMembers).toBe(true);
   });
 });
