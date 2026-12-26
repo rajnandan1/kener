@@ -95,7 +95,7 @@ Kener sends `Cache-Control: private` on every response to a signed-in request, u
 
 ## Group monitors {#group-monitors}
 
-A [group monitor](/docs/v4/monitors/group) computes its status from all of its members, hidden or not. A hidden member still changes the group's status. The group's member list still counts the hidden member. On the status pages and on the group's monitor page, a viewer without `monitors.read` sees one row such as "Private monitors (2)" in place of the hidden members. For a visitor who is not signed in, the row also shows the link "Sign in to see them." Neither page sends the names or tags of the hidden members. To remove the group from the public site, hide the group itself.
+A [group monitor](/docs/v4/monitors/group) computes its status from all of its members, hidden or not. A hidden member still changes the group's status. The group's member list still counts the hidden member, unless that member is `INACTIVE`. A viewer without `monitors.read` does not get an `INACTIVE` member. On the status pages and on the group's monitor page, a viewer without `monitors.read` sees one row such as "Private monitors (2)" in place of the hidden members. For a visitor who is not signed in, the row also shows the link "Sign in to see them." Neither page sends the names or tags of the hidden members. To remove the group from the public site, hide the group itself.
 
 ## Verify {#verify}
 

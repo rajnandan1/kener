@@ -28,11 +28,11 @@ import { load } from "./+page.server";
 const migrations = import.meta.glob<Knex.Migration>("/migrations/*.ts", { eager: true });
 const knex = (db as unknown as { knex: Knex }).knex;
 
-const addMonitor = (tag: string, is_hidden: "YES" | "NO", typeData?: unknown) =>
+const addMonitor = (tag: string, is_hidden: string, typeData?: unknown, status = "ACTIVE") =>
   db.insertMonitor({
     tag,
     name: tag,
-    status: "ACTIVE",
+    status,
     is_hidden,
     monitor_type: typeData === undefined ? "NONE" : "GROUP",
     type_data: typeData === undefined ? null : JSON.stringify(typeData),
@@ -57,6 +57,10 @@ const CASES: { name: string; typeData: unknown; visible?: string[]; hidden?: num
   { name: "an empty tag", typeData: withShown("") },
   { name: "a duplicate visible member", typeData: withShown("shown-api") },
   { name: "an unknown tag", typeData: withShown("no-such-monitor") },
+  { name: "a zero byte in the tag", typeData: withShown("secret-api\u0000") },
+  { name: "an inactive visible member", typeData: withShown("inactive-api") },
+  { name: "an inactive hidden member", typeData: withShown("secret-inactive") },
+  { name: "a member with is_hidden in lower case", typeData: withShown("secret-lower"), hidden: 1 },
   { name: "no monitors key", typeData: {}, visible: [] },
   { name: "monitors as a string", typeData: { monitors: "secret-api" }, visible: [] },
   { name: "monitors as an object", typeData: { monitors: { tag: "secret-api" } }, visible: [] },
@@ -98,6 +102,9 @@ describe("group pages with hidden members", () => {
     await addMonitor("shown-api", "NO");
     await addMonitor("secret-api", "YES");
     await addMonitor("secret-db", "YES");
+    await addMonitor("inactive-api", "NO", undefined, "INACTIVE");
+    await addMonitor("secret-inactive", "YES", undefined, "INACTIVE");
+    await addMonitor("secret-lower", "yes");
     await addMonitor("nested", "NO", members("secret-db"));
     await addMonitor("group", "NO", members("shown-api", "secret-api", "nested"));
     for (const [index, row] of CASES.entries()) await addMonitor(groupTag(index), "NO", row.typeData);

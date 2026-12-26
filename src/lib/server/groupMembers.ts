@@ -18,7 +18,9 @@ export const MemberTags = (typeData: unknown): string[] => {
   const monitors = (typeData as { monitors?: unknown } | null | undefined)?.monitors;
   if (!Array.isArray(monitors)) return [];
   const tags = monitors.map((member) => (member as { tag?: unknown } | null)?.tag);
-  return [...new Set(tags.filter((tag): tag is string => typeof tag === "string" && tag !== ""))];
+  // PostgreSQL rejects a query parameter with a zero byte, which would fail the whole page.
+  const usable = (tag: unknown): tag is string => typeof tag === "string" && tag !== "" && !tag.includes("\u0000");
+  return [...new Set(tags.filter(usable))];
 };
 
 /** Tags match exactly here, whatever the collation of the database that returned the rows. */
@@ -27,12 +29,12 @@ export const SplitGroupMembers = (
   rows: readonly MemberRow[],
 ): GroupMemberLists => {
   // A Map, so that a tag such as "constructor" finds no Object property.
-  const isHidden = new Map(rows.map((row) => [row.tag, row.is_hidden === "YES"]));
+  const isVisible = new Map(rows.map((row) => [row.tag, row.is_hidden === "NO"]));
   const visible: Record<string, string[]> = {};
   const hiddenCountByTag: Record<string, number> = {};
   for (const [groupTag, members] of Object.entries(membersByTag)) {
-    visible[groupTag] = members.filter((tag) => isHidden.get(tag) === false);
-    hiddenCountByTag[groupTag] = members.filter((tag) => isHidden.get(tag) === true).length;
+    visible[groupTag] = members.filter((tag) => isVisible.get(tag) === true);
+    hiddenCountByTag[groupTag] = members.filter((tag) => isVisible.get(tag) === false).length;
   }
   return { membersByTag: visible, hiddenCountByTag };
 };
@@ -40,12 +42,12 @@ export const SplitGroupMembers = (
 export const GroupMembersForViewer = async (
   membersByTag: Record<string, string[]>,
   canSeeHiddenMonitors: boolean,
-  getMonitors: (filter: { tags: string[] }) => Promise<MemberRow[]>,
+  getMonitors: (filter: { tags: string[]; status: string }) => Promise<MemberRow[]>,
 ): Promise<GroupMemberLists> => {
   if (canSeeHiddenMonitors) {
     const none = Object.fromEntries(Object.keys(membersByTag).map((groupTag) => [groupTag, 0]));
     return { membersByTag, hiddenCountByTag: none };
   }
   const tags = [...new Set(Object.values(membersByTag).flat())];
-  return SplitGroupMembers(membersByTag, tags.length === 0 ? [] : await getMonitors({ tags }));
+  return SplitGroupMembers(membersByTag, tags.length === 0 ? [] : await getMonitors({ tags, status: "ACTIVE" }));
 };
