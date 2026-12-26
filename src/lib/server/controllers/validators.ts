@@ -3,6 +3,10 @@ export function IsValidURL(url: string): boolean {
   return regex.test(url);
 }
 
+export function IsHttpOrigin(value: string): boolean {
+  return /^https?:\/\/[\w.:[\]-]+\/?$/i.test(value) && URL.canParse(value);
+}
+
 export function IsValidGHObject(data: string): boolean {
   let parsed: Record<string, unknown>;
   try {
@@ -99,6 +103,31 @@ export function IsValidAnalytics(analytics: string): boolean {
     if (typeof item.type !== "string") return false;
   }
   return true;
+}
+
+export function IsValidCustomCSS(value: unknown): value is string {
+  // HTML end tags require a delimiter. The layout adds whitespace after the last CSS character.
+  return typeof value === "string" && !/<\/style(?=[\t\n\f\r />]|$)/i.test(value);
+}
+
+export function IsValidFontFamily(value: unknown): value is string {
+  return typeof value === "string" && !/[^\p{L}\p{N} _-]/u.test(value);
+}
+
+export function IsValidFont(value: string): boolean {
+  if (typeof value !== "string") return false;
+  try {
+    const font = JSON.parse(value);
+    if (!font || typeof font !== "object" || Array.isArray(font)) return false;
+    const { family = "", cssSrc = "" } = font;
+    if (!IsValidFontFamily(family)) return false;
+    if (cssSrc === "") return true;
+    if (typeof cssSrc !== "string" || !/^https:\/\//i.test(cssSrc)) return false;
+    const url = new URL(cssSrc);
+    return !url.username && !url.password && ["fonts.bunny.net", "fonts.googleapis.com"].includes(url.host);
+  } catch {
+    return false;
+  }
 }
 
 export function IsValidColors(colors: string): boolean {

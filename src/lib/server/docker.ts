@@ -75,6 +75,9 @@ export interface DockerConnection {
   tlsKey?: string;
 }
 
+/** The form default for a `DOCKER_HOST` that holds credentials, which must not reach the browser. */
+const DOCKER_HOST_REFERENCE = "$DOCKER_HOST";
+
 /**
  * Turns a monitor's type_data into a connection. `$SECRET` tokens in the daemon
  * address and the PEM fields are replaced from the environment, exactly like API
@@ -93,7 +96,15 @@ export function resolveConnection(typeData: Partial<DockerMonitorTypeData> | und
   const text = (value: unknown): string =>
     value == null || typeof value === "object" || typeof value === "function" ? "" : String(value).trim();
   const raw = { daemon: text(td.daemon), tlsCa: text(td.tlsCa), tlsCert: text(td.tlsCert), tlsKey: text(td.tlsKey) };
-  const secrets = GetRequiredSecrets(Object.values(raw).join(" "));
+  // `$NAME` reads only KENER_VAR_NAME, so the form default needs DOCKER_HOST read here. Only the whole address counts:
+  // as part of a longer one, or as a socket path, the credentials could reach another host or an error message.
+  const dockerHost =
+    raw.daemon === DOCKER_HOST_REFERENCE &&
+    connectionType !== "socket" &&
+    process.env.KENER_VAR_DOCKER_HOST === undefined
+      ? process.env.DOCKER_HOST?.trim()
+      : undefined;
+  const secrets = GetRequiredSecrets(Object.values(dockerHost ? { ...raw, daemon: "" } : raw).join(" "));
   const substitute = (value: string): string => {
     let out = value;
     for (const secret of secrets) {
@@ -104,7 +115,7 @@ export function resolveConnection(typeData: Partial<DockerMonitorTypeData> | und
 
   return {
     connectionType,
-    daemon: substitute(raw.daemon),
+    daemon: dockerHost || substitute(raw.daemon),
     tlsCa: substitute(raw.tlsCa) || undefined,
     tlsCert: substitute(raw.tlsCert) || undefined,
     tlsKey: substitute(raw.tlsKey) || undefined,
@@ -125,9 +136,14 @@ export function dockerDefaultsFromEnv(env: NodeJS.ProcessEnv): DockerConnectionD
     return { connectionType: "socket", daemon: address || DOCKER_DEFAULT_SOCKET_PATH };
   }
   if (scheme && address) {
-    return { connectionType: env.DOCKER_TLS_VERIFY || env.DOCKER_TLS ? "tls" : "tcp", daemon: address };
+    // These defaults are sent to the browser, including read-only monitor viewers.
+    // Keep URI userinfo server-side; resolveConnection expands the reference for checks.
+    return {
+      connectionType: env.DOCKER_TLS_VERIFY || env.DOCKER_TLS ? "tls" : "tcp",
+      daemon: address.includes("@") ? DOCKER_HOST_REFERENCE : address,
+    };
   }
-  console.warn(`DOCKER_HOST "${host}" is not a unix:// or tcp:// address; new Docker monitors use the local socket`);
+  console.warn("DOCKER_HOST is not a unix:// or tcp:// address; new Docker monitors use the local socket");
   return LOCAL_SOCKET;
 }
 

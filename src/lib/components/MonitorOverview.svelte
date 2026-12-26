@@ -89,17 +89,20 @@
   let latencyChartLabel = $derived(metricLabels[latencyMetric] ?? metricLabels.average);
 
   // Fetch data with days parameter
+  let latestRequest = 0;
   async function fetchData(days: number) {
+    const request = ++latestRequest;
     loading = true;
     error = null;
 
     try {
-      overviewData = await requestMonitorBar(monitorTag, days, endOfDayTodayAtTz);
+      const data = await requestMonitorBar(monitorTag, days, endOfDayTodayAtTz, $selectedTimezone);
+      if (request === latestRequest) overviewData = data;
     } catch (e) {
       console.error("Failed to fetch monitor data:", e);
-      error = e instanceof Error ? e.message : "Failed to load data";
+      if (request === latestRequest) error = e instanceof Error ? e.message : "Failed to load data";
     } finally {
-      loading = false;
+      if (request === latestRequest) loading = false;
     }
   }
 

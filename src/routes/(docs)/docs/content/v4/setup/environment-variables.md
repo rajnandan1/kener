@@ -50,6 +50,8 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 **Purpose**: The public-facing URL of your Kener instance. Required by SvelteKit for CSRF protection in production.
 
+On the first start, Kener also saves the origin of `ORIGIN` (scheme, host and port, without any path) as the Site URL. The Site URL is used in RSS links and in invitation, verification and password reset emails. Changing `ORIGIN` later does not change the saved Site URL, so update it in **Site Configurations**.
+
 **Why It's Required**: In production builds, SvelteKit validates that POST form submissions originate from the same site. Without `ORIGIN`, all form submissions (login, signup, settings, etc.) will fail with a **"Cross-site POST form submissions are forbidden"** error.
 
 **Requirements**:
@@ -102,20 +104,20 @@ REDIS_URL=redis://localhost:6379
 
 **Use Case**: When running Kener behind a reverse proxy at a specific path.
 
-**Default**: `/` (root)
+**Default**: unset (domain root)
 
 **Examples**:
 
 ```bash
 # Serve at https://example.com/status
 KENER_BASE_PATH=/status
-
 ```
 
 **Important**:
 
 - Must start with `/`
 - No trailing slash
+- Use the same value for the [source build](/docs/v4/setup/deployment#build-and-start-kener) and at runtime
 - Update your reverse proxy configuration to match
 - See [Reverse Proxy Setup](/docs/v4/guides/reverse-proxy) for nginx/Apache examples
 
@@ -254,7 +256,7 @@ DOCKER_HOST=tcp://docker-socket-proxy:2375
 **Important**:
 
 - Kener reads `unix://` and `tcp://` addresses. Set `DOCKER_TLS_VERIFY=1` or `DOCKER_TLS=1` to start on `tls`. Any other value logs one warning and keeps the socket.
-- Only the dashboard form uses it. Saved monitors and monitors created through the API keep the connection they were given.
+- Only the dashboard form uses it as a default. Saved monitors and monitors created through the API keep the connection they were given. For credential-bearing addresses, the form uses a server-resolved `$DOCKER_HOST` reference; see [Default connection](/docs/v4/monitors/docker#default-connection).
 
 ## Integration Variables {#integration-variables}
 
@@ -349,7 +351,7 @@ REDIS_URL=redis://localhost:6379
 
 Beyond built-in variables, Kener supports custom environment variables for use in monitors and alert triggers. This keeps sensitive credentials secure and out of your configuration.
 
-Kener reads only environment variables whose names start with `KENER_VAR_`. A reference `$NAME` reads `KENER_VAR_NAME`, so `$API_TOKEN` reads `KENER_VAR_API_TOKEN`. A reference that already starts with `KENER_VAR_` reads that variable as written. No reference reads a variable without the prefix: `$KENER_SECRET_KEY` reads `KENER_VAR_KENER_SECRET_KEY`, never `KENER_SECRET_KEY`, because anyone who can edit a monitor or trigger could otherwise send a server secret to their own server. For the same reason, never copy a server variable such as `KENER_SECRET_KEY` into a `KENER_VAR_` name.
+Kener reads only environment variables whose names start with `KENER_VAR_`. A reference `$NAME` reads `KENER_VAR_NAME`, so `$API_TOKEN` reads `KENER_VAR_API_TOKEN`. A reference that already starts with `KENER_VAR_` reads that variable as written. No reference reads a variable without the prefix, except `$DOCKER_HOST` as the [default address of a Docker monitor](/docs/v4/monitors/docker#default-connection): `$KENER_SECRET_KEY` reads `KENER_VAR_KENER_SECRET_KEY`, never `KENER_SECRET_KEY`, because anyone who can edit a monitor or trigger could otherwise send a server secret to their own server. For the same reason, never copy a server variable such as `KENER_SECRET_KEY` into a `KENER_VAR_` name.
 
 ### Where Custom Variables Work {#where-custom-variables-work}
 

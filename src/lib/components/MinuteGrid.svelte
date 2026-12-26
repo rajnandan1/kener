@@ -52,10 +52,15 @@
   let rowHeight = $derived(squareSize + SQUARE_GAP);
 
   // Colors from page data
-  const colorUp = $derived(page.data.siteStatusColors?.UP || "#22c55e");
-  const colorDown = $derived(page.data.siteStatusColors?.DOWN || "#ef4444");
-  const colorDegraded = $derived(page.data.siteStatusColors?.DEGRADED || "#eab308");
-  const colorMaintenance = $derived(page.data.siteStatusColors?.MAINTENANCE || "#3b82f6");
+  const siteColors = $derived(
+    mode.current === "dark"
+      ? (page.data.siteStatusColorsDark ?? page.data.siteStatusColors)
+      : page.data.siteStatusColors
+  );
+  const colorUp = $derived(siteColors?.UP || "#22c55e");
+  const colorDown = $derived(siteColors?.DOWN || "#ef4444");
+  const colorDegraded = $derived(siteColors?.DEGRADED || "#eab308");
+  const colorMaintenance = $derived(siteColors?.MAINTENANCE || "#3b82f6");
 
   // Organize minutes into sections
   interface Section {
@@ -92,7 +97,10 @@
         const hourMinutes = minutesByHour.get(hour) || [];
         if (hourMinutes.length > 0) {
           hourMinutes.sort((a, b) => a.timestamp - b.timestamp);
-          section.hours.push(hourMinutes);
+          // A clock change repeats an hour, so one hour can hold 120 minutes
+          for (let i = 0; i < hourMinutes.length; i += MINUTES_PER_HOUR) {
+            section.hours.push(hourMinutes.slice(i, i + MINUTES_PER_HOUR));
+          }
         }
       }
     }

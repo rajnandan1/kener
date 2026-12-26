@@ -16,14 +16,17 @@ vi.mock("$lib/server/db/db", async () => {
     default: new DbImpl({ client: "better-sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true }),
   };
 });
+vi.mock("$lib/server/notification/email_notification", () => ({ default: vi.fn() }));
 vi.mock("$lib/server/queues/alertingQueue", () => ({ default: { push: vi.fn() } }));
 const { listContainers } = vi.hoisted(() => ({ listContainers: vi.fn(async () => ({ data: [] })) }));
 vi.mock("$lib/server/docker", async (importOriginal) => ({ ...(await importOriginal<object>()), listContainers }));
 
 import db from "$lib/server/db/db";
-import { GenerateSessionToken } from "$lib/server/controllers/commonController";
+import { GenerateSessionToken, VerifyPassword } from "$lib/server/controllers/commonController";
+import sendEmail from "$lib/server/notification/email_notification";
 import { seed as seedPermissions } from "../../../../../seeds/permissions";
 import { seed as seedRoles } from "../../../../../seeds/roles";
+import { siteDataKeys } from "$lib/server/controllers/siteDataKeys";
 import { POST } from "./+server";
 
 const migrations = import.meta.glob<Knex.Migration>("/migrations/*.ts", { eager: true });
@@ -103,17 +106,40 @@ const RAW_SECRETS = [
   "raw-trigger-token",
 ];
 
-const cookies: Record<"editor" | "member", Cookies> = {} as Record<"editor" | "member", Cookies>;
+type Session = "owner" | "admin" | "editor" | "member" | "role_writer" | "role_mover" | "advanced";
+const cookies = {} as Record<Session, Cookies>;
+const ids = {} as Record<Session | "keyholder" | "spare" | "guest", number>;
 let triggerId: number;
+let mappingId: number;
+let activeKeyId: number;
+let inactiveKeyId: number;
 
-async function dashboard(role: "editor" | "member", action: string, data: Record<string, unknown>) {
+async function post(session: Session, action: string, data: Record<string, unknown>) {
   const response = await POST({
     request: new Request("http://localhost/manage/api", { method: "POST", body: JSON.stringify({ action, data }) }),
-    cookies: cookies[role],
+    cookies: cookies[session],
   } as never);
-  const body = await response.json();
-  expect(response.status, `${action}: ${JSON.stringify(body)}`).toBe(200);
+  return { status: response.status, body: await response.json() };
+}
+
+async function dashboard(session: Session, action: string, data: Record<string, unknown>) {
+  const { status, body } = await post(session, action, data);
+  expect(status, `${action}: ${JSON.stringify(body)}`).toBe(200);
   return body;
+}
+
+async function addUser(name: string, roleIds: string[], is_owner = "NO") {
+  const email = `${name}@example.com`;
+  await knex("users").insert({ email, name, password_hash: "x", is_active: 1, is_verified: 1, is_owner });
+  const user = (await db.getUserByEmail(email))!;
+  for (const roles_id of roleIds) await knex("users_roles").insert({ users_id: user.id, roles_id });
+  return user;
+}
+
+async function signIn(session: Session, user: Awaited<ReturnType<typeof addUser>>) {
+  ids[session] = user.id;
+  const token = await GenerateSessionToken(user);
+  cookies[session] = { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
 }
 
 const leaked = (body: unknown) => RAW_SECRETS.filter((secret) => JSON.stringify(body).includes(secret));
@@ -133,13 +159,9 @@ beforeAll(async () => {
   await seedPermissions(knex);
   await seedRoles(knex);
   await clearTables();
-  for (const role of ["editor", "member"] as const) {
-    const email = `${role}@example.com`;
-    await knex("users").insert({ email, name: role, password_hash: "x", is_active: 1, is_verified: 1 });
-    const user = (await db.getUserByEmail(email))!;
-    await knex("users_roles").insert({ users_id: user.id, roles_id: role });
-    const token = await GenerateSessionToken(user);
-    cookies[role] = { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
+  const sessionRoles = { owner: "admin", admin: "admin", editor: "editor", member: "member" } as const;
+  for (const [session, role] of Object.entries(sessionRoles) as [Session, string][]) {
+    await signIn(session, await addUser(session, [role], session === "owner" ? "YES" : "NO"));
   }
   const monitor = { status: "ACTIVE", is_hidden: "NO", default_status: "UP", cron: "* * * * *" };
   await knex("monitors").insert([
@@ -293,5 +315,527 @@ describe("dashboard reads mask stored trigger secrets", () => {
 
     for (const read of reads) expect(leaked(read)).toEqual([]);
     expect(created.triggers).toHaveLength(1);
+  });
+});
+
+describe("user and role changes need the permissions they touch", () => {
+  const CUSTOM_ROLES = ["key_admin", "crew", "role_writer", "role_mover", "guests", "visitors"];
+  const NEW_PASSWORD = { password: "NewPassw0rd", passwordPlain: "NewPassw0rd" };
+  const OIDC_SETTINGS = JSON.stringify({
+    enabled: true,
+    issuer_url: "https://id.example.com",
+    default_role_id: "admin",
+  });
+
+  const accessState = async () => ({
+    users: await knex("users").select("id", "password_hash", "is_active").orderBy("id"),
+    usersRoles: await knex("users_roles").select("users_id", "roles_id").orderBy(["users_id", "roles_id"]),
+    roles: await knex("roles").select("id", "status").orderBy("id"),
+    rolesPermissions: await knex("roles_permissions")
+      .select("roles_id", "permissions_id")
+      .orderBy(["roles_id", "permissions_id"]),
+    oidcMappings: await knex("oidc_group_role_mappings").select("oidc_group", "role_id").orderBy("oidc_group"),
+    siteData: await knex("site_data").select("key", "value").orderBy("key"),
+    apiKeys: await knex("api_keys").select("id", "name", "status").orderBy("id"),
+  });
+  const passwordIsNew = async (id: number) =>
+    VerifyPassword(NEW_PASSWORD.password, (await db.getUserPasswordHashById(id))!.password_hash);
+  const siteValue = async (key: string) => (await db.getSiteDataByKey(key))?.value;
+  const mappedRoles = async () =>
+    Object.fromEntries((await db.getAllOidcGroupRoleMappings()).map((m) => [m.oidc_group, m.role_id]));
+  const apiKeyStatuses = async () =>
+    Object.fromEntries((await db.getAllApiKeys()).map((key) => [key.name, key.status]));
+
+  beforeAll(async () => {
+    await knex("roles_permissions").whereIn("roles_id", CUSTOM_ROLES).del();
+    await knex("roles").whereIn("id", CUSTOM_ROLES).del();
+    await knex("roles").insert([
+      { id: "key_admin", role_name: "Key admin", readonly: 0, status: "INACTIVE" },
+      { id: "crew", role_name: "Crew", readonly: 0, status: "ACTIVE" },
+      { id: "role_writer", role_name: "Role writer", readonly: 0, status: "ACTIVE" },
+      { id: "role_mover", role_name: "Role mover", readonly: 0, status: "ACTIVE" },
+      { id: "guests", role_name: "Guests", readonly: 0, status: "ACTIVE" },
+      { id: "visitors", role_name: "Visitors", readonly: 0, status: "ACTIVE" },
+    ]);
+    await knex("roles_permissions").insert([
+      { roles_id: "key_admin", permissions_id: "api_keys.read" },
+      { roles_id: "key_admin", permissions_id: "api_keys.delete" },
+      { roles_id: "crew", permissions_id: "monitors.read" },
+      { roles_id: "role_writer", permissions_id: "roles.write" },
+      { roles_id: "role_mover", permissions_id: "roles.write" },
+      { roles_id: "role_mover", permissions_id: "roles.assign_users" },
+    ]);
+    await signIn("role_writer", await addUser("role_writer", ["role_writer"]));
+    await signIn("role_mover", await addUser("role_mover", ["role_mover"]));
+    ids.keyholder = (await addUser("keyholder", ["member", "key_admin", "crew"])).id;
+    ids.spare = (await addUser("spare", ["member"])).id;
+    ids.guest = (await addUser("guest", ["guests"])).id;
+    await addUser("pending_admin", ["admin"]);
+    await addUser("pending_member", ["member"]);
+    await knex("users").where("email", "like", "pending%").update({ password_hash: "", is_active: 0 });
+    await db.insertOrUpdateSiteData("colors", JSON.stringify({ UP: "#00ff00" }), "object");
+    await knex("general_email_templates").insert({ template_id: "invite_user", template_subject: "Invitation" });
+    await db.upsertOidcGroupRoleMapping({ oidc_group: "staff", role_id: "member" });
+    mappingId = (await db.getAllOidcGroupRoleMappings())[0].id;
+    await knex("api_keys").insert([
+      { name: "active-key", hashed_key: "hash-1", masked_key: "mask", status: "ACTIVE" },
+      { name: "inactive-key", hashed_key: "hash-2", masked_key: "mask", status: "INACTIVE" },
+    ]);
+    activeKeyId = (await knex("api_keys").where({ name: "active-key" }).first()).id;
+    inactiveKeyId = (await knex("api_keys").where({ name: "inactive-key" }).first()).id;
+  });
+
+  it("seeds the editor role without api_keys.delete", async () => {
+    const editorPermissions = (await db.getRolePermissions("editor")).map((p) => p.permissions_id);
+
+    expect(editorPermissions).toContain("users.write");
+    expect(editorPermissions).not.toContain("api_keys.delete");
+  });
+
+  const refused: [string, Session, string, () => Record<string, unknown>, string][] = [
+    [
+      "an editor adds admin to its own roles",
+      "editor",
+      "manualUpdate",
+      () => ({ id: ids.editor, updateType: "role", role_ids: ["editor", "admin"] }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor sets the owner's password",
+      "editor",
+      "manualUpdate",
+      () => ({ id: ids.owner, updateType: "password", ...NEW_PASSWORD }),
+      "owner",
+    ],
+    [
+      "an editor sets a member's password",
+      "editor",
+      "manualUpdate",
+      () => ({ id: ids.member, updateType: "password", ...NEW_PASSWORD }),
+      "api_keys.delete",
+    ],
+    [
+      "a second admin sets the owner's password",
+      "admin",
+      "manualUpdate",
+      () => ({ id: ids.owner, updateType: "password", ...NEW_PASSWORD }),
+      "owner",
+    ],
+    [
+      "an editor adds itself to admin",
+      "editor",
+      "addUserToRole",
+      () => ({ roleId: "admin", userId: ids.editor }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor invites a user with admin",
+      "editor",
+      "createNewUser",
+      () => ({ email: "invitee@example.com", name: "Invitee", role_ids: ["admin"] }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor adds a permission it lacks to a custom role",
+      "editor",
+      "updateRolePermissions",
+      () => ({ roleId: "crew", permissionIds: ["monitors.read", "api_keys.delete"] }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor changes a custom role that holds a permission it lacks",
+      "editor",
+      "updateRolePermissions",
+      () => ({ roleId: "key_admin", permissionIds: ["api_keys.read"] }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor deletes a role and moves its users to admin",
+      "editor",
+      "deleteRole",
+      () => ({ roleId: "crew", options: { action: "migrate", targetRoleId: "admin" } }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor deletes a role that holds a permission it lacks",
+      "editor",
+      "deleteRole",
+      () => ({ roleId: "key_admin", options: { action: "remove" } }),
+      "api_keys.delete",
+    ],
+    [
+      "a user without roles.assign_users deletes their own role and moves its users to admin",
+      "role_writer",
+      "deleteRole",
+      () => ({ roleId: "role_writer", options: { action: "migrate", targetRoleId: "admin" } }),
+      "roles.assign_users",
+    ],
+    [
+      "a user without roles.assign_users deletes a role and moves its users to a role without permissions",
+      "role_writer",
+      "deleteRole",
+      () => ({ roleId: "guests", options: { action: "migrate", targetRoleId: "visitors" } }),
+      "roles.assign_users",
+    ],
+    [
+      "an editor sets an inactive role that holds a permission it lacks back to active",
+      "editor",
+      "updateRole",
+      () => ({ roleId: "key_admin", name: "Key admin", status: "ACTIVE" }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor deactivates an admin",
+      "editor",
+      "manualUpdate",
+      () => ({ id: ids.admin, updateType: "is_active", is_active: 0 }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor removes an admin from the admin role",
+      "editor",
+      "removeUserFromRole",
+      () => ({ roleId: "admin", userId: ids.admin }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor replaces an admin's roles",
+      "editor",
+      "manualUpdate",
+      () => ({ id: ids.admin, updateType: "role", role_ids: ["member"] }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor deactivates a user whose inactive role holds a permission it lacks",
+      "editor",
+      "manualUpdate",
+      () => ({ id: ids.keyholder, updateType: "is_active", is_active: 0 }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor saves OIDC settings together with another setting",
+      "editor",
+      "storeSiteData",
+      () => ({ siteName: "Changed", oidcSettings: OIDC_SETTINGS }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor maps an OIDC group to a role",
+      "editor",
+      "upsertOidcGroupRoleMapping",
+      () => ({ oidc_group: "everyone", role_id: "admin" }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor deletes an OIDC group mapping",
+      "editor",
+      "deleteOidcGroupRoleMapping",
+      () => ({ id: mappingId }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor resends an invitation to an admin",
+      "editor",
+      "resendInvitation",
+      () => ({ email: "pending_admin@example.com" }),
+      "api_keys.delete",
+    ],
+    ["an editor creates an API key", "editor", "createNewApiKey", () => ({ name: "editor-key" }), "api_keys.delete"],
+    [
+      "an editor turns an API key back on",
+      "editor",
+      "updateApiKeyStatus",
+      () => ({ id: inactiveKeyId, status: "ACTIVE" }),
+      "api_keys.delete",
+    ],
+    [
+      "an editor turns an API key back on with the status in a list",
+      "editor",
+      "updateApiKeyStatus",
+      () => ({ id: inactiveKeyId, status: ["ACTIVE"] }),
+      "api_keys.delete",
+    ],
+  ];
+
+  it.each(refused)("refuses %s", async (_name, session, action, data, missing) => {
+    const before = await accessState();
+
+    const { status, body } = await post(session, action, data());
+
+    expect(status, JSON.stringify(body)).toBe(403);
+    expect(body.error).toContain(missing);
+    expect(await accessState()).toEqual(before);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("keeps the owner active when an admin sends is_active as text", async () => {
+    const before = await accessState();
+
+    const { body } = await post("admin", "manualUpdate", { id: ids.owner, updateType: "is_active", is_active: "0" });
+
+    expect(body.error).toBe("Owner account cannot be deactivated");
+    expect(await accessState()).toEqual(before);
+  });
+
+  const allowed: [string, Session, string, () => Record<string, unknown>, () => Promise<unknown>, unknown][] = [
+    [
+      "the owner sets their own password",
+      "owner",
+      "manualUpdate",
+      () => ({ id: ids.owner, updateType: "password", ...NEW_PASSWORD }),
+      () => passwordIsNew(ids.owner),
+      true,
+    ],
+    [
+      "an admin sets an editor's password",
+      "admin",
+      "manualUpdate",
+      () => ({ id: ids.editor, updateType: "password", ...NEW_PASSWORD }),
+      () => passwordIsNew(ids.editor),
+      true,
+    ],
+    [
+      "an admin grants a role",
+      "admin",
+      "addUserToRole",
+      () => ({ roleId: "editor", userId: ids.spare }),
+      async () => (await db.getUserRoleIds(ids.spare)).sort(),
+      ["editor", "member"],
+    ],
+    [
+      "an admin replaces a user's roles",
+      "admin",
+      "manualUpdate",
+      () => ({ id: ids.spare, updateType: "role", role_ids: ["member"] }),
+      () => db.getUserRoleIds(ids.spare),
+      ["member"],
+    ],
+    [
+      "an editor grants a role whose permissions it holds",
+      "editor",
+      "manualUpdate",
+      () => ({ id: ids.spare, updateType: "role", role_ids: ["member", "crew"] }),
+      async () => (await db.getUserRoleIds(ids.spare)).sort(),
+      ["crew", "member"],
+    ],
+    [
+      "an admin saves OIDC settings",
+      "admin",
+      "storeSiteData",
+      () => ({ oidcSettings: OIDC_SETTINGS }),
+      async () => JSON.parse((await siteValue("oidcSettings"))!),
+      JSON.parse(OIDC_SETTINGS),
+    ],
+    [
+      "an admin maps an OIDC group to a role",
+      "admin",
+      "upsertOidcGroupRoleMapping",
+      () => ({ oidc_group: "admins", role_id: "admin" }),
+      mappedRoles,
+      { staff: "member", admins: "admin" },
+    ],
+    [
+      "an admin deletes an OIDC group mapping",
+      "admin",
+      "deleteOidcGroupRoleMapping",
+      () => ({ id: mappingId }),
+      mappedRoles,
+      { admins: "admin" },
+    ],
+    [
+      "an editor saves another site setting",
+      "editor",
+      "storeSiteData",
+      () => ({ siteName: "Changed by an editor" }),
+      () => siteValue("siteName"),
+      "Changed by an editor",
+    ],
+    [
+      "an editor turns an API key off",
+      "editor",
+      "updateApiKeyStatus",
+      () => ({ id: activeKeyId, status: "INACTIVE" }),
+      apiKeyStatuses,
+      { "active-key": "INACTIVE", "inactive-key": "INACTIVE" },
+    ],
+    [
+      "an admin turns an API key back on",
+      "admin",
+      "updateApiKeyStatus",
+      () => ({ id: inactiveKeyId, status: "ACTIVE" }),
+      apiKeyStatuses,
+      { "active-key": "INACTIVE", "inactive-key": "ACTIVE" },
+    ],
+    [
+      "an admin creates an API key",
+      "admin",
+      "createNewApiKey",
+      () => ({ name: "admin-key" }),
+      apiKeyStatuses,
+      { "active-key": "INACTIVE", "inactive-key": "ACTIVE", "admin-key": "ACTIVE" },
+    ],
+  ];
+
+  it.each(allowed)("allows %s", async (_name, session, action, data, read, expected) => {
+    const before = await accessState();
+
+    await dashboard(session, action, data());
+
+    expect(await read()).toEqual(expected);
+    expect(await accessState()).not.toEqual(before);
+  });
+
+  it("lets an editor resend an invitation to a user whose permissions it holds", async () => {
+    await dashboard("editor", "resendInvitation", { email: "Pending_Member@Example.com" });
+
+    expect(vi.mocked(sendEmail).mock.calls.map((call) => call[3])).toEqual([["pending_member@example.com"]]);
+  });
+
+  it("keeps a user's roles when saving the new ones fails", async () => {
+    const before = await db.getUserRoleIds(ids.spare);
+
+    const { status } = await post("admin", "manualUpdate", {
+      id: ids.spare,
+      updateType: "role",
+      role_ids: ["guests", "guests"],
+    });
+
+    expect(status).toBe(500);
+    expect(await db.getUserRoleIds(ids.spare)).toEqual(before);
+  });
+
+  it("accepts a status that the role already has", async () => {
+    await dashboard("editor", "updateRole", { roleId: "key_admin", status: "INACTIVE" });
+
+    expect(await db.getRoleById("key_admin")).toMatchObject({ status: "INACTIVE" });
+  });
+
+  it("keeps a role inactive when a rename read the role before it was deactivated", async () => {
+    const stored = (await db.getRoleById("key_admin"))!;
+    vi.spyOn(db, "getRoleById").mockResolvedValueOnce({ ...stored, status: "ACTIVE" });
+
+    await dashboard("editor", "updateRole", { roleId: "key_admin", name: "Key holders", status: "ACTIVE" });
+
+    expect(await db.getRoleById("key_admin")).toMatchObject({ role_name: "Key holders", status: "INACTIVE" });
+  });
+
+  it("moves a deleted role's users with roles.assign_users, and removes them from the role without it", async () => {
+    await knex("users_roles").insert([
+      { users_id: ids.spare, roles_id: "guests" },
+      { users_id: ids.spare, roles_id: "visitors" },
+    ]);
+    const spareRoles = (await db.getUserRoleIds(ids.spare)).filter((role) => role !== "guests").sort();
+    await dashboard("role_mover", "deleteRole", {
+      roleId: "guests",
+      options: { action: "migrate", targetRoleId: "visitors" },
+    });
+    expect(await db.getUserRoleIds(ids.guest)).toEqual(["visitors"]);
+    expect((await db.getUserRoleIds(ids.spare)).sort()).toEqual(spareRoles);
+
+    await dashboard("role_writer", "deleteRole", { roleId: "visitors", options: { action: "remove" } });
+    expect(await db.getUserRoleIds(ids.guest)).toEqual([]);
+    expect(await db.getRoleById("visitors")).toBeUndefined();
+  });
+});
+
+describe("advanced dashboard changes", () => {
+  const signInTemplates = ["forgot_password", "invite_user", "verify_email"];
+  const subscriptionTemplates = ["subscription_account_code", "subscription_update"];
+  beforeAll(async () => {
+    for (const template_id of [...signInTemplates, ...subscriptionTemplates]) {
+      await knex("general_email_templates")
+        .insert({ template_id, template_subject: "Original" })
+        .onConflict("template_id")
+        .ignore();
+    }
+  });
+
+  it("grants advanced.write to admins only by default", async () => {
+    const roles = await knex("roles_permissions")
+      .where({ permissions_id: "advanced.write" })
+      .whereIn("roles_id", ["admin", "editor", "member"])
+      .pluck("roles_id");
+    expect(roles).toEqual(["admin"]);
+  });
+
+  it.each([
+    ["siteURL", "https://status.example.com"],
+    ["footerHTML", "<p>Status</p>"],
+    ["nav", "[]"],
+    ["announcement", JSON.stringify({ title: "Update", message: "News" })],
+    ["analytics", "[]"],
+    ...siteDataKeys.filter(({ key }) => key.startsWith("analytics.")).map(({ key }) => [key, "{}"]),
+  ])("checks %s before writing any part of the request", async (key, value) => {
+    const before = await db.getAllSiteData();
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const response = await post("editor", "storeSiteData", { siteName: "New name", [key]: value });
+      expect(response.status).toBe(403);
+      expect(response.body.error).toContain("advanced.write");
+      expect(await db.getAllSiteData()).toEqual(before);
+      expect(warn).toHaveBeenCalledExactlyOnceWith(`Refused storeSiteData: caller ${ids.editor}, target "${key}"`);
+    } finally {
+      warn.mockRestore();
+    }
+    await dashboard("admin", "storeSiteData", { [key]: value });
+    expect((await db.getSiteDataByKey(key))?.value).toBe(value);
+  });
+
+  it.each(signInTemplates)("limits %s to template writers with advanced.write", async (templateId) => {
+    const before = await db.getEmailTemplateById(templateId);
+    const data = {
+      templateId,
+      template_subject: "Updated",
+      template_html_body: "<p>Welcome</p>",
+      template_text_body: "Welcome",
+    };
+    const response = await post("editor", "updateGeneralEmailTemplate", data);
+    expect(response.status).toBe(403);
+    expect(response.body.error).toContain("advanced.write");
+    expect(await db.getEmailTemplateById(templateId)).toEqual(before);
+    await dashboard("admin", "updateGeneralEmailTemplate", data);
+    expect((await db.getEmailTemplateById(templateId))?.template_subject).toBe("Updated");
+  });
+
+  it("adds advanced.write to a custom role without granting unrelated actions", async () => {
+    const roleId = "advanced_settings";
+    await knex("roles_permissions").where({ roles_id: roleId }).del();
+    await knex("roles").where({ id: roleId }).del();
+    await knex("roles").insert({ id: roleId, role_name: "Advanced settings", readonly: 0, status: "ACTIVE" });
+    await signIn("advanced", await addUser("advanced", [roleId]));
+    await dashboard("admin", "updateRolePermissions", { roleId, permissionIds: ["settings.write"] });
+    await seedRoles(knex);
+    const settings = { siteURL: "https://new.example.com" };
+    expect((await post("advanced", "storeSiteData", settings)).status).toBe(403);
+    await dashboard("admin", "updateRolePermissions", { roleId, permissionIds: ["settings.write", "advanced.write"] });
+    await dashboard("advanced", "storeSiteData", settings);
+    expect((await db.getSiteDataByKey("siteURL"))?.value).toBe(settings.siteURL);
+    expect((await post("advanced", "storeSiteData", { oidcSettings: "{}" })).status).toBe(403);
+    const data = { templateId: "verify_email", template_subject: "Verify account" };
+    expect((await post("advanced", "updateGeneralEmailTemplate", data)).status).toBe(403);
+    await dashboard("admin", "updateRolePermissions", {
+      roleId,
+      permissionIds: ["email_templates.write", "advanced.write"],
+    });
+    await dashboard("advanced", "updateGeneralEmailTemplate", data);
+    expect((await db.getEmailTemplateById(data.templateId))?.template_subject).toBe(data.template_subject);
+    expect((await post("advanced", "storeSiteData", settings)).status).toBe(403);
+  });
+
+  it.each(subscriptionTemplates)("keeps %s editable by editors", async (templateId) => {
+    await dashboard("editor", "updateGeneralEmailTemplate", { templateId, template_subject: "Subscription news" });
+    expect((await db.getEmailTemplateById(templateId))?.template_subject).toBe("Subscription news");
+  });
+
+  it("keeps ordinary settings editable", async () => {
+    const data = {
+      siteName: "A new name",
+      customCSS: "body { color: gray }",
+      font: JSON.stringify({ family: "Noto Sans", cssSrc: "https://fonts.bunny.net/css?family=noto-sans" }),
+    };
+    await dashboard("editor", "storeSiteData", data);
+    for (const [key, value] of Object.entries(data)) expect((await db.getSiteDataByKey(key))?.value).toBe(value);
+    await dashboard("editor", "updateSubscriptionsConfig", { enable: true });
+    expect(JSON.parse((await db.getSiteDataByKey("subscriptionsSettings"))!.value)).toEqual({ enable: true });
   });
 });

@@ -164,24 +164,27 @@
       return;
     }
     creatingRole = true;
+    const createdRoleId = newRole.role_id.trim().toLowerCase().replace(/\s+/g, "_");
+    const name = newRole.name;
     try {
-      const created = await apiCall("createRole", { role_id: newRole.role_id, name: newRole.name });
-
-      // Clone permissions if selected
-      if (createPermissionMode === "clone" && cloneFromRoleId) {
+      let permIds: string[] = [];
+      if (createPermissionMode === "clone") {
         const sourcePerms = await apiCall("getRolePermissions", { roleId: cloneFromRoleId });
-        const permIds = sourcePerms.map((p: { permissions_id: string }) => p.permissions_id);
-        if (permIds.length > 0) {
-          await apiCall("updateRolePermissions", {
-            roleId: newRole.role_id.trim().toLowerCase().replace(/\s+/g, "_"),
-            permissionIds: permIds
-          });
+        permIds = sourcePerms.map((p: { permissions_id: string }) => p.permissions_id);
+        const missing =
+          permIds.length > 0 ? ["roles.assign_permissions", ...permIds].filter((p) => !hasPermission(p)) : [];
+        if (missing.length > 0) {
+          throw new Error(`You cannot clone this role. Missing permissions: ${[...new Set(missing)].join(", ")}`);
         }
+      }
+
+      await apiCall("createRole", { role_id: createdRoleId, name });
+      if (permIds.length > 0) {
+        await apiCall("updateRolePermissions", { roleId: createdRoleId, permissionIds: permIds });
       }
 
       toast.success("Role created");
       showCreateDialog = false;
-      const createdRoleId = newRole.role_id.trim().toLowerCase().replace(/\s+/g, "_");
       newRole = { role_id: "", name: "" };
       cloneFromRoleId = "";
       createPermissionMode = "pick";
@@ -613,13 +616,15 @@
           >
             Remove assignments
           </Button>
-          <Button
-            variant={deleteAction === "migrate" ? "default" : "outline"}
-            size="sm"
-            onclick={() => (deleteAction = "migrate")}
-          >
-            Migrate to another role
-          </Button>
+          {#if hasPermission("roles.assign_users")}
+            <Button
+              variant={deleteAction === "migrate" ? "default" : "outline"}
+              size="sm"
+              onclick={() => (deleteAction = "migrate")}
+            >
+              Migrate to another role
+            </Button>
+          {/if}
         </div>
       </div>
       {#if deleteAction === "migrate"}

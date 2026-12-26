@@ -74,6 +74,13 @@ export const permissions: Array<{ id: string; permission_name: string }> = [
   { id: "users.read", permission_name: "View users" },
   { id: "users.write", permission_name: "Manage users, invitations, and verification" },
 
+  // Additional permission for selected dashboard settings and sign-in email templates
+  {
+    id: "advanced.write",
+    permission_name:
+      "Change the site URL, navigation, announcements, footer HTML, analytics, and sign-in emails. Give only to trusted users.",
+  },
+
   // Settings (site data + subscriptions config)
   { id: "settings.read", permission_name: "View site settings and subscriptions config" },
   { id: "settings.write", permission_name: "Update site settings and subscriptions config" },
@@ -95,6 +102,15 @@ export const permissions: Array<{ id: string; permission_name: string }> = [
   { id: "roles.assign_permissions", permission_name: "Add and remove permissions from roles" },
   { id: "roles.assign_users", permission_name: "Add and remove users to and from roles" },
 ];
+
+/** Only subscription templates can be edited without advanced.write. */
+export function IsSubscriptionTemplate(templateId: string): boolean {
+  return templateId === "subscription_account_code" || templateId === "subscription_update";
+}
+
+export function CanEditAdvancedSettings(userPermissions: string[] | undefined): boolean {
+  return !!userPermissions?.includes("settings.write") && userPermissions.includes("advanced.write");
+}
 
 export const ACTION_PERMISSION_MAP: Record<string, string | null> = {
   // Self-actions — no permission needed beyond being logged in

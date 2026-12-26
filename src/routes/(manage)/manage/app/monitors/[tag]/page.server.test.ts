@@ -32,4 +32,29 @@ describe("monitor editor page data", () => {
 
     expect(warn).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    "tcp://docker-user:docker-password@docker.example.com:2375",
+    "tcp://docker-user:p%40ssword@docker.example.com:2375",
+    "tcp://docker-user@docker.example.com:2375",
+    "tcp://:docker-password@[::1]:2375",
+  ])("keeps credentials out of page data for %s", async (host) => {
+    vi.stubEnv("DOCKER_HOST", host);
+
+    const body = await loadPageData();
+
+    expect(JSON.parse(body)).toEqual({ dockerDefaults: { connectionType: "tcp", daemon: "$DOCKER_HOST" } });
+    expect(body).not.toContain("docker-user");
+    expect(body).not.toContain("docker-password");
+    expect(body).not.toContain("p%40ssword");
+  });
+
+  it("keeps TLS defaults usable without exposing their credentials", async () => {
+    vi.stubEnv("DOCKER_HOST", "tcp://docker-user:docker-password@docker.example.com:2376");
+    vi.stubEnv("DOCKER_TLS_VERIFY", "1");
+
+    expect(JSON.parse(await loadPageData())).toEqual({
+      dockerDefaults: { connectionType: "tls", daemon: "$DOCKER_HOST" },
+    });
+  });
 });

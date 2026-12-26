@@ -909,7 +909,7 @@ export const CalculateUptimeForLastNRows = async (
   return UnparsePercentage(uptime.uptime);
 };
 
-export const IsUptimeGreaterThanXPercent = async (
+export const IsUptimeAtLeastXPercent = async (
   tag: string | string[],
   lastX: number,
   threshold: number,
@@ -917,7 +917,7 @@ export const IsUptimeGreaterThanXPercent = async (
   denominatorStr: string,
 ): Promise<boolean> => {
   const uptimePercent = await CalculateUptimeForLastNRows(tag, lastX, numeratorStr, denominatorStr);
-  return uptimePercent > threshold;
+  return uptimePercent >= threshold;
 };
 
 export const IsUptimeLessThanXPercent = async (
@@ -937,7 +937,7 @@ export const GetStatusCountsByIntervalGroupedByMonitor = async (
   numberOfPoints: number,
 ): Promise<Array<TimestampStatusCountByMonitor>> => {
   const sortedTags = [...monitorTags].sort();
-  const cacheKey = `status_counts_grouped:${sortedTags.join(",")}:${startTimestamp}:${intervalInSeconds}:${numberOfPoints}`;
+  const cacheKey = `status_counts_grouped:v2:${sortedTags.join(",")}:${startTimestamp}:${intervalInSeconds}:${numberOfPoints}`;
   const cached = await getCache<Array<TimestampStatusCountByMonitor>>(cacheKey);
   if (cached) {
     return cached;

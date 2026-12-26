@@ -53,7 +53,9 @@ services:
 | `tcp://docker-socket-proxy:2375`                         | `tcp`, `docker-socket-proxy:2375`  |
 | `tcp://...` with `DOCKER_TLS_VERIFY` or `DOCKER_TLS` set | `tls`, the same address            |
 
-Any other scheme, such as `ssh://` or `npipe://`, logs one warning and keeps the local socket. A saved monitor keeps its own connection. The variable only fills the dashboard form: a monitor created through the API must send `connectionType` and `daemon`. TLS certificates stay per monitor, as [below](#tls-secrets).
+If a `tcp://` address includes a username or password, the form shows `$DOCKER_HOST` instead of the address. Keep that reference as the whole address: Kener then reads `DOCKER_HOST` on the server at every check, and the credentials stay out of the dashboard. If `KENER_VAR_DOCKER_HOST` is set, Kener reads that instead.
+
+Any other scheme, such as `ssh://` or `npipe://`, logs one warning without the address and keeps the local socket. A saved monitor keeps its own connection. The variable only supplies defaults to the dashboard form: a monitor created through the API must send `connectionType` and `daemon`. TLS certificates stay per monitor, as [below](#tls-secrets).
 
 ### Keeping the TLS key out of the database {#tls-secrets}
 

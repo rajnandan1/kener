@@ -2,8 +2,8 @@ import { json, error } from "@sveltejs/kit";
 import type { APIServerRequest } from "$lib/server/types/api-server";
 import { CanSeeHiddenMonitors, GetLoggedInSession } from "$lib/server/controllers/userController";
 import db from "$lib/server/db/db";
-import { BeginningOfDay, GetMinuteStartNowTimestampUTC, GetMinuteStartTimestampUTC } from "$lib/server/tool";
 import { GetMonitorsParsed } from "../../controllers/monitorsController";
+import { ParseDayRange } from "../dayRange";
 import { ParseLatency } from "$lib/clientTools";
 import GC from "$lib/global-constants";
 
@@ -27,7 +27,8 @@ function lttbDownsample(data: MinuteData[], targetPoints: number): MinuteData[] 
   }
 
   const sampled: MinuteData[] = [];
-  const bucketSize = (data.length - 2) / (targetPoints - 2);
+  // Multiply before dividing: a fractional bucket size can round one bucket short.
+  const bucketAt = (n: number) => Math.floor((n * (data.length - 2)) / (targetPoints - 2)) + 1;
 
   // Always keep first point
   sampled.push(data[0]);
@@ -36,12 +37,12 @@ function lttbDownsample(data: MinuteData[], targetPoints: number): MinuteData[] 
 
   for (let i = 0; i < targetPoints - 2; i++) {
     // Calculate bucket boundaries
-    const bucketStart = Math.floor((i + 1) * bucketSize) + 1;
-    const bucketEnd = Math.min(Math.floor((i + 2) * bucketSize) + 1, data.length - 1);
+    const bucketStart = bucketAt(i);
+    const bucketEnd = Math.min(bucketAt(i + 1), data.length - 1);
 
     // Calculate average point of next bucket (for triangle calculation)
     const nextBucketStart = bucketEnd;
-    const nextBucketEnd = Math.min(Math.floor((i + 3) * bucketSize) + 1, data.length);
+    const nextBucketEnd = Math.min(bucketAt(i + 2), data.length);
 
     let avgX = 0;
     let avgY = 0;
@@ -104,14 +105,7 @@ export default async function post(req: APIServerRequest): Promise<Response> {
     return error(400, { message: "tag is required" });
   }
 
-  const startOfDayTodayAtTz = req.body.startOfDayTodayAtTz
-    ? parseInt(req.body.startOfDayTodayAtTz || "0", 10)
-    : BeginningOfDay();
-
-  const nowAtTz =
-    GetMinuteStartTimestampUTC(
-      req.body.nowAtTz ? parseInt(req.body.nowAtTz || "0", 10) : GetMinuteStartNowTimestampUTC(),
-    ) + 60;
+  const { start: startOfDayTodayAtTz, end: nowAtTz } = ParseDayRange(req.body);
 
   const canSeeHidden = await CanSeeHiddenMonitors(await GetLoggedInSession(req.cookies));
   const monitors = await GetMonitorsParsed({

@@ -2,246 +2,258 @@
   import type { DocsConfig } from "$lib/types/docs";
 
   import { goto } from "$app/navigation";
-  import Sun from "@lucide/svelte/icons/sun";
-  import Moon from "@lucide/svelte/icons/moon";
+  import { base } from "$app/paths";
+  import ChevronDown from "@lucide/svelte/icons/chevron-down";
+  import Github from "@lucide/svelte/icons/github";
   import Menu from "@lucide/svelte/icons/menu";
-  import X from "@lucide/svelte/icons/x";
+  import Moon from "@lucide/svelte/icons/moon";
   import Search from "@lucide/svelte/icons/search";
+  import Sun from "@lucide/svelte/icons/sun";
+  import X from "@lucide/svelte/icons/x";
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
-
   import { toggleMode, mode } from "mode-watcher";
   import DocsSearch from "./DocsSearch.svelte";
-  import { Button } from "$lib/components/ui/button";
+  import { docsHref, docsTabHref } from "./docs-links";
 
   interface Props {
     config: DocsConfig;
-    currentSlug: string;
+    /** Set on pages with a sidebar. The landing page has none, so it shows no menu button and no active tab. */
     onMenuToggle?: () => void;
     isMobileMenuOpen?: boolean;
+    searchOpen?: boolean;
   }
 
-  let { config, currentSlug, onMenuToggle, isMobileMenuOpen = false }: Props = $props();
-  let searchOpen = $state(false);
+  let { config, onMenuToggle, isMobileMenuOpen = false, searchOpen = $bindable(false) }: Props = $props();
 
-  type DocsNavTab = NonNullable<DocsConfig["navigation"]>["tabs"][number];
+  const tabs = $derived(config.navigation?.tabs ?? []);
+  const versions = $derived(config.versions ?? []);
+  const activeVersion = $derived(versions.find((version) => version.slug === config.activeVersion) ?? versions[0]);
+  const activeTabKey = $derived(
+    onMenuToggle ? (config.activeTabKey ?? tabs.find((tab) => tab.sidebar?.length)?.key ?? tabs[0]?.key) : null
+  );
 
-  function getDefaultTabKey(): string | null {
-    const tabs = config.navigation?.tabs ?? [];
-    return tabs.find((tab) => (tab.sidebar?.length ?? 0) > 0)?.key ?? tabs[0]?.key ?? null;
-  }
-
-  function getActiveTabKey(): string | null {
-    return config.activeTabKey ?? getDefaultTabKey();
-  }
-
-  function getVersionHref(versionSlug: string): string {
-    const version = config.versions?.find((item) => item.slug === versionSlug);
-    const firstPageSlug = version?.firstPageSlug;
-
-    if (!firstPageSlug) {
-      return `/docs/${versionSlug}`;
-    }
-
-    const normalizedFirstPageSlug = firstPageSlug.startsWith(`${versionSlug}/`)
-      ? firstPageSlug.slice(versionSlug.length + 1)
-      : firstPageSlug;
-
-    return `/docs/${versionSlug}/${normalizedFirstPageSlug}`;
-  }
-
-  function getActiveVersionLabel(): string {
-    if (!config.versions || config.versions.length === 0) {
-      return "Docs";
-    }
-
-    const activeVersion = config.versions.find((version) => version.slug === config.activeVersion);
-    return activeVersion?.name ?? config.versions[0].name;
-  }
-
-  function isActiveVersion(versionSlug: string): boolean {
-    return config.activeVersion === versionSlug;
-  }
-
-  async function selectVersion(versionSlug: string) {
-    await goto(getVersionHref(versionSlug));
-  }
-
-  function getTabHref(tab: DocsNavTab): string {
-    if (tab.url) {
-      return tab.url;
-    }
-
-    const activeVersion = config.activeVersion;
-    const firstPageSlug = tab.firstPageSlug;
-
-    if (!activeVersion) {
-      return "/docs";
-    }
-
-    if (!firstPageSlug) {
-      return `/docs/${activeVersion}`;
-    }
-
-    const normalizedFirstPageSlug = firstPageSlug.startsWith(`${activeVersion}/`)
-      ? firstPageSlug.slice(activeVersion.length + 1)
-      : firstPageSlug;
-
-    return `/docs/${activeVersion}/${normalizedFirstPageSlug}`;
-  }
-
-  async function selectTab(tab: DocsNavTab) {
-    if (tab.url) {
-      window.location.href = tab.url;
-      return;
-    }
-
-    await goto(getTabHref(tab));
-  }
-
-  function openSearch() {
-    searchOpen = true;
-  }
-
-  function getLlmsHref(): string {
-    const fallbackVersion = config.versions?.find((version) => version.latest)?.slug ?? config.versions?.[0]?.slug;
-    const versionSlug = config.activeVersion ?? fallbackVersion;
-
-    if (!versionSlug) {
-      return "/docs";
-    }
-
-    return `/docs/${versionSlug}/llms.txt`;
+  function selectVersion(slug: string) {
+    const firstPage = versions.find((version) => version.slug === slug)?.firstPageSlug;
+    goto(docsHref({ ...config, activeVersion: slug }, `/docs/${firstPage ?? ""}`));
   }
 </script>
 
-<!-- Main Navbar -->
-<header class="bg-background border-border/50 fixed top-0 right-0 left-0 z-50">
-  <!-- Primary Nav Row -->
-  <div class="mx-auto flex h-14 items-center justify-between px-6">
-    <div class="flex items-center gap-4">
-      <button
-        class="text-foreground flex h-9 w-9 cursor-pointer items-center justify-center rounded border-none bg-transparent lg:hidden"
-        onclick={onMenuToggle}
-        aria-label="Toggle menu"
-      >
-        {#if isMobileMenuOpen}
-          <X class="h-5 w-5" />
-        {:else}
-          <Menu class="h-5 w-5" />
-        {/if}
-      </button>
-      <a href="/docs" class="text-foreground flex items-center gap-2 no-underline">
-        <img src={config.logo?.light} alt="" srcset="" class="h-8 dark:hidden" />
-        <img src={config.logo?.dark} alt="" srcset="" class="hidden h-8 dark:block" />
-        <span class="text-base font-medium">{config.name}</span>
-      </a>
-      <DropdownMenu.Root>
-        <DropdownMenu.Trigger>
-          {#snippet child({ props })}
-            <Button {...props} variant="link" class="text-muted-foreground h-8 px-0 text-xs "
-              >{getActiveVersionLabel()}</Button
-            >
-          {/snippet}
-        </DropdownMenu.Trigger>
-        <DropdownMenu.Content class="w-56" align="start">
-          <DropdownMenu.Label>Select Version</DropdownMenu.Label>
-          <DropdownMenu.Group>
-            {#if config.versions && config.versions.length > 0}
-              {#each config.versions as version (version.slug)}
-                <DropdownMenu.Item
-                  onclick={() => selectVersion(version.slug)}
-                  class={isActiveVersion(version.slug) ? "active" : ""}
-                >
-                  {version.name}
-                </DropdownMenu.Item>
-              {/each}
-            {:else}
-              <DropdownMenu.Item>Default</DropdownMenu.Item>
-            {/if}
-          </DropdownMenu.Group>
-        </DropdownMenu.Content>
-      </DropdownMenu.Root>
-    </div>
-
-    <!-- Search Bar in Center -->
-    <button
-      onclick={openSearch}
-      class="border-border bg-muted/50 text-muted-foreground hover:bg-muted hidden h-9 w-full max-w-sm cursor-pointer items-center gap-2 rounded-md border px-3 text-sm transition-colors md:flex"
-    >
-      <Search class="h-4 w-4" />
-      <span class="flex-1 text-left">Search documentation...</span>
-      <kbd
-        class="border-border bg-background text-muted-foreground pointer-events-none hidden h-5 items-center gap-1 rounded border px-1.5 font-mono text-[10px] font-medium select-none sm:flex"
-      >
-        <span class="text-xs">⌘</span>K
-      </kbd>
-    </button>
-
-    <div class="flex items-center gap-4">
-      {#if config.footerLinks}
-        <div class="hidden items-center gap-3 lg:flex">
-          {#each config.footerLinks as link (link.url)}
-            <a
-              href={link.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="text-muted-foreground hover:text-foreground text-sm no-underline transition-colors duration-200"
-            >
-              {link.name}
-            </a>
-          {/each}
-        </div>
-      {/if}
-      <!-- Mobile Search Button -->
-      <button
-        onclick={openSearch}
-        class="text-muted-foreground hover:bg-accent hover:text-foreground flex h-9 w-9 cursor-pointer items-center justify-center rounded border-none bg-transparent transition-all duration-200 md:hidden"
-        aria-label="Search"
-      >
-        <Search class="h-5 w-5" />
-      </button>
-      <button
-        class="text-muted-foreground hover:bg-accent hover:text-foreground flex h-9 w-9 cursor-pointer items-center justify-center rounded border-none bg-transparent transition-all duration-200"
-        onclick={toggleMode}
-        aria-label="Toggle theme"
-      >
-        {#if mode.current === "dark"}
-          <Sun class="h-5 w-5" />
-        {:else}
-          <Moon class="h-5 w-5" />
-        {/if}
-      </button>
-    </div>
-  </div>
-
-  <!-- Sub Navbar with Tabs -->
-  {#if config.navigation?.tabs && config.navigation.tabs.length > 1}
-    <div class="border-border/50 px-0">
-      <div class="mx-auto flex h-10 items-center justify-between px-4">
-        <nav class="flex min-w-0 items-center gap-2 overflow-x-auto">
-          {#each config.navigation.tabs as tab, index (`${tab.name}-${index}`)}
-            <Button
-              variant="ghost"
-              size="sm"
-              class="rounded-none  border-0 {tab.key === getActiveTabKey() ? 'border-b-primary! border-b!' : ''}"
-              onclick={() => selectTab(tab)}
-            >
-              {tab.name}
-            </Button>
-          {/each}
-        </nav>
-
-        <a
-          href={getLlmsHref()}
-          rel="external"
-          class="text-muted-foreground hover:text-foreground ml-4 shrink-0 text-xs no-underline transition-colors duration-200"
+<header>
+  <div class="row">
+    <nav class="main" aria-label="Main">
+      {#if onMenuToggle}
+        <button
+          type="button"
+          class="menu"
+          onclick={onMenuToggle}
+          aria-label="Toggle menu"
+          aria-expanded={isMobileMenuOpen}
         >
-          llms.txt
-        </a>
+          {#if isMobileMenuOpen}<X size={18} />{:else}<Menu size={18} />{/if}
+        </button>
+      {/if}
+      <a href="{base}/docs" class="brand">
+        <img src="{base}/logo96.png" alt="" width="24" height="24" />
+        {config.name}
+      </a>
+      {#if activeVersion}
+        <DropdownMenu.Root>
+          <DropdownMenu.Trigger class="version" aria-label="Docs version: {activeVersion.name}">
+            {activeVersion.name}<ChevronDown size={14} />
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Content class="w-56" align="start">
+            <DropdownMenu.Label>Select Version</DropdownMenu.Label>
+            <DropdownMenu.Group>
+              {#each versions as version (version.slug)}
+                <DropdownMenu.Item onclick={() => selectVersion(version.slug)}>{version.name}</DropdownMenu.Item>
+              {/each}
+            </DropdownMenu.Group>
+          </DropdownMenu.Content>
+        </DropdownMenu.Root>
+      {/if}
+      <div class="tabs">
+        {#each tabs as tab (tab.name)}
+          <a
+            href={docsTabHref(config, tab)}
+            rel={tab.url ? "external" : undefined}
+            aria-current={tab.key && tab.key === activeTabKey ? "true" : undefined}>{tab.name}</a
+          >
+        {/each}
       </div>
-    </div>
-  {/if}
+      <button type="button" class="search" onclick={() => (searchOpen = true)} aria-label="Search the docs">
+        <Search size={16} />
+        <span>Search</span>
+        <kbd>⌘K</kbd>
+      </button>
+    </nav>
+    <a href="https://github.com/rajnandan1/kener" target="_blank" rel="noopener noreferrer" class="box github">
+      <Github size={16} />GitHub
+    </a>
+    <button type="button" class="box theme" onclick={toggleMode} aria-label="Toggle theme">
+      {#if mode.current === "dark"}<Sun size={16} />{:else}<Moon size={16} />{/if}
+    </button>
+  </div>
 </header>
 
-<!-- Search Dialog -->
 <DocsSearch bind:open={searchOpen} />
+
+<style>
+  /* Separate boxes in one row. 72px high in total: the docs layout and the table of contents offset by it. */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 50;
+    padding: 12px 0;
+    background: var(--background);
+  }
+
+  .row {
+    display: flex;
+    gap: 4px;
+    width: min(100% - 2 * var(--docs-margin), 1360px);
+    margin-inline: auto;
+    font-size: 0.875rem;
+    font-weight: 500;
+  }
+
+  .main,
+  .box {
+    display: flex;
+    align-items: center;
+    height: 48px;
+    border-radius: 8px;
+    background: var(--foreground);
+    color: var(--background);
+  }
+
+  .main {
+    flex: 1;
+    min-width: 0;
+    gap: 0.75rem;
+    padding: 0 6px 0 14px;
+  }
+
+  .box {
+    justify-content: center;
+    gap: 0.5rem;
+    padding: 0 1rem;
+    cursor: pointer;
+  }
+
+  .theme {
+    width: 48px;
+    padding: 0;
+  }
+
+  .menu {
+    display: grid;
+    place-items: center;
+    width: 36px;
+    height: 36px;
+    margin-left: -8px;
+    cursor: pointer;
+  }
+
+  header :is(a, button),
+  header :global(.version) {
+    transition: opacity 0.2s;
+  }
+
+  header :is(a, button):hover,
+  header :global(.version:hover) {
+    opacity: 0.78;
+  }
+
+  header :is(a, button):focus-visible,
+  header :global(.version:focus-visible) {
+    outline: 2px solid var(--primary);
+    outline-offset: 2px;
+  }
+
+  .brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.625rem;
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    white-space: nowrap;
+  }
+
+  header :global(.version) {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.125rem;
+    height: 36px;
+    color: color-mix(in oklch, var(--background) 72%, transparent);
+    font-size: 0.8125rem;
+    cursor: pointer;
+  }
+
+  .tabs {
+    display: none;
+    gap: 4px;
+    margin-left: auto;
+  }
+
+  .tabs a {
+    padding: 0.4375rem 0.625rem;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+
+  .tabs a[aria-current] {
+    background: #ff6600;
+    color: oklch(0.141 0.005 285.823);
+  }
+
+  .search {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    height: 36px;
+    margin-left: auto;
+    padding: 0 0.625rem;
+    border-radius: 6px;
+    background: color-mix(in oklch, var(--background) 16%, transparent);
+    cursor: pointer;
+  }
+
+  .search kbd {
+    font-family: "Geist Mono", ui-monospace, monospace;
+    font-size: 0.75rem;
+    opacity: 0.75;
+  }
+
+  .search :is(span, kbd),
+  .github {
+    display: none;
+  }
+
+  @media (min-width: 600px) {
+    .search span,
+    .github {
+      display: flex;
+    }
+  }
+
+  @media (min-width: 1024px) {
+    .tabs {
+      display: flex;
+    }
+
+    .menu {
+      display: none;
+    }
+
+    .search {
+      margin-left: 0;
+    }
+  }
+
+  @media (min-width: 1240px) {
+    .search kbd {
+      display: flex;
+    }
+  }
+</style>
