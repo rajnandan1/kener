@@ -439,8 +439,8 @@ function validateAlertStatus(value: string): asserts value is MonitorAlertStatus
 }
 
 /**
- * Create a new triggered alert for a config and monitor, unless they already got one with an id above `latestAlertId`.
- * Returns undefined when it created nothing.
+ * Create a new triggered alert for a config and monitor, unless they have an active one or one with an id above
+ * `latestAlertId`. Returns undefined when it created nothing.
  */
 export async function CreateMonitorAlertV2(
   configId: number,

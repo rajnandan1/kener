@@ -345,21 +345,21 @@ export class MonitorAlertConfigRepository extends BaseRepository {
       updated_at: this.knex.fn.now(),
     }));
 
-    await this.knex("monitor_alerts_config_monitors").insert(inserts);
+    await this.knex("monitor_alerts_config_monitors")
+      .insert(inserts)
+      .onConflict(["monitor_alerts_id", "monitor_tag"])
+      .ignore();
   }
 
   /**
-   * Remove all monitors from an alert config
-   */
-  async removeAllMonitorsFromAlertConfig(alertConfigId: number): Promise<number> {
-    return await this.knex("monitor_alerts_config_monitors").where({ monitor_alerts_id: alertConfigId }).del();
-  }
-
-  /**
-   * Replace all monitors for an alert config (remove old, add new)
+   * Replace all monitors for an alert config (remove old, add new). The row of a monitor that stays is not touched:
+   * insertMonitorAlertV2 creates no alert without it.
    */
   async replaceAlertConfigMonitors(alertConfigId: number, monitorTags: string[]): Promise<void> {
-    await this.removeAllMonitorsFromAlertConfig(alertConfigId);
+    await this.knex("monitor_alerts_config_monitors")
+      .where({ monitor_alerts_id: alertConfigId })
+      .whereNotIn("monitor_tag", monitorTags)
+      .del();
     if (monitorTags.length > 0) {
       await this.addMonitorsToAlertConfig(alertConfigId, monitorTags);
     }
@@ -473,8 +473,9 @@ export class MonitorAlertConfigRepository extends BaseRepository {
   // ============ Monitor Alerts V2 CRUD ============
 
   /**
-   * Insert a new monitor alert v2 record, unless this config and monitor already got one with an id above `latestId`.
-   * Returns undefined when it inserted nothing. Of several parallel calls with the same `latestId`, one inserts.
+   * Insert a new monitor alert v2 record, unless this config and monitor have an active one or one with an id above
+   * `latestId`. Returns undefined when it inserted nothing. Of several parallel calls with the same `latestId`, one
+   * inserts.
    */
   async insertMonitorAlertV2(data: MonitorAlertV2Insert, latestId: number): Promise<MonitorAlertV2Record | undefined> {
     const dbType = GetDbType();
@@ -497,32 +498,41 @@ export class MonitorAlertConfigRepository extends BaseRepository {
         SELECT monitor_alerts_id, monitor_tag, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
         FROM monitor_alerts_config_monitors
         WHERE monitor_alerts_id = ? AND monitor_tag = ?
-          AND NOT EXISTS (SELECT 1 FROM monitor_alerts_v2 WHERE config_id = ? AND monitor_tag = ? AND id > ?)
+          AND NOT EXISTS (
+            SELECT 1 FROM monitor_alerts_v2
+            WHERE config_id = ? AND monitor_tag = ? AND (id > ? OR alert_status = 'TRIGGERED')
+          )
         RETURNING *`,
         [data.incident_id || null, data.alert_status, config_id, monitor_tag, config_id, monitor_tag, latestId],
       );
       return record;
     }
 
-    return await this.knex.transaction(
-      async (trx) => {
-        // Calls for the same config and monitor run one at a time. Keep this the first statement.
-        const link = { monitor_alerts_id: config_id, monitor_tag };
-        if (!(await trx("monitor_alerts_config_monitors").where(link).forUpdate().first())) return undefined;
-        const newer = trx("monitor_alerts_v2").where({ config_id, monitor_tag }).andWhere("id", ">", latestId);
-        if (await newer.first()) return undefined;
+    return await this.knex.transaction(async (trx) => {
+      // Calls for the same config and monitor run one at a time. Keep this the first statement.
+      const link = { monitor_alerts_id: config_id, monitor_tag };
+      if (!(await trx("monitor_alerts_config_monitors").where(link).forUpdate().first())) return undefined;
 
-        if (dbType === "postgresql") {
-          const [record] = await trx("monitor_alerts_v2").insert(insertData).returning("*");
-          return record;
-        }
+      let record: MonitorAlertV2Record;
+      if (dbType === "postgresql") {
+        [record] = await trx("monitor_alerts_v2").insert(insertData).returning("*");
+      } else {
         const [id] = await trx("monitor_alerts_v2").insert(insertData);
-        return await trx("monitor_alerts_v2").where({ id }).first();
-      },
-      // With REPEATABLE READ, MariaDB (innodb_snapshot_isolation) refuses the insert when the config or the monitor was
-      // edited after the read above. A locking read instead locks the gap, and two monitors would deadlock on it.
-      { isolationLevel: "read committed" },
-    );
+        record = await trx("monitor_alerts_v2").where({ id }).first();
+      }
+
+      // Look for another alert after the insert. After a plain read, MariaDB (innodb_snapshot_isolation) refuses the
+      // insert when the config or the monitor was edited since. A locking read before the insert locks the gap, and
+      // two monitors would deadlock on it.
+      const other = await trx("monitor_alerts_v2")
+        .where({ config_id, monitor_tag })
+        .whereNot("id", record.id)
+        .where((qb) => qb.where("id", ">", latestId).orWhere("alert_status", "TRIGGERED"))
+        .first();
+      if (!other) return record;
+      await trx("monitor_alerts_v2").where({ id: record.id }).del();
+      return undefined;
+    });
   }
 
   /**

@@ -38,7 +38,12 @@ const { sendEmail } = vi.hoisted(() => ({ sendEmail: vi.fn() }));
 vi.mock("$lib/server/notification/email_notification", () => ({ default: sendEmail }));
 
 import db from "$lib/server/db/db";
-import { CreateMonitorAlertConfig } from "$lib/server/controllers/monitorAlertConfigController";
+import {
+  CreateMonitorAlertConfig,
+  ToggleMonitorAlertConfigStatus,
+  UpdateMonitorAlertConfig,
+  UpdateMonitorAlertV2Status,
+} from "$lib/server/controllers/monitorAlertConfigController";
 import alertingQueue from "./alertingQueue";
 import { seed as seedSiteData } from "../../../../seeds/site_data";
 
@@ -224,6 +229,7 @@ describe("several evaluations of one monitor at the same time", () => {
     await check(status);
     spy.mockRestore();
   };
+  let configId: number;
   const sent = () => sendEmail.mock.calls.map(([, , variables]) => variables.alert_status);
   const incidentStates = async () => (await knex("incidents").orderBy("id")).map((incident) => incident.state);
   const commentStates = async () => (await knex("incident_comments").orderBy("id")).map((comment) => comment.state);
@@ -231,7 +237,7 @@ describe("several evaluations of one monitor at the same time", () => {
   beforeEach(async () => {
     for (const table of ["incident_comments", "incident_monitors", "incidents"]) await knex(table).del();
     sendEmail.mockReset();
-    await CreateMonitorAlertConfig({
+    const config = await CreateMonitorAlertConfig({
       monitor_tags: [TAG],
       alert_for: "STATUS",
       alert_value: "DOWN",
@@ -242,6 +248,7 @@ describe("several evaluations of one monitor at the same time", () => {
         await addTrigger("Mail", "email", { to: "ops@example.com", from: "", email_subject: "s", email_body: "b" }),
       ],
     });
+    configId = config.id;
   });
 
   it("creates one alert with one message and one incident", async () => {
@@ -296,5 +303,52 @@ describe("several evaluations of one monitor at the same time", () => {
     expect(await commentStates()).toEqual(["INVESTIGATING", "RESOLVED"]);
     const { id } = await knex("incidents").first();
     expect((await knex("monitor_alerts_v2").first()).incident_id).toBe(id);
+  });
+
+  it("creates no second alert when the resolved one is reopened in the dashboard", async () => {
+    await check("DOWN", "UP");
+    const { id } = await knex("monitor_alerts_v2").first();
+    await checkDuring("DOWN", "insertMonitorAlertV2", async () => {
+      await UpdateMonitorAlertV2Status(id, "TRIGGERED");
+    });
+
+    expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+    expect(sent()).toEqual(["TRIGGERED", "RESOLVED"]);
+  });
+
+  it("creates no alert for a config that is switched off while the evaluation is queued", async () => {
+    const original = db.getMonitorAlertConfigs;
+    const spy = vi.spyOn(db, "getMonitorAlertConfigs").mockImplementationOnce(async (filter) => {
+      const configs = await original(filter);
+      await ToggleMonitorAlertConfigStatus(configId);
+      return configs;
+    });
+    await check("DOWN");
+    spy.mockRestore();
+
+    expect(await alertStatuses()).toEqual([]);
+    expect(sent()).toEqual([]);
+  });
+
+  it("keeps the link to a monitor that stays when the config is saved", async () => {
+    const links = knex("monitor_alerts_config_monitors").where({ monitor_alerts_id: configId }).orderBy("monitor_tag");
+    await knex("monitors").where({ tag: "web" }).del();
+    await db.insertMonitor({
+      tag: "web",
+      name: "Web",
+      status: "ACTIVE",
+      monitor_type: "API",
+      cron: "* * * * *",
+    } as never);
+    await links.clone().update({ created_at: "2020-01-02 03:04:05" });
+    const [link] = await links.clone();
+
+    await UpdateMonitorAlertConfig({ id: configId, monitor_tags: [TAG, "web"] });
+    const saved = await links.clone();
+    expect(saved.map(({ monitor_tag }) => monitor_tag)).toEqual([TAG, "web"]);
+    expect(saved[0]).toEqual(link);
+
+    await UpdateMonitorAlertConfig({ id: configId, monitor_tags: ["web"] });
+    expect((await links.clone()).map(({ monitor_tag }) => monitor_tag)).toEqual(["web"]);
   });
 });

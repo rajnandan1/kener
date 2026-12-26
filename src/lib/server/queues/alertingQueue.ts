@@ -185,11 +185,17 @@ const addWorker = () => {
   if (worker) return worker;
 
   worker = q.createWorker(getQueue(), async function evaluate(job: Job): Promise<void> {
-    const { monitor_name, monitor_tag, numerator, denominator, status, monitor_alerts_configured } =
-      job.data as JobData;
+    const { monitor_name, monitor_tag, numerator, denominator, status } = job.data as JobData;
     const siteData = await GetAllSiteData();
     const templateSiteVars = siteDataToVariables(siteData);
     try {
+      // Use the config as it is now. Evaluations with an old and a new threshold would undo each other's change.
+      const [monitor_alerts_configured] = await GetMonitorAlertConfigs({
+        id: (job.data as JobData).monitor_alerts_configured.id,
+        is_active: GC.YES,
+      });
+      if (!monitor_alerts_configured) return;
+
       const typeOfConfig = monitor_alerts_configured.alert_for;
       const alertValue = monitor_alerts_configured.alert_value;
       const failureThreshold = monitor_alerts_configured.failure_threshold;
