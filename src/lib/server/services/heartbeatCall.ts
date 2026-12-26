@@ -1,6 +1,6 @@
 import GC from "../../global-constants.js";
 import { GetNowTimestampUTCInMs } from "../tool.js";
-import { GetLastHeartbeat as GetLastHeartbeatFromCache } from "../cache/setGet.js";
+import { AddSearchedHeartbeat, GetLastHeartbeat as GetLastHeartbeatFromCache } from "../cache/setGet.js";
 import type { HeartbeatMonitor, MonitoringResult } from "../types/monitor.js";
 import { GetLastHeartbeat as GetLastHeartbeatFromDb } from "../controllers/monitorsController.js";
 
@@ -20,12 +20,17 @@ class HeartbeatCall {
     const nowMs = GetNowTimestampUTCInMs();
 
     const cached = await GetLastHeartbeatFromCache(this.monitor.tag);
-    let lastHeartbeatMs: number | null = cached?.timestamp != null ? toMs(cached.timestamp) : null;
+    let timestamp = cached?.timestamp ?? null;
 
-    if (lastHeartbeatMs == null) {
-      const dbSignal = await GetLastHeartbeatFromDb(this.monitor.tag);
-      lastHeartbeatMs = dbSignal?.timestamp != null ? toMs(dbSignal.timestamp) : null;
+    // No entry: search the database. An entry with timestamp null says that a search found no heartbeat.
+    if (!cached) {
+      timestamp = (await GetLastHeartbeatFromDb(this.monitor.tag))?.timestamp ?? null;
+      // Not awaited: the check has its result, and a Redis that does not answer must not hold it.
+      void AddSearchedHeartbeat(this.monitor.tag, timestamp).catch((e) =>
+        console.error("Error caching the last heartbeat:", e),
+      );
     }
+    const lastHeartbeatMs = timestamp != null ? toMs(timestamp) : null;
 
     if (lastHeartbeatMs == null) {
       return {
