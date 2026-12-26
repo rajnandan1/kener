@@ -230,7 +230,7 @@ const addWorker = () => {
         // Trigger alert if not already active for this monitor
         if (!activeAlert) {
           activeAlert = await CreateMonitorAlertV2(monitor_alerts_configured.id, monitor_tag, latestAlert?.id ?? 0);
-          // Another evaluation created the alert, and that one notifies
+          // Another evaluation created an alert, the dashboard reopened one, or the monitor is no longer in the config
           if (!activeAlert) return;
           if (monitor_alerts_configured.create_incident === GC.YES) {
             let newIncidentNumber = await createNewIncident(

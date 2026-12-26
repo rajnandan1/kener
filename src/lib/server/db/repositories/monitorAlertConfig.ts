@@ -353,16 +353,22 @@ export class MonitorAlertConfigRepository extends BaseRepository {
 
   /**
    * Replace all monitors for an alert config (remove old, add new). The row of a monitor that stays is not touched:
-   * insertMonitorAlertV2 creates no alert without it.
+   * insertMonitorAlertV2 creates no alert without it. It is also not inserted again: on MySQL and MariaDB, an ignored
+   * insert still locks the row, and two parallel saves could deadlock with insertMonitorAlertV2.
    */
   async replaceAlertConfigMonitors(alertConfigId: number, monitorTags: string[]): Promise<void> {
-    await this.knex("monitor_alerts_config_monitors")
-      .where({ monitor_alerts_id: alertConfigId })
-      .whereNotIn("monitor_tag", monitorTags)
-      .del();
-    if (monitorTags.length > 0) {
-      await this.addMonitorsToAlertConfig(alertConfigId, monitorTags);
+    const current = await this.getAlertConfigMonitorTags(alertConfigId);
+    const removed = current.filter((tag) => !monitorTags.includes(tag));
+    if (removed.length > 0) {
+      await this.knex("monitor_alerts_config_monitors")
+        .where({ monitor_alerts_id: alertConfigId })
+        .whereIn("monitor_tag", removed)
+        .del();
     }
+    await this.addMonitorsToAlertConfig(
+      alertConfigId,
+      monitorTags.filter((tag) => !current.includes(tag)),
+    );
   }
 
   /**
@@ -490,9 +496,7 @@ export class MonitorAlertConfigRepository extends BaseRepository {
     };
 
     if (dbType === "sqlite") {
-      // One statement, not a transaction. The two bundles of the production process have a connection each, and
-      // better-sqlite3 blocks the event loop while it waits for a lock. So a transaction that one bundle has open
-      // could not commit while the other waits for it, and the other would fail with SQLITE_BUSY.
+      // One statement, so that the check and the insert cannot be separated. No transaction is necessary.
       const [record] = await this.knex.raw(
         `INSERT INTO monitor_alerts_v2 (config_id, monitor_tag, incident_id, alert_status, created_at, updated_at)
         SELECT monitor_alerts_id, monitor_tag, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP

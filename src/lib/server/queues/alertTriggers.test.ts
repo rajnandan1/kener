@@ -348,6 +348,15 @@ describe("several evaluations of one monitor at the same time", () => {
     expect(saved.map(({ monitor_tag }) => monitor_tag)).toEqual([TAG, "web"]);
     expect(saved[0]).toEqual(link);
 
+    const writes: string[] = [];
+    const record = ({ sql }: { sql: string }) => {
+      if (/^(insert|update|delete)/i.test(sql) && sql.includes("monitor_alerts_config_monitors")) writes.push(sql);
+    };
+    knex.on("query", record);
+    await UpdateMonitorAlertConfig({ id: configId, monitor_tags: [TAG, "web"] });
+    knex.removeListener("query", record);
+    expect(writes).toEqual([]);
+
     await UpdateMonitorAlertConfig({ id: configId, monitor_tags: ["web"] });
     expect((await links.clone()).map(({ monitor_tag }) => monitor_tag)).toEqual(["web"]);
   });
