@@ -11,6 +11,7 @@ afterEach(() => vi.unstubAllEnvs());
 const hostile = [
   "https://evil.example",
   "//evil.example",
+  "//site.invalid/team", // the host that the function parses against
   "///evil.example",
   "/\\evil.example",
   "\\\\evil.example",
@@ -33,17 +34,20 @@ const hostile = [
   "/account/logout/",
   "/account/%6Cogout",
   "/x/../account/logout",
-  "/account",
+  "/account/",
 ];
 
 describe.each(["", "/status"])("signInReturnPath with base path '%s'", (base) => {
   const dashboard = `${base}/manage/app/site-configurations`;
 
-  it.each(["/", "/monitors/api", "/team?days=30&tz=Asia%2FKolkata", "/accounting"])("returns to %s", (page) => {
-    vi.stubEnv("KENER_BASE_PATH", base);
+  it.each(["/", "/monitors/api", "/team?days=30&tz=Asia%2FKolkata", "/account", "/accounting"])(
+    "returns to %s",
+    (page) => {
+      vi.stubEnv("KENER_BASE_PATH", base);
 
-    expect(fromValue(base + page)).toBe(base + page);
-  });
+      expect(fromValue(base + page)).toBe(base + page);
+    },
+  );
 
   // With a base path, the same values again below it, so that the prefix check lets them through.
   it.each(base ? [...hostile, ...hostile.map((value) => base + value)] : hostile)("keeps %j on this site", (next) => {
@@ -52,7 +56,7 @@ describe.each(["", "/status"])("signInReturnPath with base path '%s'", (base) =>
     const target = follow(fromValue(next));
 
     expect(target.origin).toBe(ORIGIN);
-    expect(target.pathname).not.toMatch(/\/account(\/|$)/);
+    expect(target.pathname).not.toMatch(/\/account\//);
   });
 
   it.each(hostile)("sends %j to the dashboard", (next) => {

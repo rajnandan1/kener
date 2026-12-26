@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({ passwordMatches: true }));
 
@@ -36,7 +36,11 @@ const open = async (query: string, loggedInUser: object | null) =>
 
 beforeEach(() => {
   state.passwordMatches = true;
+  // vite.config.ts loads .env, so a developer's base path would reach the redirects.
+  vi.stubEnv("KENER_BASE_PATH", "");
 });
+
+afterEach(() => vi.unstubAllEnvs());
 
 describe("login action", () => {
   it("returns to the page in next, after a wrong password first", async () => {

@@ -11,7 +11,14 @@ export default function signInReturnPath(searchParams: URLSearchParams): string 
   const [next, ...more] = searchParams.getAll("next");
 
   // A browser reads "\" as "/" and drops tabs and newlines, so both can hide another host.
-  if (!next || more.length > 0 || next.length > 2000 || !next.startsWith("/") || /[\x00-\x20\x7f\\]/.test(next)) {
+  if (
+    !next ||
+    more.length > 0 ||
+    next.length > 2000 ||
+    !next.startsWith("/") ||
+    next.startsWith("//") ||
+    /[\x00-\x20\x7f\\]/.test(next)
+  ) {
     return dashboard;
   }
 
@@ -27,8 +34,8 @@ export default function signInReturnPath(searchParams: URLSearchParams): string 
       !path.includes("//") &&
       !/[\x00-\x1f\x7f\\]/.test(path) &&
       (path === base || path.startsWith(`${base}/`)) &&
-      // Sign-in would loop and logout would sign the visitor out again.
-      !`${path}/`.startsWith(`${base}/account/`);
+      // Sign-in would loop and logout would sign the visitor out again. "/account" alone can be a status page.
+      !path.startsWith(`${base}/account/`);
 
     return isPageOfThisSite ? url.pathname + url.search + url.hash : dashboard;
   } catch {
