@@ -448,8 +448,8 @@ export class MonitoringRepository extends BaseRepository {
     latency: number = 0,
     deviation: number = 0,
     carryForward: boolean = false,
-    // A row that exists keeps its value of a field that is not listed here.
-    fields: ("status" | "latency")[] = ["status", "latency"],
+    // For a write of one minute: the fields to set. A row that exists keeps its value of the other field, unless that is NULL.
+    fields?: ("status" | "latency")[],
   ): Promise<unknown[]> {
     const count = Math.floor((end - start) / 60) + 1;
     const timestamps = Array.from({ length: count }, (_, i) => start + i * 60);
@@ -471,6 +471,9 @@ export class MonitoringRepository extends BaseRepository {
       raw_status: null,
     }));
 
+    const setOrKeep = (field: "status" | "latency", value: string | number) =>
+      fields?.includes(field) ? value : this.knex.raw("coalesce(??, ?)", [`monitoring_data.${field}`, value]);
+
     const batchSize = 500;
 
     return await this.knex.transaction(async (trx: KnexType.Transaction) => {
@@ -484,10 +487,15 @@ export class MonitoringRepository extends BaseRepository {
       for (let i = 0; i < records.length; i += batchSize) {
         const batch = records.slice(i, i + batchSize);
         // Use raw insert with ON CONFLICT to update all fields including latency
-        const result = await trx("monitoring_data")
-          .insert(batch)
-          .onConflict(["monitor_tag", "timestamp"])
-          .merge([...fields, "type", "raw_status"]);
+        const upsert = trx("monitoring_data").insert(batch).onConflict(["monitor_tag", "timestamp"]);
+        const result = await (fields
+          ? upsert.merge({
+              status: setOrKeep("status", newStatus),
+              latency: setOrKeep("latency", latency),
+              type,
+              raw_status: null,
+            })
+          : upsert.merge(["status", "type", "latency", "raw_status"]));
         results.push(result);
       }
 

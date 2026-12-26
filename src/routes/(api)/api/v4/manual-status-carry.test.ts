@@ -264,6 +264,29 @@ describe("a status sent for one minute on a NONE monitor that copies its last ma
     expect(await readRows("none")).toEqual([...copies(0, 1, "UP"), direct(2, "DEGRADED", 5), direct(3, "DOWN", 0)]);
   });
 
+  it.each([
+    ["only a status", { status: "DOWN" }, { status: "UP", latency: null }, "DOWN", 0],
+    ["no field", {}, { status: "UP", latency: null }, "UP", 0],
+    ["only a latency", { latency: 77 }, { status: null, latency: 10 }, "DEGRADED", 77],
+  ])("fills a NULL that the row has when the body has %s", async (_, body, stored, status, latency) => {
+    await knex("monitors").where({ tag: "none" }).update({ default_status: "DEGRADED" });
+    await insertRows("none", copies(0, 2, "UP"));
+    await knex("monitoring_data")
+      .where({ monitor_tag: "none", timestamp: at(1) })
+      .update(stored);
+
+    const response = await send(monitorDataPoint.PATCH, "none", body, { timestamp: String(at(1)) });
+
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).toMatchObject({ status, latency });
+    const row = await knex("monitoring_data")
+      .where({ monitor_tag: "none", timestamp: at(1) })
+      .first();
+    expect(row).toMatchObject({ status, latency, type: "MANUAL", raw_status: null });
+    // Only a status carries forward, with the latency that the row got.
+    expect((await readRows("none"))[2]).toEqual("status" in body ? copy(2, status, latency) : copy(2, "UP"));
+  });
+
   it("stops at the next direct manual write", async () => {
     await insertRows("none", [...copies(0, 5, "UP"), direct(6, "DOWN"), ...copies(7, 9, "DOWN")]);
 
