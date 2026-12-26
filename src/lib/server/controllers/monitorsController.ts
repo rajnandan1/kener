@@ -900,7 +900,7 @@ export const CalculateUptimeForLastNRows = async (
   return UnparsePercentage(uptime.uptime);
 };
 
-export const IsUptimeGreaterThanXPercent = async (
+export const IsUptimeAtLeastXPercent = async (
   tag: string | string[],
   lastX: number,
   threshold: number,
@@ -908,7 +908,7 @@ export const IsUptimeGreaterThanXPercent = async (
   denominatorStr: string,
 ): Promise<boolean> => {
   const uptimePercent = await CalculateUptimeForLastNRows(tag, lastX, numeratorStr, denominatorStr);
-  return uptimePercent > threshold;
+  return uptimePercent >= threshold;
 };
 
 export const IsUptimeLessThanXPercent = async (

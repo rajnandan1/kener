@@ -12,7 +12,7 @@ import {
   IncidentCreateAlertMarkdown,
   ClosureCommentAlertMarkdown,
   IsUptimeLessThanXPercent,
-  IsUptimeGreaterThanXPercent,
+  IsUptimeAtLeastXPercent,
 } from "../controllers/controller.js";
 import type { MonitorSettings, MonitorAlertConfigRecord, MonitorAlertV2Record, TriggerMeta } from "../types/db.js";
 import { GetMonitorsParsed } from "../controllers/controller.js";
@@ -198,8 +198,8 @@ const addWorker = () => {
       } else if (typeOfConfig === GC.UPTIME) {
         isAffected = await IsUptimeLessThanXPercent(
           monitor_tag,
-          parseFloat(alertValue),
           failureThreshold,
+          parseFloat(alertValue),
           numerator,
           denominator,
         );
@@ -245,13 +245,10 @@ const addWorker = () => {
           } else if (typeOfConfig === GC.LATENCY) {
             isUp = await db.consecutivelyLatencyLessThan(monitor_tag, parseFloat(alertValue), successThreshold);
           } else if (typeOfConfig === GC.UPTIME) {
-            isUp = await IsUptimeGreaterThanXPercent(
-              monitor_tag,
-              parseFloat(alertValue),
-              successThreshold,
-              numerator,
-              denominator,
-            );
+            const isUptimeBack = (lastX: number) =>
+              IsUptimeAtLeastXPercent(monitor_tag, lastX, parseFloat(alertValue), numerator, denominator);
+            // The uptime of a window without counted checks is NaN: not below the value, but not back either.
+            isUp = (await isUptimeBack(failureThreshold)) && (await isUptimeBack(successThreshold));
           } else {
             isUp = false;
           }
