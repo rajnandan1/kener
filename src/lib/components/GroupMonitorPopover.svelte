@@ -78,8 +78,12 @@
         <span>
           {$t("Private monitors (%count)", { count: String(hiddenCount) })}
           {#if !page.data?.loggedInUser}
-            <a class="underline underline-offset-2" href={clientResolver(resolve, "/account/signin")}
-              >{$t("Sign in to see them.")}</a
+            <a
+              class="underline underline-offset-2"
+              href={clientResolver(
+                resolve,
+                `/account/signin?next=${encodeURIComponent(page.url.pathname + page.url.search)}`
+              )}>{$t("Sign in to see them.")}</a
             >
           {/if}
         </span>

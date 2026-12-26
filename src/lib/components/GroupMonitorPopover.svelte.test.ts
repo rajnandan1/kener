@@ -9,7 +9,9 @@ import GroupMonitorPopover from "./GroupMonitorPopover.svelte";
 const { requestMonitorBar } = vi.hoisted(() => ({ requestMonitorBar: vi.fn() }));
 vi.mock("$lib/client/monitor-bar-client", () => ({ requestMonitorBar, clearMonitorBarCache: vi.fn() }));
 // Replaces the shared stub so that a test can sign a viewer in.
-const { page } = vi.hoisted(() => ({ page: { data: {} as Record<string, unknown> } }));
+const { page } = vi.hoisted(() => ({
+  page: { data: {} as Record<string, unknown>, url: new URL("http://localhost/status/team?days=30&tz=UTC") },
+}));
 vi.mock("$app/state", () => ({ page }));
 
 const barFor = (tag: string) =>
@@ -112,7 +114,7 @@ describe("GroupMonitorPopover", () => {
     await expect.element(screen.getByTestId("group-hidden-members")).toHaveTextContent("Private monitors (%count)");
     await expect
       .element(screen.getByRole("link", { name: "Sign in to see them." }))
-      .toHaveAttribute("href", expect.stringContaining("/account/signin"));
+      .toHaveAttribute("href", "/account/signin?next=%2Fstatus%2Fteam%3Fdays%3D30%26tz%3DUTC");
     await expect.element(screen.getByText(/Failed to load monitor/)).not.toBeInTheDocument();
     expect(requestMonitorBar).toHaveBeenCalledTimes(1);
   });
