@@ -784,8 +784,17 @@ export class MonitoringRepository extends BaseRepository {
     };
   }
 
-  //get the last known status for a monitor
-  async getLastKnownStatus(monitor_tag: string): Promise<MonitoringData | undefined> {
-    return await this.knex("monitoring_data").where("monitor_tag", monitor_tag).orderBy("timestamp", "desc").first();
+  /**
+   * The row that a NONE monitor copies forward if it is MANUAL: the newest manual write or default fill up to
+   * `until`. Incident and maintenance rows do not hide the manual status, a default fill after it switches it
+   * off, and a future write waits for its minute (#1010).
+   */
+  async getLastKnownStatus(monitor_tag: string, until: number): Promise<MonitoringData | undefined> {
+    return await this.knex("monitoring_data")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", "<=", until)
+      .whereIn("type", [GC.MANUAL, GC.DEFAULT_STATUS])
+      .orderBy("timestamp", "desc")
+      .first();
   }
 }
