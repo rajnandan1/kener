@@ -32,8 +32,8 @@ const NOW = new Date("2026-01-01T12:00:00Z");
 const nowSec = NOW.getTime() / 1000;
 const KEY = "kener:cache:last_heartbeat:hb";
 
-const check = (id = 1) =>
-  new HeartbeatCall({ id, tag: "hb", type_data: {} as HeartbeatMonitorTypeData } as HeartbeatMonitor).execute();
+const check = () =>
+  new HeartbeatCall({ tag: "hb", type_data: {} as HeartbeatMonitorTypeData } as HeartbeatMonitor).execute();
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -74,14 +74,6 @@ describe("HeartbeatCall.execute when Redis has no heartbeat", () => {
     expect((await check()).status).toBe("UP");
     expect(redis.secondsLeft(KEY)).toBe(45 * 86400);
     expect(search).toHaveBeenCalledTimes(1);
-  });
-
-  it("does not use the kept result of a deleted monitor for a new one with its tag", async () => {
-    search.mockResolvedValueOnce({ timestamp: nowSec });
-
-    await check(1);
-
-    expect((await check(2)).status).toBe("NO_DATA");
   });
 
   it.each([

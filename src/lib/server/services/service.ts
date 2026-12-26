@@ -45,7 +45,6 @@ type ServiceCall =
   | NoneCall;
 
 export interface MonitorWithType {
-  id?: number;
   tag: string;
   monitor_type: string;
   type_data: unknown;

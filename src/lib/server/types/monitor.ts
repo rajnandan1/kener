@@ -154,7 +154,6 @@ export type MonitorTypeData =
   | DockerMonitorTypeData;
 
 export interface Monitor<T = MonitorTypeData> {
-  id?: number;
   tag: string;
   type_data: T;
   cron?: string;
