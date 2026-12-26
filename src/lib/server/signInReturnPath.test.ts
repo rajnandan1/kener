@@ -75,11 +75,14 @@ describe.each(["", "/status"])("signInReturnPath with base path '%s'", (base) =>
 });
 
 describe("signInReturnPath below a base path", () => {
-  it.each(["/", "/monitors/api", "/statusx", "/status/../admin", "/status/%2e%2e/admin"])("rejects %s", (next) => {
-    vi.stubEnv("KENER_BASE_PATH", "/status");
+  it.each(["/", "/monitors/api", "/statusx", "/status//evil.example", "/status/../admin", "/status/%2e%2e/admin"])(
+    "rejects %s",
+    (next) => {
+      vi.stubEnv("KENER_BASE_PATH", "/status");
 
-    expect(fromValue(next)).toBe("/status/manage/app/site-configurations");
-  });
+      expect(fromValue(next)).toBe("/status/manage/app/site-configurations");
+    },
+  );
 
   it("returns to the home page", () => {
     vi.stubEnv("KENER_BASE_PATH", "/status");

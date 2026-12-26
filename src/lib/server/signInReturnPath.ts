@@ -24,7 +24,7 @@ export default function signInReturnPath(searchParams: URLSearchParams): string 
 
     const isPageOfThisSite =
       url.origin === SITE &&
-      !path.startsWith("//") &&
+      !path.includes("//") &&
       !/[\x00-\x1f\x7f\\]/.test(path) &&
       (path === base || path.startsWith(`${base}/`)) &&
       // Sign-in would loop and logout would sign the visitor out again.
