@@ -58,7 +58,7 @@ Higher thresholds reduce noise; lower thresholds detect faster.
 
 ## Troubleshooting {#troubleshooting}
 
-- **Not triggering**: verify configuration is active and conditions actually fail consecutively
+- **Not triggering**: verify configuration is active and conditions actually fail consecutively, or for `UPTIME` that the uptime is below the value (see [Threshold behavior](#threshold-behavior))
 - **Not resolving**: verify success threshold and check for intermittent failures
 - **No notifications**: verify attached trigger is active and correctly configured
 
