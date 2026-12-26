@@ -474,6 +474,17 @@ export class MonitoringRepository extends BaseRepository {
     const setOrKeep = (field: "status" | "latency", value: string | number) =>
       fields?.includes(field) ? value : this.knex.raw("coalesce(??, ?)", [`monitoring_data.${field}`, value]);
 
+    // A write of only the latency does not turn an incident or maintenance row into a manual status.
+    const keepOverlay = (field: "type" | "raw_status", value: string | null) =>
+      fields?.includes("status")
+        ? value
+        : this.knex.raw("case when ?? in (?, ?) then ?? else ? end", [
+            "monitoring_data.type",
+            ...OVERLAY_TYPES,
+            `monitoring_data.${field}`,
+            value,
+          ]);
+
     const batchSize = 500;
 
     return await this.knex.transaction(async (trx: KnexType.Transaction) => {
@@ -496,8 +507,8 @@ export class MonitoringRepository extends BaseRepository {
           ? upsert.merge({
               status: setOrKeep("status", newStatus),
               latency: setOrKeep("latency", latency),
-              type,
-              raw_status: null,
+              type: keepOverlay("type", type),
+              raw_status: keepOverlay("raw_status", null),
             })
           : upsert.merge(["status", "type", "latency", "raw_status"]));
         results.push(result);
@@ -784,8 +795,17 @@ export class MonitoringRepository extends BaseRepository {
     };
   }
 
-  //get the last known status for a monitor
-  async getLastKnownStatus(monitor_tag: string): Promise<MonitoringData | undefined> {
-    return await this.knex("monitoring_data").where("monitor_tag", monitor_tag).orderBy("timestamp", "desc").first();
+  /**
+   * The row that a NONE monitor copies forward if it is MANUAL: the newest row up to `until` that is not an
+   * incident or maintenance overlay. A newer default or check row ends the manual status, and a future write
+   * waits for its minute (#1010).
+   */
+  async getLastKnownStatus(monitor_tag: string, until: number): Promise<MonitoringData | undefined> {
+    return await this.knex("monitoring_data")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", "<=", until)
+      .whereNotIn("type", OVERLAY_TYPES)
+      .orderBy("timestamp", "desc")
+      .first();
   }
 }
