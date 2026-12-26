@@ -12,6 +12,7 @@
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   import { t } from "$lib/stores/i18n";
+  import { selectedTimezone } from "$lib/stores/timezone";
 
   interface Props {
     tags: string[];
@@ -42,9 +43,9 @@
       return {} as Partial<Record<string, Promise<MonitorBarResponse>>>;
     }
 
-    return Object.fromEntries(tags.map((tag) => [tag, requestMonitorBar(tag, days, endOfDayTodayAtTz)])) as Partial<
-      Record<string, Promise<MonitorBarResponse>>
-    >;
+    return Object.fromEntries(
+      tags.map((tag) => [tag, requestMonitorBar(tag, days, endOfDayTodayAtTz, $selectedTimezone)])
+    ) as Partial<Record<string, Promise<MonitorBarResponse>>>;
   });
 </script>
 

@@ -79,6 +79,7 @@ export interface HeartbeatMonitorTypeData {
   downRemainingMinutes: number;
   degradedRemainingMinutes: number;
   secretString: string;
+  disableDegraded?: boolean;
 }
 
 export interface GroupMonitorMember {

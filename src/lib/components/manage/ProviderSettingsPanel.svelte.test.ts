@@ -15,9 +15,9 @@ const singleProvider: ProviderDefinition[] = [
     activeInSite: false,
     requirements: [
       { label: "Site Key", type: "text", placeholder: "", required: true, value: "" },
-      { label: "Secret Key", type: "password", placeholder: "", required: true, value: "" }
-    ]
-  }
+      { label: "Secret Key", type: "password", placeholder: "", required: true, value: "" },
+    ],
+  },
 ];
 
 describe("ProviderSettingsPanel", () => {
@@ -26,12 +26,27 @@ describe("ProviderSettingsPanel", () => {
     vi.clearAllMocks();
   });
 
+  it("shows provider settings without allowing changes in read-only mode", async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ json: async () => ({}) });
+    vi.stubGlobal("fetch", fetchMock);
+    const screen = await render(ProviderSettingsPanel, {
+      initialProviders: singleProvider,
+      description: "test",
+      readOnly: true,
+    });
+    await expect.element(screen.getByRole("button", { name: /save changes/i })).toBeDisabled();
+    await expect.element(screen.getByLabelText("Site Key")).toBeDisabled();
+    await expect.element(screen.getByLabelText("Secret Key")).toBeDisabled();
+    document.querySelector("form")!.requestSubmit();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it("uses a whitespace-free HTML id for each requirement field instead of the raw label text", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({}) }));
 
     const screen = await render(ProviderSettingsPanel, {
       initialProviders: singleProvider,
-      description: "test"
+      description: "test",
     });
     await expect.element(screen.getByText("Add details for your Test Provider account")).toBeInTheDocument();
 
@@ -67,7 +82,7 @@ describe("ProviderSettingsPanel", () => {
   it("blocks saving a single-active provider if the initial load never succeeded, to avoid clobbering other providers' stored credentials", async () => {
     const twoProviders: ProviderDefinition[] = [
       { label: "Provider A", key: "test.a", isEnabled: true, activeInSite: false, requirements: [] },
-      { label: "Provider B", key: "test.b", isEnabled: false, activeInSite: false, requirements: [] }
+      { label: "Provider B", key: "test.b", isEnabled: false, activeInSite: false, requirements: [] },
     ];
 
     const storeSiteDataCalls: unknown[] = [];
@@ -87,7 +102,7 @@ describe("ProviderSettingsPanel", () => {
     const screen = await render(ProviderSettingsPanel, {
       initialProviders: twoProviders,
       description: "test",
-      enforceSingleActive: true
+      enforceSingleActive: true,
     });
 
     await expect.element(screen.getByText("Add details for your Provider A account")).toBeInTheDocument();

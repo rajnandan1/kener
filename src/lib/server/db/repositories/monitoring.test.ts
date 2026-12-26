@@ -1,7 +1,13 @@
-import { describe, it, expect, beforeAll, afterAll } from "vitest";
+import { describe, it, expect, beforeAll, afterAll, vi } from "vitest";
 import Knex from "knex";
 import type { Knex as KnexType } from "knex";
 import { MonitoringRepository } from "./monitoring.js";
+import { UptimeCalculator } from "../../tool.js";
+
+// The status counts tests run on a migrated, throwaway PostgreSQL or MySQL server when TEST_DATABASE_URL names one.
+vi.hoisted(() => {
+  if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+});
 
 // Repository-level check against in-memory SQLite: getLatestMonitoringDataAllActive
 // must return exactly the newest row per requested tag, regardless of insert order.
@@ -65,5 +71,77 @@ describe("MonitoringRepository.getLatestMonitoringDataAllActive", () => {
 
   it("returns [] for an empty tag list", async () => {
     expect(await repo.getLatestMonitoringDataAllActive([])).toEqual([]);
+  });
+});
+
+describe("MonitoringRepository status counts", () => {
+  const TAG = "status-counts";
+  const DAY = 86400;
+  const START = 1_700_000_000;
+  let db: KnexType;
+  let repo: MonitoringRepository;
+
+  const EXPECTED = [
+    { countOfUp: 2, countOfDown: 0, avgLatency: 1000, latencyCount: 3 },
+    { countOfUp: 4, countOfDown: 1, avgLatency: 100, latencyCount: 4 },
+  ];
+
+  beforeAll(async () => {
+    if (process.env.TEST_DATABASE_URL) {
+      const { default: knexOb } = await import("../../../../../knexfile");
+      db = Knex(knexOb);
+    } else {
+      db = Knex({ client: "better-sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+      await db.schema.createTable("monitoring_data", (table) => {
+        table.string("monitor_tag").notNullable();
+        table.integer("timestamp").notNullable();
+        table.string("status");
+        table.float("latency");
+        table.string("type");
+        table.primary(["monitor_tag", "timestamp"]);
+      });
+    }
+    await db("monitoring_data").where("monitor_tag", TAG).del();
+    const row = (timestamp: number, status: string, latency: number | null) => ({
+      monitor_tag: TAG,
+      timestamp,
+      status,
+      latency,
+      type: "REALTIME",
+    });
+    await db("monitoring_data").insert([
+      row(START, "NO_DATA", 0),
+      row(START + 60, "UP", 1500),
+      row(START + 120, "UP", 1500),
+      row(START + DAY, "UP", 100),
+      row(START + DAY + 60, "UP", 100),
+      row(START + DAY + 120, "UP", 100),
+      row(START + DAY + 180, "UP", 100),
+      row(START + DAY + 240, "DOWN", null),
+    ]);
+    repo = new MonitoringRepository(db);
+  });
+
+  afterAll(async () => {
+    await db("monitoring_data").where("monitor_tag", TAG).del();
+    await db.destroy();
+  });
+
+  it("counts the rows behind each interval's average", async () => {
+    expect(await repo.getStatusCountsByInterval(TAG, START, DAY, 2)).toMatchObject(EXPECTED);
+  });
+
+  it("counts the rows behind each monitor's average", async () => {
+    expect(await repo.getStatusCountsByIntervalGroupedByMonitor([TAG], START, DAY, 2)).toMatchObject(EXPECTED);
+  });
+
+  it("counts the rows behind the average of the last N rows", async () => {
+    expect(await repo.getStatusCountsForLastN(TAG, 5)).toMatchObject(EXPECTED[1]);
+  });
+
+  it("gets the same average from per-day entries as from one interval over the same rows", async () => {
+    const perDay = UptimeCalculator(await repo.getStatusCountsByInterval(TAG, START, DAY, 2));
+    const whole = UptimeCalculator(await repo.getStatusCountsByInterval(TAG, START, 2 * DAY, 1));
+    expect([perDay.avgLatency, whole.avgLatency]).toEqual(["486ms", "486ms"]); // 3400ms over 7 readings
   });
 });

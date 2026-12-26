@@ -13,7 +13,7 @@ Use **Manage → Templates** to edit Kener’s built-in general email templates.
 4. Click **Update Template**.
 
 > [!IMPORTANT]
-> You need an `admin` or `editor` role to update templates.
+> All templates require `email_templates.write`. Invitations, verification emails, and password resets also require [`advanced.write`](/docs/v4/user-management#advanced-settings). Editors can update both subscription templates.
 
 ## Available templates {#available-templates}
 

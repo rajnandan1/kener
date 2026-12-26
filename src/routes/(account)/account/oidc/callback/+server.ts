@@ -7,6 +7,7 @@ import {
   GenerateOidcSession,
   OidcLoginError,
 } from "$lib/server/controllers/oidcController";
+import { CookieConfig } from "$lib/server/controllers/commonController";
 import serverResolve from "$lib/server/resolver.js";
 
 export const GET: RequestHandler = async ({ url, cookies }) => {
@@ -29,10 +30,10 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
   const expectedNonce = cookies.get("oidc-nonce");
   const codeVerifier = cookies.get("oidc-code-verifier");
 
-  const cookiePath = process.env.KENER_BASE_PATH || "/";
-  cookies.delete("oidc-state", { path: cookiePath });
-  cookies.delete("oidc-nonce", { path: cookiePath });
-  cookies.delete("oidc-code-verifier", { path: cookiePath });
+  const { path, secure } = CookieConfig();
+  cookies.delete("oidc-state", { path, secure });
+  cookies.delete("oidc-nonce", { path, secure });
+  cookies.delete("oidc-code-verifier", { path, secure });
 
   if (!expectedState || !expectedNonce || !codeVerifier) {
     throw error(400, "Missing OIDC session data. Please try logging in again.");

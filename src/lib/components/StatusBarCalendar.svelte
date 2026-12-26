@@ -2,12 +2,23 @@
   import { onMount } from "svelte";
   import { mode } from "mode-watcher";
   import { page } from "$app/state";
-  import { GetStatusSummary, ParseLatency } from "$lib/clientTools";
+  import { CollapseStatusCounts, GetStatusColor, GetStatusSummary, ParseLatency } from "$lib/clientTools";
   import MonitorDayDetail from "$lib/components/MonitorDayDetail.svelte";
   import type { TimestampStatusCount } from "$lib/server/types/db";
   import { t } from "$lib/stores/i18n";
   import { formatDate } from "$lib/stores/datetime";
+  import { selectedTimezone } from "$lib/stores/timezone";
+  import { getEndOfDayAtTz } from "$lib/client/datetime";
   import trackEvent from "$lib/beacon";
+  import {
+    GetStatusBarGeometry,
+    GetStatusBarIndexAt,
+    GetStatusBarStart,
+    ResolveStatusBarLayout,
+    ResolveStatusBarStyle,
+    type StatusBarLayout,
+    type StatusBarStyle
+  } from "$lib/statusBarLayout";
 
   interface Props {
     data: TimestampStatusCount[];
@@ -16,9 +27,21 @@
     radius?: number;
     class?: string;
     disableClick?: boolean;
+    // Overrides the site setting, e.g. for the preview in Manage → Customizations
+    layout?: StatusBarLayout;
+    barStyle?: StatusBarStyle;
   }
 
-  let { data, monitorTag, barHeight = 40, radius = 8, class: className = "", disableClick = false }: Props = $props();
+  let {
+    data,
+    monitorTag,
+    barHeight = 40,
+    radius = 8,
+    class: className = "",
+    disableClick = false,
+    layout,
+    barStyle
+  }: Props = $props();
 
   // Canvas state
   let canvas = $state<HTMLCanvasElement | null>(null);
@@ -56,23 +79,27 @@
 
   // Dialog state for day detail
   let dialogOpen = $state(false);
-  let selectedDay = $state<{ timestamp: number; status: string } | null>(null);
+  let selectedDay = $state<{ timestamp: number; end: number; status: string } | null>(null);
 
   // Colors from page data
-  const colorUp = $derived(page.data.siteStatusColors?.UP || "#22c55e");
-  const colorDown = $derived(page.data.siteStatusColors?.DOWN || "#ef4444");
-  const colorDegraded = $derived(page.data.siteStatusColors?.DEGRADED || "#eab308");
-  const colorMaintenance = $derived(page.data.siteStatusColors?.MAINTENANCE || "#3b82f6");
-  const gap = 0;
+  const siteColors = $derived(
+    mode.current === "dark"
+      ? (page.data.siteStatusColorsDark ?? page.data.siteStatusColors)
+      : page.data.siteStatusColors
+  );
+  const colorUp = $derived(siteColors?.UP || "#22c55e");
+  const colorDown = $derived(siteColors?.DOWN || "#ef4444");
+  const colorDegraded = $derived(siteColors?.DEGRADED || "#eab308");
+  const colorMaintenance = $derived(siteColors?.MAINTENANCE || "#3b82f6");
+
+  // Joined strip or separated bars, set in Manage → Customizations → Status Bars
+  const barLayout = $derived(layout ?? ResolveStatusBarLayout(page.data.barLayout));
+  const dayStyle = $derived(barStyle ?? ResolveStatusBarStyle(page.data.barStyle));
+  // Bar width, gap and corner radius for the current canvas width and screen
+  const geometry = $derived(GetStatusBarGeometry(canvasWidth, data?.length ?? 0, barLayout, dpr));
 
   // Track hovered index separately for efficient redraw
   let hoveredIndex = $state<number | null>(null);
-
-  function calculateBarWidth(): number {
-    if (!data || data.length === 0 || canvasWidth === 0) return 0;
-    const totalGaps = (data.length - 1) * gap;
-    return Math.max(1, (canvasWidth - totalGaps) / data.length);
-  }
 
   // Helper to draw a rounded rect path (only rounds specified corners)
   function roundedRectPath(
@@ -125,17 +152,24 @@
     canvas.height = scaledHeight;
     ctx.scale(dpr, dpr);
 
-    const barWidth = calculateBarWidth();
+    const { gap, cornerRadius: barCornerRadius } = geometry;
     const noDataColor = mode.current === "dark" ? "#27272a" : "#e4e4e7";
     const roundedGap = Math.round(gap);
+    const statusColors: Record<string, string> = {
+      UP: colorUp,
+      DOWN: colorDown,
+      DEGRADED: colorDegraded,
+      MAINTENANCE: colorMaintenance
+    };
 
     // Clear canvas
     ctx.clearRect(0, 0, canvasWidth, totalHeight);
 
     // Draw each bar
     for (let i = 0; i < data.length; i++) {
-      const x = Math.round(i * (barWidth + gap));
-      const nextX = Math.round((i + 1) * (barWidth + gap));
+      // Same rounded edges as GetStatusBarIndexAt, so drawing and hover agree
+      const x = GetStatusBarStart(i, geometry);
+      const nextX = GetStatusBarStart(i + 1, geometry);
       const roundedBarWidth = Math.max(0, nextX - x - roundedGap);
       const barItem = data[i];
       const total = barItem.countOfUp + barItem.countOfDown + barItem.countOfDegraded + barItem.countOfMaintenance;
@@ -167,16 +201,21 @@
       const isLast = i === data.length - 1;
       const cornerRadius = radius * scale;
 
-      // Set up clipping path for rounded corners on first/last bars
+      // Separated bars: round every bar on its own.
+      // Joined bars: only round the outer ends of the strip (first/last bar).
       ctx.save();
-      if (isFirst || isLast) {
+      if (barLayout === "SEPARATED") {
+        // Rounding makes some bars a pixel narrower than the average, so cap the radius per drawn bar
+        const drawnCornerRadius = Math.min(barCornerRadius, roundedBarWidth / 2, scaledBarHeight / 2);
+        roundedRectPath(ctx, x, yOffset, roundedBarWidth, scaledBarHeight, drawnCornerRadius, true, true);
+        ctx.clip();
+      } else if (isFirst || isLast) {
         roundedRectPath(ctx, x, yOffset, roundedBarWidth, scaledBarHeight, cornerRadius, isFirst, isLast);
         ctx.clip();
       }
 
-      if (total === 0) {
-        // No data - draw gray bar
-        ctx.fillStyle = noDataColor;
+      if (total === 0 || dayStyle === "FULL") {
+        ctx.fillStyle = statusColors[CollapseStatusCounts(barItem)] ?? noDataColor;
         ctx.fillRect(x, yOffset, roundedBarWidth, scaledBarHeight);
         ctx.restore();
         continue;
@@ -241,22 +280,12 @@
 
     const rect = canvas.getBoundingClientRect();
     const mouseX = event.clientX - rect.left;
-    const barWidth = calculateBarWidth();
-    const totalBarWidth = barWidth + gap;
 
-    // Find which bar the mouse is over
-    let foundIndex = -1;
-    for (let i = 0; i < data.length; i++) {
-      const barStart = Math.round(i * totalBarWidth);
-      const barEnd = Math.round((i + 1) * totalBarWidth) - Math.round(gap);
-      if (mouseX >= barStart && mouseX < barEnd) {
-        foundIndex = i;
-        break;
-      }
-    }
+    // Find which bar the mouse is over (a gap belongs to the bar on its left)
+    const foundIndex = GetStatusBarIndexAt(mouseX, data.length, geometry);
 
     if (foundIndex >= 0) {
-      const barX = Math.round(foundIndex * totalBarWidth) + Math.round(barWidth) / 2;
+      const barX = GetStatusBarStart(foundIndex, geometry) + Math.round(geometry.barWidth) / 2;
       hoveredBar = { index: foundIndex, x: barX, data: data[foundIndex] };
       // Only redraw if hovered index changed
       if (hoveredIndex !== foundIndex) {
@@ -284,23 +313,15 @@
     if (disableClick || !hoveredBar || !data) return;
 
     const barData = data[hoveredBar.index];
-    const total = barData.countOfUp + barData.countOfDown + barData.countOfDegraded + barData.countOfMaintenance;
-
-    // Determine status for the day
-    let status = "NO_DATA";
-    if (total > 0) {
-      if (barData.countOfDown > 0) status = "DOWN";
-      else if (barData.countOfDegraded > 0) status = "DEGRADED";
-      else if (barData.countOfMaintenance > 0) status = "MAINTENANCE";
-      else status = "UP";
-    }
+    const status = CollapseStatusCounts(barData);
 
     trackEvent("status_calendar_day_opened", {
       monitorTag,
       status,
       timestamp: barData.ts
     });
-    selectedDay = { timestamp: barData.ts, status };
+    const end = data[hoveredBar.index + 1]?.ts ?? getEndOfDayAtTz($selectedTimezone, barData.ts);
+    selectedDay = { timestamp: barData.ts, end, status };
     dialogOpen = true;
   }
 
@@ -309,6 +330,9 @@
   }
 
   function getStatusColor(item: TimestampStatusCount): string {
+    // A one-color day needs tooltip text in the same color
+    if (dayStyle === "FULL") return GetStatusColor(item);
+
     const total = item.countOfUp + item.countOfDown + item.countOfDegraded + item.countOfMaintenance;
     if (total === 0) return "text-muted-foreground";
 
@@ -347,6 +371,7 @@
     const _width = canvasWidth;
     const _data = data;
     const _mode = mode.current;
+    const _geometry = geometry;
 
     if (_width > 0 && _data && _data.length > 0 && mounted) {
       drawBars(hoveredIndex);
@@ -355,7 +380,8 @@
 </script>
 
 <div class="relative w-full {className}" bind:this={container}>
-  <div class="overflow-hidden" style="border-radius: {radius}px;">
+  <!-- Separated bars round their own corners, so the wrapper must not cut them off -->
+  <div class="overflow-hidden" style="border-radius: {barLayout === 'SEPARATED' ? 0 : radius}px;">
     <canvas
       bind:this={canvas}
       style="width: 100%; height: {barHeight + 8}px;"
@@ -375,7 +401,8 @@
     >
       <span class={getStatusColor(hoveredBar.data)}>{$t(GetStatusSummary(hoveredBar.data))}</span>
       <span class="text-muted-foreground">@</span>
-      {$formatDate(hoveredBar.data.ts, page.data.dateAndTimeFormat.dateOnly)}
+      <!-- Manage pages have no dateAndTimeFormat, so the preview there falls back to the locale's date format -->
+      {$formatDate(hoveredBar.data.ts, page.data.dateAndTimeFormat?.dateOnly ?? "PP")}
       {#if hoveredBar.data.avgLatency > 0}
         <span class="text-muted-foreground ml-1">|</span>
         <span class="ml-1">{ParseLatency(hoveredBar.data.avgLatency)}</span>

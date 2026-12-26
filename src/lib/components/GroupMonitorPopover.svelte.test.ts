@@ -3,6 +3,7 @@ import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
 import { page as browserPage } from "vitest/browser";
 import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
+import { timezone } from "$lib/stores/timezone";
 import GroupMonitorPopover from "./GroupMonitorPopover.svelte";
 
 const { requestMonitorBar } = vi.hoisted(() => ({ requestMonitorBar: vi.fn() }));
@@ -44,8 +45,8 @@ describe("GroupMonitorPopover", () => {
     await expect.element(button).toHaveAttribute("aria-expanded", "true");
     await expect.element(screen.getByText("Member api")).toBeInTheDocument();
     await expect.element(screen.getByText("Member db")).toBeInTheDocument();
-    expect(requestMonitorBar).toHaveBeenCalledWith("api", 7, 1768478400);
-    expect(requestMonitorBar).toHaveBeenCalledWith("db", 7, 1768478400);
+    expect(requestMonitorBar).toHaveBeenCalledWith("api", 7, 1768478400, "UTC");
+    expect(requestMonitorBar).toHaveBeenCalledWith("db", 7, 1768478400, "UTC");
     await expect.element(browserPage.getByRole("dialog")).not.toBeInTheDocument();
 
     await button.click();
@@ -58,6 +59,17 @@ describe("GroupMonitorPopover", () => {
     expect(panel).toHaveClass("invisible", "grid-rows-[0fr]");
     expect(button.element().getAttribute("aria-controls")).toBe(panel?.id);
     expect(requestMonitorBar).toHaveBeenCalledTimes(2);
+  });
+
+  it("asks again when the visitor picks a timezone whose day ends at the same second", async () => {
+    timezone.init();
+    timezone.setTimezone("America/New_York");
+    const screen = await render(GroupMonitorPopover, { ...props, tags: ["api"], display: "INLINE" });
+    await screen.getByRole("button", { name: "Included Monitors" }).click();
+    timezone.setTimezone("America/Toronto");
+
+    await vi.waitFor(() => expect(requestMonitorBar).toHaveBeenLastCalledWith("api", 7, 1768478400, "America/Toronto"));
+    timezone.setTimezone("UTC");
   });
 
   it("retries a failed member when the list reopens", async () => {

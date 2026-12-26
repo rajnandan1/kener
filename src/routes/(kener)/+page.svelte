@@ -88,7 +88,7 @@
     void Promise.all(
       tags.map(async (tag) => {
         try {
-          const monitorBarData = await requestMonitorBar(tag, days, endOfDayTodayAtTz);
+          const monitorBarData = await requestMonitorBar(tag, days, endOfDayTodayAtTz, $selectedTimezone);
           return { tag, ok: true as const, monitorBarData };
         } catch (err) {
           const errorMessage = err instanceof Error ? err.message : "Unknown error";

@@ -218,9 +218,9 @@
   }
 
   // Resend invitation email
-  async function resendInvitationEmail(email: string) {
+  async function resendInvitationEmail(email: string): Promise<boolean> {
     try {
-      await fetch(clientResolver(resolve, "/manage/api"), {
+      const response = await fetch(clientResolver(resolve, "/manage/api"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -228,9 +228,16 @@
           data: { email }
         })
       });
+      const result = await response.json();
+      if (result.error) {
+        toast.error(result.error);
+        return false;
+      }
       toast.success("Invitation email resent");
+      return true;
     } catch (error) {
       toast.error("Failed to resend invitation email");
+      return false;
     }
   }
 
@@ -260,7 +267,7 @@
   }
 
   // Manual update user data
-  async function manualUpdateData(updateType: string) {
+  async function manualUpdateData(updateType: string, changes: { is_active?: number } = {}) {
     if (!toEditUser) return;
 
     manualUpdateError = "";
@@ -272,7 +279,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "manualUpdate",
-          data: { ...toEditUser, updateType }
+          data: { ...toEditUser, ...changes, updateType }
         })
       });
       const result = await res.json();
@@ -610,9 +617,10 @@
                   onclick={async () => {
                     toEditUser!.actions.resendingInvitation = true;
                     manualSuccess = "";
-                    await resendInvitationEmail(toEditUser!.email);
+                    if (await resendInvitationEmail(toEditUser!.email)) {
+                      manualSuccess = "Invitation email resent successfully";
+                    }
                     toEditUser!.actions.resendingInvitation = false;
-                    manualSuccess = "Invitation email resent successfully";
                   }}
                 >
                   {#if toEditUser.actions.resendingInvitation}
@@ -678,8 +686,7 @@
                   disabled={toEditUser.actions.deactivatingUser}
                   onclick={() => {
                     toEditUser!.actions.deactivatingUser = true;
-                    toEditUser!.is_active = 0;
-                    manualUpdateData("is_active").then(() => {
+                    manualUpdateData("is_active", { is_active: 0 }).then(() => {
                       toEditUser!.actions.deactivatingUser = false;
                     });
                   }}
@@ -700,8 +707,7 @@
                   disabled={toEditUser.actions.activatingUser}
                   onclick={() => {
                     toEditUser!.actions.activatingUser = true;
-                    toEditUser!.is_active = 1;
-                    manualUpdateData("is_active").then(() => {
+                    manualUpdateData("is_active", { is_active: 1 }).then(() => {
                       toEditUser!.actions.activatingUser = false;
                     });
                   }}

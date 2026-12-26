@@ -17,6 +17,8 @@
   import { html } from "@codemirror/lang-html";
   import { githubLight, githubDark } from "@uiw/codemirror-theme-github";
   import { onMount } from "svelte";
+  import { page } from "$app/state";
+  import { IsSubscriptionTemplate } from "$lib/allPerms.js";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
 
@@ -40,6 +42,11 @@
 
   // Derived: selected template
   let selectedTemplate = $derived(templates.find((t) => t.template_id === selectedTemplateId));
+
+  const canUpdateTemplate = $derived(
+    page.data.userPermissions?.includes("email_templates.write") &&
+      (IsSubscriptionTemplate(selectedTemplateId) || page.data.userPermissions.includes("advanced.write"))
+  );
 
   // Fetch templates on mount
   onMount(() => {
@@ -161,7 +168,10 @@
           <FileTextIcon class="size-5" />
           Edit Template
         </Card.Title>
-        <Card.Description>Select a template from the dropdown to view and edit its content</Card.Description>
+        <Card.Description
+          >Invitation, verification, and password reset emails require advanced.write in addition to
+          email_templates.write.</Card.Description
+        >
       </Card.Header>
       <Card.Content class="space-y-6">
         <!-- Template Selector -->
@@ -236,7 +246,7 @@
       </Card.Content>
       {#if selectedTemplateId}
         <Card.Footer class="flex justify-end">
-          <Button onclick={updateTemplate} disabled={saving}>
+          <Button onclick={updateTemplate} disabled={saving || !canUpdateTemplate}>
             {#if saving}
               <Loader class="size-4 animate-spin" />
             {:else}

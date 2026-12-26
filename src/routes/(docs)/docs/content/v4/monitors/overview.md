@@ -92,7 +92,7 @@ The dashboard and the REST API show these stored values as `********`: each head
 
 - The dashboard shows the heartbeat secret to users with `monitors.write`, so they can copy the heartbeat URL.
 - A save that sends `********` back keeps the stored value. To change a secret, type the new value.
-- A `$SECRET` reference such as `Bearer $API_TOKEN` is masked too. The value stays in the environment variable.
+- A `$SECRET` reference such as `Bearer $API_TOKEN` is masked too. The value stays in the environment variable `KENER_VAR_API_TOKEN`.
 
 ## Related docs {#related-docs}
 

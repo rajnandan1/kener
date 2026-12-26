@@ -38,7 +38,7 @@ vi.mock("$lib/server/controllers/oidcController", async (importOriginal) => ({
 
 import db from "$lib/server/db/db";
 import GC from "$lib/global-constants";
-import { GenerateToken } from "$lib/server/controllers/commonController";
+import { GenerateSessionToken } from "$lib/server/controllers/commonController";
 import { GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
 import { GetNowTimestampUTC, GetMinuteStartNowTimestampUTC } from "$lib/server/tool";
 import { seed as seedPermissions } from "../../../../../seeds/permissions";
@@ -658,6 +658,16 @@ const pairs: Pair[] = [
     dashboard: () => dashboard("storeSiteData", { siteName: "Acme Status" }),
   },
   {
+    name: "PATCH /site/barLayout = storeSiteData",
+    api: () => v4(siteKey.PATCH, { value: "SEPARATED" }, {}, { config_key: "barLayout" }),
+    dashboard: () => dashboard("storeSiteData", { barLayout: "SEPARATED" }),
+  },
+  {
+    name: "PATCH /site/barStyle = storeSiteData",
+    api: () => v4(siteKey.PATCH, { value: "FULL" }, {}, { config_key: "barStyle" }),
+    dashboard: () => dashboard("storeSiteData", { barStyle: "FULL" }),
+  },
+  {
     name: "PATCH /site/oidcSettings = storeSiteData",
     api: () => v4(siteKey.PATCH, { value: oidcSettings }, {}, { config_key: "oidcSettings" }),
     dashboard: () => dashboard("storeSiteData", { oidcSettings: JSON.stringify(oidcSettings) }),
@@ -694,7 +704,7 @@ beforeAll(async () => {
   await seedPermissions(knex);
   await seedRoles(knex);
   await seed();
-  const token = await GenerateToken((await db.getUserByEmail(ADMIN_EMAIL))!);
+  const token = await GenerateSessionToken((await db.getUserByEmail(ADMIN_EMAIL))!);
   adminCookies = { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
 });
 
@@ -883,6 +893,26 @@ describe("v4 writes the dashboard cannot make keep working through the dashboard
 
     expect(response.status).toBe(200);
     expect((await response.json()).incident).toMatchObject({ start_date_time: T0 + 1200, end_date_time: null });
+  });
+
+  it.each([
+    { config_key: "font", value: { family: "Lato", cssSrc: "https://example.com/fonts.css" } },
+    { config_key: "customCSS", value: "</style>" },
+  ])("PATCH /site/$config_key rejects invalid styles before saving", async ({ config_key, value }) => {
+    await seed();
+    const before = await signals();
+    const response = await send(siteKey.PATCH, { value }, {}, { config_key });
+    expect(response.status).toBe(400);
+    expect(await signals()).toEqual(before);
+  });
+
+  it("PATCH /site/barLayout returns 400 for a layout that does not exist, and saves nothing", async () => {
+    await seed();
+    const before = await signals();
+    const response = await send(siteKey.PATCH, { value: "ROUNDED" }, {}, { config_key: "barLayout" });
+
+    expect(response.status).toBe(400);
+    expect(await signals()).toEqual(before);
   });
 
   it("POST /pages and PATCH /pages/{page_path} return 400 for a repeated monitor tag, and save nothing", async () => {
