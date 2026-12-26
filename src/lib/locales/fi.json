@@ -48,6 +48,8 @@
     "Incident Updates": "Häiriöiden päivitykset",
     "Incidents": "Häiriöt",
     "Included Monitors (%count)": "Mukana olevat palvelut (%count)",
+    "Private monitors (%count)": "Yksityiset palvelut (%count)",
+    "Sign in to see them.": "Kirjaudu sisään nähdäksesi ne.",
     "Issued By": "Myöntäjä",
     "INVESTIGATING": "SELVITETÄÄN",
     "Expires At": "Vanhenee",

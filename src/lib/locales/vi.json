@@ -48,6 +48,8 @@
     "Incident Updates": "Cập nhật sự cố",
     "Incidents": "Sự cố",
     "Included Monitors (%count)": "Mục giám sát được bao gồm (%count)",
+    "Private monitors (%count)": "Mục giám sát riêng tư (%count)",
+    "Sign in to see them.": "Đăng nhập để xem.",
     "Issued By": "Cấp bởi",
     "INVESTIGATING": "ĐANG ĐIỀU TRA",
     "Expires At": "Hết hạn lúc",

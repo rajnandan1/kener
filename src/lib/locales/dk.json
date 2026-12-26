@@ -46,6 +46,8 @@
     "Incident Updates": "Hændelsesopdateringer",
     "Incidents": "Hændelser",
     "Included Monitors (%count)": "Included Monitors (%count)",
+    "Private monitors (%count)": "Private monitorer (%count)",
+    "Sign in to see them.": "Log ind for at se dem.",
     "INVESTIGATING": "INVESTIGATING",
     "Last Updated": "Sidst opdateret",
     "Latency": "Latency",

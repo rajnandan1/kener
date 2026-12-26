@@ -46,6 +46,8 @@
     "Incident Updates": "Actualizaciones de incidentes",
     "Incidents": "Incidentes",
     "Included Monitors (%count)": "Included Monitors (%count)",
+    "Private monitors (%count)": "Monitores privados (%count)",
+    "Sign in to see them.": "Inicia sesión para verlos.",
     "INVESTIGATING": "INVESTIGATING",
     "Last Updated": "Última actualización",
     "Latency": "Estado latente",
