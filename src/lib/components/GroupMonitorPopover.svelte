@@ -14,6 +14,7 @@
   import clientResolver from "$lib/client/resolver.js";
   import { t } from "$lib/stores/i18n";
   import { selectedTimezone } from "$lib/stores/timezone";
+  import { OwnValue } from "$lib/clientTools";
 
   interface Props {
     tags: string[];
@@ -56,8 +57,8 @@
   {:else}
     {#each tags as tag, i (tag)}
       <div class="{i < tags.length - 1 ? 'border-b' : ''} py-2 pb-4">
-        {#if monitorBarPromiseByTag[tag]}
-          {#await monitorBarPromiseByTag[tag]}
+        {#if OwnValue(monitorBarPromiseByTag, tag)}
+          {#await OwnValue(monitorBarPromiseByTag, tag)}
             <MonitorBar {tag} {...rowProps} />
           {:then monitorBarData}
             <MonitorBar {tag} prefetchedData={monitorBarData} {...rowProps} />

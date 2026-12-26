@@ -1,6 +1,7 @@
 import { browser } from "$app/environment";
 import { resolve } from "$app/paths";
 import clientResolver from "$lib/client/resolver.js";
+import { OwnValue } from "$lib/clientTools";
 import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
 
 interface MonitorBarsResponse {
@@ -51,7 +52,7 @@ const flushChunk = async (
 
     for (const tag of tags) {
       const waiters = batch.waitersByTag.get(tag) || [];
-      const item = payload.data[tag];
+      const item = OwnValue(payload.data, tag);
       if (item) {
         cache.set(makeCacheKey(tag, key), item);
         waiters.forEach((w) => w.resolve(item));

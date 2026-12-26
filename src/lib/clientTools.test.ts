@@ -8,6 +8,7 @@ import {
   FormatSslRemaining,
   ResolveEventListPlacement,
   ResolveGroupMemberDisplay,
+  OwnValue,
 } from "./clientTools";
 
 describe("IsValidDnsResolver", () => {
@@ -84,5 +85,28 @@ describe("ResolveGroupMemberDisplay", () => {
     expect(ResolveGroupMemberDisplay("DRAWER")).toBe("DRAWER");
     expect(ResolveGroupMemberDisplay(undefined)).toBe("DRAWER");
     expect(ResolveGroupMemberDisplay("inline")).toBe("DRAWER");
+  });
+});
+
+describe("OwnValue", () => {
+  it("returns the value of an own key", () => {
+    expect(OwnValue({ api: 1 }, "api")).toBe(1);
+  });
+
+  it("ignores names inherited from Object.prototype, such as the tag constructor", () => {
+    const empty: Record<string, string> = {};
+    expect(empty["constructor"]).toBe(Object);
+    for (const key of ["constructor", "toString", "hasOwnProperty", "__proto__"]) {
+      expect(OwnValue(empty, key)).toBeUndefined();
+    }
+  });
+
+  it("returns the value stored under constructor when the record has it", () => {
+    expect(OwnValue({ constructor: "up" } as Record<string, string>, "constructor")).toBe("up");
+  });
+
+  it("returns undefined for a missing record", () => {
+    expect(OwnValue(undefined, "api")).toBeUndefined();
+    expect(OwnValue(null, "api")).toBeUndefined();
   });
 });
