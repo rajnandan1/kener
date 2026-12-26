@@ -129,7 +129,11 @@ export const InsertMonitoringData = async (data: MonitoringDataInput): Promise<M
   });
 };
 
-export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Promise<unknown[]> => {
+// carryForward is for a status sent for one minute. It is not part of `data`, which the dashboard passes through from the client.
+export const UpdateMonitoringData = async (
+  data: UpdateMonitoringDataInput,
+  carryForward = false,
+): Promise<unknown[]> => {
   const end = GetMinuteStartTimestampUTC(data.end);
   const result = await db.updateMonitoringData(
     data.monitor_tag,
@@ -141,9 +145,10 @@ export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Pro
     data.deviation ?? 0,
   );
 
-  // A NONE monitor that copies its last manual status forward: a write in the past must reach the
-  // rows the scheduler already filled in after it, or the newer copies keep the old status (#949).
-  if (data.type === GC.MANUAL) {
+  // A NONE monitor that copies its last manual status forward: a status sent for a past minute must reach
+  // the rows the scheduler already filled in after it, or the newer copies keep the old status (#949).
+  // A range write changes only its range.
+  if (carryForward) {
     const [monitor] = await GetMonitorsParsed({ tag: data.monitor_tag, monitor_type: "NONE" });
     if (monitor?.type_data?.overrideWithLastKnownStatus) {
       await db.carryManualStatusForward(data.monitor_tag, end, data.newStatus, data.latency ?? 0);

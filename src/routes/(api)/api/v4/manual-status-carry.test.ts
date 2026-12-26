@@ -1,0 +1,298 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Knex } from "knex";
+import type { Cookies, RequestEvent } from "@sveltejs/kit";
+
+// #949: a status sent for one past minute on a NONE monitor that copies its last manual status forward.
+// TEST_DATABASE_URL=postgresql://… or mysql://… runs this file on that engine instead of in-memory SQLite.
+vi.hoisted(() => {
+  if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
+});
+vi.mock("$lib/server/db/db", async () => {
+  const { default: DbImpl } = await import("$lib/server/db/dbimpl");
+  if (process.env.TEST_DATABASE_URL) {
+    const { default: knexOb } = await import("../../../../../knexfile");
+    return { default: new DbImpl(knexOb) };
+  }
+  return {
+    default: new DbImpl({ client: "better-sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true }),
+  };
+});
+
+const { alertingQueue, setCache } = vi.hoisted(() => ({
+  alertingQueue: { push: vi.fn() },
+  setCache: vi.fn(async (_key: string, _value: unknown) => {}),
+}));
+vi.mock("$lib/server/cache/cache", () => ({
+  getCache: async (_key: string, fetcher?: () => unknown) => (fetcher ? await fetcher() : null),
+  setCache,
+  deleteCache: async () => {},
+}));
+vi.mock("$lib/server/queues/subscriberQueue", () => ({ default: { push: vi.fn() } }));
+vi.mock("$lib/server/queues/alertingQueue", () => ({ default: alertingQueue }));
+
+import db from "$lib/server/db/db";
+import { GenerateSessionToken } from "$lib/server/controllers/commonController";
+import { GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
+import NoneCall from "$lib/server/services/noneCall";
+import type { NoneMonitor } from "$lib/server/types/monitor";
+import { GetMinuteStartNowTimestampUTC } from "$lib/server/tool";
+import { seed as seedPermissions } from "../../../../../seeds/permissions";
+import { seed as seedRoles } from "../../../../../seeds/roles";
+import { seed as seedSiteData } from "../../../../../seeds/site_data";
+import * as manageApi from "../../../(manage)/manage/api/+server";
+import * as monitorData from "./monitors/[monitor_tag]/data/+server";
+import * as monitorDataPoint from "./monitors/[monitor_tag]/data/[timestamp]/+server";
+
+const migrations = import.meta.glob<Knex.Migration>("/migrations/*.ts", { eager: true });
+const knex = (db as unknown as { knex: Knex }).knex;
+const client = knex.client.config.client as string;
+const SEEDED_ONCE = new Set(["knex_migrations", "knex_migrations_lock", "permissions", "roles", "roles_permissions"]);
+const ADMIN_EMAIL = "admin@example.com";
+let adminCookies: Cookies;
+
+async function clearTables(): Promise<void> {
+  if (client === "pg") {
+    const { rows }: { rows: { tablename: string }[] } = await knex.raw(
+      "select tablename from pg_tables where schemaname = current_schema()",
+    );
+    const names = rows.map((r) => r.tablename).filter((name) => !SEEDED_ONCE.has(name));
+    await knex.raw(`truncate table ${names.map(() => "??").join(", ")} restart identity cascade`, names);
+  } else if (client === "mysql2") {
+    const [rows] = (await knex.raw("show tables")) as [Record<string, string>[]];
+    const names = rows.map((r) => Object.values(r)[0]).filter((name) => !SEEDED_ONCE.has(name));
+    await knex.transaction(async (trx) => {
+      await trx.raw("set foreign_key_checks = 0");
+      for (const name of names) await trx.raw("truncate table ??", [name]);
+      await trx.raw("set foreign_key_checks = 1");
+    });
+  } else {
+    const tables: { name: string }[] = await knex.raw(
+      "select name from sqlite_master where type = 'table' and name not like 'sqlite_%'",
+    );
+    for (const { name } of tables) if (!SEEDED_ONCE.has(name)) await knex(name).del();
+  }
+}
+
+// Minute 0 is one hour ago.
+const T0 = GetMinuteStartNowTimestampUTC() - 3600;
+const at = (minute: number) => T0 + minute * 60;
+
+type Row = [minute: number, status: string, type: string, raw_status: string | null, latency: number];
+const copy = (minute: number, status: string): Row => [minute, status, "MANUAL", status, 10];
+const direct = (minute: number, status: string, latency = 10): Row => [minute, status, "MANUAL", null, latency];
+const fill = (minute: number, status: string): Row => [minute, status, "DEFAULT", null, 10];
+const copies = (from: number, to: number, status: string): Row[] =>
+  Array.from({ length: to - from + 1 }, (_, i) => copy(from + i, status));
+
+const insertRows = (tag: string, rows: Row[]) =>
+  knex("monitoring_data").insert(
+    rows.map(([minute, status, type, raw_status, latency]) => ({
+      monitor_tag: tag,
+      timestamp: at(minute),
+      status,
+      type,
+      raw_status,
+      latency,
+    })),
+  );
+
+const readRows = async (tag: string): Promise<Row[]> =>
+  (await knex("monitoring_data").where("monitor_tag", tag).orderBy("timestamp")).map((r) => [
+    (r.timestamp - T0) / 60,
+    r.status,
+    r.type,
+    r.raw_status,
+    Number(r.latency),
+  ]);
+
+type Handler = (event: RequestEvent) => Response | Promise<Response>;
+async function patch(handler: Handler, tag: string, body: unknown, params: Record<string, string> = {}) {
+  const response = await handler({
+    request: new Request("http://localhost/api/v4", { method: "PATCH", body: JSON.stringify(body) }),
+    locals: { monitor: (await GetMonitorsParsed({ tag }))[0] },
+    params,
+  } as unknown as RequestEvent);
+  expect(response.status, await response.clone().text()).toBe(200);
+}
+const patchMinute = (tag: string, minute: number, body: Record<string, unknown>) =>
+  patch(monitorDataPoint.PATCH, tag, body, { timestamp: String(at(minute)) });
+
+async function dashboardRange(tag: string, from: number, to: number, newStatus: string) {
+  const data = { monitor_tag: tag, start: at(from), end: at(to), newStatus, latency: 10, deviation: 0 };
+  const response = await manageApi.POST({
+    request: new Request("http://localhost/manage/api", {
+      method: "POST",
+      body: JSON.stringify({ action: "updateMonitoringData", data }),
+    }),
+    cookies: adminCookies,
+  } as never);
+  expect(response.status, await response.clone().text()).toBe(200);
+}
+
+beforeAll(async () => {
+  await knex.migrate.latest({
+    migrationSource: {
+      getMigrations: async () => Object.keys(migrations).sort(),
+      getMigrationName: (name: string) => name.slice("/migrations/".length),
+      getMigration: async (name: string) => migrations[name],
+    },
+  });
+  await seedPermissions(knex);
+  await seedRoles(knex);
+});
+
+beforeEach(async () => {
+  await clearTables();
+  vi.clearAllMocks();
+  await seedSiteData(knex);
+  await knex("users").insert({
+    email: ADMIN_EMAIL,
+    name: "Admin",
+    password_hash: "x",
+    is_active: 1,
+    is_verified: 1,
+  });
+  const admin = (await db.getUserByEmail(ADMIN_EMAIL))!;
+  await knex("users_roles").insert({ users_id: admin.id, roles_id: "admin" });
+  const token = await GenerateSessionToken(admin);
+  adminCookies = { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
+
+  const copying = JSON.stringify({ overrideWithLastKnownStatus: true });
+  const monitorRow = { status: "ACTIVE", is_hidden: "NO", cron: "* * * * *", monitor_type: "NONE", type_data: copying };
+  await knex("monitors").insert([
+    { tag: "none", name: "None", ...monitorRow },
+    { tag: "other", name: "Other", ...monitorRow },
+    { tag: "plain", name: "Plain", ...monitorRow, type_data: "{}" },
+    { tag: "http", name: "HTTP", ...monitorRow, monitor_type: "API" },
+  ]);
+});
+
+afterAll(async () => {
+  await knex.destroy();
+});
+
+describe("a status sent for one minute on a NONE monitor that copies its last manual status", () => {
+  it("reaches every later copy, the next scheduled run, the cache and alerting (#949)", async () => {
+    await insertRows("none", copies(0, 9, "UP"));
+
+    await patchMinute("none", 3, { status: "DEGRADED" });
+
+    expect(await readRows("none")).toEqual([...copies(0, 2, "UP"), direct(3, "DEGRADED"), ...copies(4, 9, "DEGRADED")]);
+    const [monitor] = await GetMonitorsParsed({ tag: "none" });
+    expect(await new NoneCall(monitor as unknown as NoneMonitor).execute()).toMatchObject({ status: "DEGRADED" });
+    const cached = setCache.mock.calls.find(([key]) => key.endsWith(":last_status"));
+    expect(cached?.[1]).toMatchObject({ timestamp: at(9), status: "DEGRADED" });
+    expect(alertingQueue.push.mock.calls).toEqual([["none", at(3), "DEGRADED"]]);
+  });
+
+  it("changes only that minute when the body has only a latency", async () => {
+    await insertRows("none", copies(0, 5, "UP"));
+
+    await patchMinute("none", 2, { latency: 500 });
+
+    expect(await readRows("none")).toEqual([...copies(0, 1, "UP"), direct(2, "UP", 500), ...copies(3, 5, "UP")]);
+  });
+
+  it("stops at the next direct manual write", async () => {
+    await insertRows("none", [...copies(0, 5, "UP"), direct(6, "DOWN"), ...copies(7, 9, "DOWN")]);
+
+    await patchMinute("none", 3, { status: "DEGRADED" });
+
+    expect(await readRows("none")).toEqual([
+      ...copies(0, 2, "UP"),
+      direct(3, "DEGRADED"),
+      ...copies(4, 5, "DEGRADED"),
+      direct(6, "DOWN"),
+      ...copies(7, 9, "DOWN"),
+    ]);
+  });
+
+  it("stops at a direct manual write that kept the older raw_status", async () => {
+    const old: Row = [6, "DOWN", "MANUAL", "UP", 10];
+    await insertRows("none", [...copies(0, 5, "UP"), old, ...copies(7, 9, "DOWN")]);
+
+    await patchMinute("none", 3, { status: "DEGRADED" });
+
+    expect(await readRows("none")).toEqual([
+      ...copies(0, 2, "UP"),
+      direct(3, "DEGRADED"),
+      ...copies(4, 5, "DEGRADED"),
+      old,
+      ...copies(7, 9, "DOWN"),
+    ]);
+  });
+
+  it("rewrites the default fill", async () => {
+    await insertRows("none", [fill(0, "UP"), fill(1, "UP"), fill(2, "UP")]);
+
+    await patchMinute("none", 0, { status: "DOWN" });
+
+    expect(await readRows("none")).toEqual([direct(0, "DOWN"), ...copies(1, 2, "DOWN")]);
+  });
+
+  it("carries again when the same minute gets another status", async () => {
+    await insertRows("none", copies(0, 4, "UP"));
+
+    await patchMinute("none", 1, { status: "DOWN" });
+    await patchMinute("none", 1, { status: "DEGRADED" });
+
+    expect(await readRows("none")).toEqual([copy(0, "UP"), direct(1, "DEGRADED"), ...copies(2, 4, "DEGRADED")]);
+  });
+
+  it("keeps incident and maintenance rows and other monitors", async () => {
+    const incident: Row = [2, "DOWN", "INCIDENT", "UP", 10];
+    const maintenance: Row = [3, "MAINTENANCE", "MAINTENANCE", "UP", 10];
+    await insertRows("none", [copy(0, "UP"), copy(1, "UP"), incident, maintenance, copy(4, "UP")]);
+    await insertRows("other", copies(0, 4, "UP"));
+
+    await patchMinute("none", 0, { status: "DEGRADED" });
+
+    expect(await readRows("none")).toEqual([
+      direct(0, "DEGRADED"),
+      copy(1, "DEGRADED"),
+      incident,
+      maintenance,
+      copy(4, "DEGRADED"),
+    ]);
+    expect(await readRows("other")).toEqual(copies(0, 4, "UP"));
+  });
+
+  it.each([
+    ["a NONE monitor without the option", "plain"],
+    ["a monitor of another type", "http"],
+  ])("changes only that minute on %s", async (_, tag) => {
+    await insertRows(tag, [copy(0, "UP"), fill(1, "UP"), copy(2, "UP")]);
+
+    await patchMinute(tag, 0, { status: "DOWN" });
+
+    expect(await readRows(tag)).toEqual([direct(0, "DOWN"), fill(1, "UP"), copy(2, "UP")]);
+  });
+});
+
+describe("a range write on a NONE monitor that copies its last manual status", () => {
+  const onlyTheRange = [...copies(0, 1, "UP"), direct(2, "DOWN"), direct(3, "DOWN"), ...copies(4, 6, "UP")];
+
+  it("changes only the range through the API", async () => {
+    await insertRows("none", copies(0, 6, "UP"));
+
+    await patch(monitorData.PATCH, "none", { start_ts: at(2), end_ts: at(3), status: "DOWN", latency: 10 });
+
+    expect(await readRows("none")).toEqual(onlyTheRange);
+  });
+
+  it("changes only the range through the dashboard", async () => {
+    await insertRows("none", copies(0, 6, "UP"));
+
+    await dashboardRange("none", 2, 3, "DOWN");
+
+    expect(await readRows("none")).toEqual(onlyTheRange);
+  });
+
+  it("changes only one minute for a range shorter than a minute", async () => {
+    await insertRows("none", copies(0, 3, "UP"));
+
+    await patch(monitorData.PATCH, "none", { start_ts: at(1), end_ts: at(1) + 30, status: "DOWN", latency: 10 });
+
+    expect(await readRows("none")).toEqual([copy(0, "UP"), direct(1, "DOWN"), ...copies(2, 3, "UP")]);
+  });
+});

@@ -129,14 +129,17 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
     latency = 0;
   }
 
-  await UpdateMonitoringData({
-    monitor_tag: monitorTag,
-    start: timestamp,
-    end: timestamp,
-    newStatus: status,
-    type: GC.MANUAL,
-    latency: latency,
-  });
+  await UpdateMonitoringData(
+    {
+      monitor_tag: monitorTag,
+      start: timestamp,
+      end: timestamp,
+      newStatus: status,
+      type: GC.MANUAL,
+      latency: latency,
+    },
+    body.status !== undefined,
+  );
 
   // Fetch the updated data
   const updatedData = await db.getMonitoringDataAt(monitorTag, timestamp);

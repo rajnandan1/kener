@@ -404,6 +404,7 @@
         "tags": ["Monitor Data"],
         "operationId": "upsertMonitorDataPoint",
         "summary": "Upsert one monitor data point",
+        "description": "On a None monitor with \"Override with last known status\", a status in the body also replaces the later minutes that the monitor filled in by itself, up to the next manual write.",
         "requestBody": {
           "required": true,
           "content": {
