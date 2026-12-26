@@ -59,7 +59,7 @@ When an alert's failure threshold is reached:
 
 **7. Send Notifications**
 
-- All configured triggers receive TRIGGERED notification
+- Configured triggers that are switched on receive TRIGGERED notification
 - Email, Slack, Discord, Webhook as configured
 - Users see incident on status page
 
@@ -93,7 +93,7 @@ When the alert resolves:
 
 **5. Send Notifications**
 
-- All configured triggers receive RESOLVED notification
+- Configured triggers that are switched on receive RESOLVED notification
 - Status page updated to show resolution
 
 ## Incident Title Format {#incident-title}
@@ -335,7 +335,7 @@ When incident is auto-created:
 
 **TRIGGERED Notification Sent:**
 
-- To all triggers configured on the alert
+- To the alert's triggers that are switched on
 - Includes alert details
 - Uses configured templates
 - Variable: `is_triggered = true`
@@ -344,7 +344,7 @@ When incident is auto-resolved:
 
 **RESOLVED Notification Sent:**
 
-- To same triggers
+- To the triggers that are switched on at that time
 - Includes resolution details and duration
 - Uses configured templates
 - Variable: `is_resolved = true`

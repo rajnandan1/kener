@@ -120,13 +120,13 @@ async function sendAlertNotifications(
   const triggers = await GetTriggersByMonitorAlertConfigId(monitor_alerts_configured.id);
 
   for (let i = 0; i < triggers.length; i++) {
-    const trigger = triggers[i];
+    const { id, name } = triggers[i];
 
     // One failing trigger must not keep the others from being notified.
     try {
-      // Read the status now: the switch can change while an earlier trigger is still sending.
-      // A trigger with a NULL status counts as active, as on its page in the dashboard.
-      if ((await db.getTriggerByID(trigger.id))?.trigger_status === "INACTIVE") continue;
+      // Use the trigger as it is now: an earlier send can take long.
+      const trigger = await db.getTriggerByID(id);
+      if (!trigger || trigger.trigger_status === "INACTIVE") continue;
 
       // Fetch trigger template
       const triggerMetaParsed = JSON.parse(trigger.trigger_meta) as TriggerMeta;
@@ -170,7 +170,7 @@ async function sendAlertNotifications(
         throw new Error("Unsupported trigger type for testing");
       }
     } catch (error) {
-      console.error(`Error sending alert notification with trigger ${trigger.name}:`, error);
+      console.error(`Error sending alert notification with trigger ${name}:`, error);
     }
   }
 }
