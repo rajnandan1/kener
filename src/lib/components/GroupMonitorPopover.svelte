@@ -1,5 +1,6 @@
 <script lang="ts">
   import { browser } from "$app/environment";
+  import { page } from "$app/state";
   import type { Snippet } from "svelte";
   import { Button, buttonVariants } from "$lib/components/ui/button/index.js";
   import * as Drawer from "$lib/components/ui/drawer/index.js";
@@ -75,10 +76,12 @@
       >
         <Lock class="size-4 shrink-0" aria-hidden="true" />
         <span>
-          {$t("%count private monitors.", { count: String(hiddenCount) })}
-          <a class="underline underline-offset-2" href={clientResolver(resolve, "/account/signin")}
-            >{$t("Sign in to see them.")}</a
-          >
+          {$t("Private monitors (%count)", { count: String(hiddenCount) })}
+          {#if !page.data?.loggedInUser}
+            <a class="underline underline-offset-2" href={clientResolver(resolve, "/account/signin")}
+              >{$t("Sign in to see them.")}</a
+            >
+          {/if}
         </span>
       </div>
     {/if}

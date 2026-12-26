@@ -46,6 +46,8 @@
     "Incident Updates": "インシデントの最新情報",
     "Incidents": "事件",
     "Included Monitors (%count)": "Included Monitors (%count)",
+    "Private monitors (%count)": "非公開モニター (%count)",
+    "Sign in to see them.": "表示するにはサインインしてください。",
     "INVESTIGATING": "INVESTIGATING",
     "Last Updated": "最終更新日",
     "Latency": "レイテンシー",

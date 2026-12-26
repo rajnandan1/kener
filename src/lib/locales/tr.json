@@ -46,6 +46,8 @@
     "Incident Updates": "Olay Güncellemeleri",
     "Incidents": "Olaylar",
     "Included Monitors (%count)": "Included Monitors (%count)",
+    "Private monitors (%count)": "Özel Monitörler (%count)",
+    "Sign in to see them.": "Görmek için giriş yapın.",
     "INVESTIGATING": "ARAŞTIRILIYOR",
     "Last Updated": "Son Güncelleme",
     "Latency": "Gecikme",
