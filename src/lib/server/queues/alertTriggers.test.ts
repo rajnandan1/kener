@@ -163,6 +163,17 @@ describe("an alert with several triggers", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
+  it("sends nothing through a trigger that is switched off while an earlier one sends", async () => {
+    vi.stubGlobal("fetch", async (url: string) => {
+      sentTo(url);
+      await setStatus("INACTIVE", "Discord");
+      return new Response("ok");
+    });
+
+    await check("DOWN");
+    expect(sentTo.mock.calls.flat()).toEqual(["https://slack.example"]);
+  });
+
   it("notifies a trigger whose status is NULL", async () => {
     await setStatus(null, "Slack");
 

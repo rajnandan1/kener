@@ -121,11 +121,13 @@ async function sendAlertNotifications(
 
   for (let i = 0; i < triggers.length; i++) {
     const trigger = triggers[i];
-    // A trigger with a NULL status counts as active, as on its page in the dashboard.
-    if (trigger.trigger_status === "INACTIVE") continue;
 
     // One failing trigger must not keep the others from being notified.
     try {
+      // Read the status now: the switch can change while an earlier trigger is still sending.
+      // A trigger with a NULL status counts as active, as on its page in the dashboard.
+      if ((await db.getTriggerByID(trigger.id))?.trigger_status === "INACTIVE") continue;
+
       // Fetch trigger template
       const triggerMetaParsed = JSON.parse(trigger.trigger_meta) as TriggerMeta;
       // Handle only email for now
