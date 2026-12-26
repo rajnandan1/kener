@@ -97,6 +97,19 @@ describe("NoneCall with the last known status", () => {
     expect(await statusAt(3)).toBeNull();
   });
 
+  // For example an API monitor with one corrected minute, then changed to NONE.
+  it("does not bring back a manual status that newer check rows replaced", async () => {
+    await insertRows([
+      [0, "DOWN", "MANUAL"],
+      [1, "UP", "REALTIME"],
+      [2, "UP", "REALTIME"],
+      [3, "DEGRADED", "INCIDENT"],
+      [60, "DOWN", "MANUAL"],
+    ]);
+
+    expect(await statusAt(4)).toBeNull();
+  });
+
   it("copies nothing while the option is off, and the newest manual status when it is on again", async () => {
     await insertRows([
       [0, "DOWN", "MANUAL"],
