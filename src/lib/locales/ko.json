@@ -46,6 +46,8 @@
     "Incident Updates": "사고 업데이트",
     "Incidents": "사건",
     "Included Monitors (%count)": "Included Monitors (%count)",
+    "Private monitors (%count)": "비공개 모니터 (%count)",
+    "Sign in to see them.": "보려면 로그인하세요.",
     "INVESTIGATING": "INVESTIGATING",
     "Last Updated": "마지막 업데이트",
     "Latency": "숨어 있음",

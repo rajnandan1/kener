@@ -46,6 +46,8 @@
     "Incident Updates": "事件更新",
     "Incidents": "事件",
     "Included Monitors (%count)": "包括的監控項 (%count)",
+    "Private monitors (%count)": "私人監控項 (%count)",
+    "Sign in to see them.": "登入後即可查看。",
     "INVESTIGATING": "調查中",
     "Last Updated": "最後更新",
     "Latency": "延遲",

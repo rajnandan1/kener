@@ -47,6 +47,8 @@
     "Incident Updates": "Оновлення інцидентів",
     "Incidents": "Інциденти",
     "Included Monitors (%count)": "Включені монітори (%count)",
+    "Private monitors (%count)": "Приватні монітори (%count)",
+    "Sign in to see them.": "Увійдіть, щоб побачити їх.",
     "INVESTIGATING": "ДОСЛІДЖЕННЯ",
     "Last Updated": "Останнє оновлення",
     "Latency": "Затримка",
