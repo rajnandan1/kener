@@ -1,5 +1,7 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRawSnippet } from "svelte";
+import { get } from "svelte/store";
+import { availableLocalesList, i18n } from "$lib/stores/i18n";
 import { render } from "vitest-browser-svelte";
 import CopyButton from "./CopyButton.svelte";
 
@@ -18,12 +20,14 @@ describe("CopyButton", () => {
     }
   });
 
-  beforeEach(() => {
+  beforeEach(async () => {
     vi.restoreAllMocks();
+    await i18n.loadTranslations("en");
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    i18n.reset();
   });
 
   it("copies the text prop and shows the copied state on click", async () => {
@@ -68,7 +72,25 @@ describe("CopyButton", () => {
     await expect.element(screen.getByRole("button")).toHaveAccessibleName("Copy");
   });
 
+  it.each(availableLocalesList)("uses the public $code labels before and after copying", async ({ code }) => {
+    await i18n.loadTranslations(code);
+    const { translations, currentLocale } = get(i18n);
+    expect(currentLocale).toBe(code);
+    expect(translations.Copy?.trim()).toBeTruthy();
+    expect(translations.Copied?.trim()).toBeTruthy();
+    const screen = await render(CopyButton, { text: "example" });
+    const button = screen.getByRole("button");
+    await expect.element(button).toHaveAccessibleName(translations.Copy);
+    vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    await button.click();
+    await expect.element(button).toHaveAccessibleName(translations.Copied);
+    await vi.advanceTimersByTimeAsync(1000);
+    await expect.element(button).toHaveAccessibleName(translations.Copy);
+  });
+
   it("keeps a descriptive public title as the accessible name", async () => {
+    await i18n.loadTranslations("fr");
     const screen = await render(CopyButton, { text: "example", title: "Copy badge link" });
     await expect.element(screen.getByRole("button", { name: "Copy badge link" })).toBeVisible();
   });

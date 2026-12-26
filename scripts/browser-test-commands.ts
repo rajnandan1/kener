@@ -18,7 +18,8 @@ const mockBadgeImages: BrowserCommand<[], void> = async ({ provider, page, frame
   }
 
   const origin = new URL((await frame()).url()).origin;
-  const matches = (url: URL) => url.origin === origin && /^\/badge\/_\/(status|uptime|latency)$/.test(url.pathname);
+  const matches = (url: URL) =>
+    url.origin === origin && /^\/badge\/(?:_|safe-tag)\/(status|uptime|latency)$/.test(url.pathname);
   const handler: BadgeImageRoute["handler"] = async (route) => {
     const request = route.request();
     if (request.method() !== "GET" || request.resourceType() !== "image") {

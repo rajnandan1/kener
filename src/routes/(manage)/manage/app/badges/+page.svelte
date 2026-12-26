@@ -20,9 +20,10 @@
   import type { SiteDataTransformed } from "$lib/server/controllers/siteDataController";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
-  import { availableLocalesList } from "$lib/stores/i18n";
+  import { availableLocalesList, translateForLocale } from "$lib/stores/i18n";
   // Monitors state
   let monitors = $state<MonitorRecord[]>([]);
+  let defaultLocale = $state("en");
   let activatedLocales = $state<{ code: string; name: string }[]>([]);
   let loading = $state(true);
 
@@ -50,6 +51,8 @@
     metric: "average" as "average" | "maximum" | "minimum",
     locale: ""
   });
+
+  const statusLocale = $derived(badgeConfig.locale || defaultLocale);
 
   // Preview state
   let previewKey = $state(0);
@@ -103,29 +106,19 @@
     return queryString ? `${baseUrl}?${queryString}` : baseUrl;
   });
 
-  // Markdown snippet
-  const markdownSnippet = $derived.by(() => {
-    if (!badgeUrl) return "";
+  // Only status badges accept a locale. The other endpoints use fixed metric names.
+  const badgeAlt = $derived.by(() => {
     const monitor = monitors.find((m) => m.tag === badgeConfig.tag);
-    const altText = monitor
-      ? `${monitor.name} ${$adminT(badgeConfig.badgeType === "status" ? "Status" : badgeConfig.badgeType === "uptime" ? "Uptime" : "Latency")}`
-      : $adminT(
-          badgeConfig.badgeType === "status" ? "Status" : badgeConfig.badgeType === "uptime" ? "Uptime" : "Latency"
-        );
-    return `![${altText}](${badgeUrl})`;
+    const typeLabel =
+      badgeConfig.badgeType === "status"
+        ? translateForLocale(statusLocale, "Status", defaultLocale)
+        : badgeConfig.badgeType === "uptime"
+          ? "Uptime"
+          : "Latency";
+    return monitor ? `${monitor.name} ${typeLabel}` : typeLabel;
   });
-
-  // HTML snippet
-  const htmlSnippet = $derived.by(() => {
-    if (!badgeUrl) return "";
-    const monitor = monitors.find((m) => m.tag === badgeConfig.tag);
-    const altText = monitor
-      ? `${monitor.name} ${$adminT(badgeConfig.badgeType === "status" ? "Status" : badgeConfig.badgeType === "uptime" ? "Uptime" : "Latency")}`
-      : $adminT(
-          badgeConfig.badgeType === "status" ? "Status" : badgeConfig.badgeType === "uptime" ? "Uptime" : "Latency"
-        );
-    return `<img src="${badgeUrl}" alt="${altText}" />`;
-  });
+  const markdownSnippet = $derived(badgeUrl ? `![${badgeAlt}](${badgeUrl})` : "");
+  const htmlSnippet = $derived(badgeUrl ? `<img src="${badgeUrl}" alt="${badgeAlt}" />` : "");
 
   async function fetchMonitors() {
     try {
@@ -162,9 +155,12 @@
         body: JSON.stringify({ action: "getAllSiteData" })
       });
       const result = await response.json();
-      if (!result.error && result.i18n?.locales) {
+      if (!result.error && result.i18n) {
+        defaultLocale = result.i18n.defaultLocale || "en";
         const selectedCodes = new Set(
-          result.i18n.locales.filter((l: { selected: boolean }) => l.selected).map((l: { code: string }) => l.code)
+          (result.i18n.locales ?? [])
+            .filter((l: { selected: boolean }) => l.selected)
+            .map((l: { code: string }) => l.code)
         );
         activatedLocales = availableLocalesList.filter((l) => selectedCodes.has(l.code));
       }
@@ -264,15 +260,15 @@
                   <Label for="badge-locale">{$adminT("Language")}</Label>
                   <Select.Root
                     type="single"
-                    value={badgeConfig.locale || "en"}
+                    value={statusLocale}
                     onValueChange={(v) => {
-                      if (v) badgeConfig.locale = v === "en" ? "" : v;
+                      if (v) badgeConfig.locale = v === defaultLocale ? "" : v;
                     }}
                   >
                     <Select.Trigger id="badge-locale" class="w-full">
                       {displayLanguage({
-                        code: badgeConfig.locale || "en",
-                        name: activatedLocales.find((l) => l.code === (badgeConfig.locale || "en"))?.name || "English"
+                        code: statusLocale,
+                        name: activatedLocales.find((l) => l.code === statusLocale)?.name || statusLocale
                       })}
                     </Select.Trigger>
                     <Select.Content>

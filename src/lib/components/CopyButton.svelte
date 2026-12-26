@@ -6,7 +6,7 @@
   import { UseClipboard } from "$lib/hooks/use-clipboard.svelte.js";
   import Check from "@lucide/svelte/icons/check";
   import type { Snippet } from "svelte";
-  import { i18n, t } from "$lib/stores/i18n";
+  import { t } from "$lib/stores/i18n";
 
   interface Props {
     variant?: "default" | "destructive" | "outline" | "secondary" | "ghost" | "link";
@@ -23,7 +23,7 @@
   const clipboard = new UseClipboard({ delay: 1000 });
 
   const iconOnly = $derived(size === "icon" || size === "icon-sm" || !children);
-  const copyLabel = $derived(adminActive ? $adminT("Copy") : title?.trim() || $i18n.translations.Copy || "Copy");
+  const copyLabel = $derived(adminActive ? $adminT("Copy") : title?.trim() || $t("Copy"));
   const copiedLabel = $derived(adminActive ? $adminT("Copied") : $t("Copied"));
 
   async function handleClick() {

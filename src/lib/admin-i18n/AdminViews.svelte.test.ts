@@ -38,6 +38,7 @@ beforeEach(() => {
               locales: [
                 { code: "pl", selected: true },
                 { code: "en", selected: true },
+                { code: "fr", selected: true },
               ],
             },
             dateAndTimeFormat: { datePlusTime: "PPp", dateOnly: "PP", timeOnly: "HH:mm" },
@@ -113,7 +114,7 @@ describe("administrative language review regressions", () => {
       ["uptime", "Dostępność", "Uptime"],
       ["latency", "Opóźnienie", "Latency"],
     ] as const)(
-      "keeps the %s badge path technical while localizing labels and generated alt text",
+      "localizes %s controls without changing the generated HTML or Markdown when switching panel languages",
       async (type, polishLabel, englishLabel) => {
         const screen = await render(Harness, { view: "badges" });
         await expect.element(screen.getByLabelText("Adres URL odznaki", { exact: true })).toBeInTheDocument();
@@ -131,25 +132,61 @@ describe("administrative language review regressions", () => {
             expect(image.naturalWidth).toBeGreaterThan(0);
           });
         };
-        const path = () => new URL((document.querySelector("#badge-url") as HTMLInputElement).value).pathname;
-        await vi.waitFor(() => expect(path()).toBe("/badge/_/" + type));
-        await expect
-          .element(screen.getByLabelText("HTML", { exact: true }))
-          .toHaveValue(expect.stringContaining('alt="' + polishLabel + '"'));
+        const url = location.origin + "/badge/_/" + type;
+        const expectEmbeds = async () => {
+          expect((document.querySelector("#badge-url") as HTMLInputElement).value).toBe(url);
+          await expect
+            .element(screen.getByLabelText("HTML", { exact: true }))
+            .toHaveValue(`<img src="${url}" alt="${englishLabel}" />`);
+          await expect
+            .element(screen.getByLabelText("Markdown", { exact: true }))
+            .toHaveValue(`![${englishLabel}](${url})`);
+        };
+        await expectEmbeds();
         await expectLoadedPreview("Podgląd odznaki");
         await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), "en");
         await expect.element(screen.getByLabelText("Badge Type", { exact: true })).toHaveTextContent(englishLabel);
-        expect(path()).toBe("/badge/_/" + type);
-        await expect
-          .element(screen.getByLabelText("HTML", { exact: true }))
-          .toHaveValue(expect.stringContaining('alt="' + englishLabel + '"'));
+        await expectEmbeds();
         await expectLoadedPreview("Badge preview");
         await userEvent.selectOptions(screen.getByRole("combobox", { name: "Panel language" }), "pl");
         await expect.element(screen.getByLabelText("Typ odznaki", { exact: true })).toHaveTextContent(polishLabel);
-        expect(path()).toBe("/badge/_/" + type);
+        await expectEmbeds();
         await expectLoadedPreview("Podgląd odznaki");
       },
     );
+
+    it("uses the public default and explicit badge language for both snippets, preserving the monitor name", async () => {
+      const screen = await render(Harness, { view: "badges" });
+      const choose = async (label: string, option: string) => {
+        await screen.getByLabelText(label, { exact: true }).click();
+        await page.getByRole("option", { name: option, exact: true }).click();
+      };
+      const expectSnippets = async (suffix: string, alt: string) => {
+        const url = location.origin + "/badge/safe-tag/" + suffix;
+        await expect
+          .element(screen.getByLabelText("HTML", { exact: true }))
+          .toHaveValue(`<img src="${url}" alt="Save ${alt}" />`);
+        await expect.element(screen.getByLabelText("Markdown", { exact: true })).toHaveValue(`![Save ${alt}](${url})`);
+      };
+      await expect.element(screen.getByLabelText("Język", { exact: true })).toHaveTextContent("polski");
+      await choose("Monitor", "Save");
+      await expectSnippets("status", "Status");
+      await choose("Język", "angielski");
+      await expectSnippets("status?locale=en", "Status");
+      await choose("Język", "francuski");
+      await expectSnippets("status?locale=fr", "Statut");
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), "en");
+      await expect.element(screen.getByLabelText("Language", { exact: true })).toHaveTextContent("French");
+      await expectSnippets("status?locale=fr", "Statut");
+      await choose("Badge Type", "Uptime");
+      await expectSnippets("uptime", "Uptime");
+      await choose("Badge Type", "Latency");
+      await expectSnippets("latency", "Latency");
+      await choose("Badge Type", "Status");
+      await expectSnippets("status?locale=fr", "Statut");
+      await choose("Language", "Polish");
+      await expectSnippets("status", "Status");
+    });
   });
 
   it("uses the selected public language for date previews, independently of the panel language", async () => {
