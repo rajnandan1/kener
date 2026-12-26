@@ -27,8 +27,8 @@
         status history, uptime, and alert evaluation until you change it. Scheduled runs copy a future status from its
         minute on, unless an incident or a maintenance takes that minute. A manual status that a default or check status
         replaced does not come back. A status sent with the API for one past minute also replaces the minutes after it,
-        up to your next manual write. Minutes with an incident or a maintenance do not change. A range write changes
-        only its range.
+        up to your next manual write. Minutes with an incident or a maintenance do not change. A range write does not
+        replace the minutes after it, but if it is the newest manual status, scheduled runs copy its last minute.
       </p>
     </div>
   </div>

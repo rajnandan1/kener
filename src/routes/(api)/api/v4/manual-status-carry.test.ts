@@ -351,6 +351,22 @@ describe("a status sent for one minute on a NONE monitor that copies its last ma
     expect(await readRows("other")).toEqual(copies(0, 4, "UP"));
   });
 
+  it.each(["INCIDENT", "MAINTENANCE"])("keeps a %s row when the body has only a latency (#1010)", async (type) => {
+    const overlay = (minute: number): Row => [minute, "DEGRADED", type, "UP", 10];
+    await insertRows("none", [direct(0, "UP"), overlay(1), overlay(2), overlay(3)]);
+
+    await patchMinute("none", 2, { latency: 50 });
+
+    expect(await readRows("none")).toEqual([direct(0, "UP"), overlay(1), [2, "DEGRADED", type, "UP", 50], overlay(3)]);
+    const [monitor] = await GetMonitorsParsed({ tag: "none" });
+    expect(await new NoneCall(monitor as unknown as NoneMonitor).execute(at(4))).toMatchObject({ status: "UP" });
+
+    // A status in the body still makes the minute a manual write.
+    await patchMinute("none", 3, { status: "DOWN" });
+
+    expect((await readRows("none"))[3]).toEqual(direct(3, "DOWN", 10));
+  });
+
   it.each([
     ["a NONE monitor without the option", "plain"],
     ["a monitor of another type", "http"],
