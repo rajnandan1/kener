@@ -7,6 +7,7 @@ vi.mock("$lib/server/db/db", () => ({
     getMonitorsByTag: vi.fn(),
     getMonitors: vi.fn().mockResolvedValue([]),
     getStatusCountsByIntervalGroupedByMonitor: vi.fn(),
+    getStatusCountsForLastN: vi.fn(),
   },
 }));
 
@@ -23,6 +24,8 @@ import {
   CreateMonitor,
   CreateUpdateMonitor,
   GetStatusCountsByIntervalGroupedByMonitor,
+  IsUptimeAtLeastXPercent,
+  IsUptimeLessThanXPercent,
   MaskMonitorSecrets,
   mergeLatestMonitoringWithSslCache,
   RestoreMonitorSecrets,
@@ -412,5 +415,32 @@ describe("GetStatusCountsByIntervalGroupedByMonitor cache", () => {
 
     expect(mockedDb.getStatusCountsByIntervalGroupedByMonitor).toHaveBeenCalledOnce();
     expect(result).toEqual(freshRows);
+  });
+});
+
+describe("uptime alerts compare the exact uptime, not the displayed one", () => {
+  const check = async (up: number, down: number, threshold: number) => {
+    mockedDb.getStatusCountsForLastN.mockResolvedValue({
+      countOfUp: up,
+      countOfDown: down,
+      countOfDegraded: 0,
+      countOfMaintenance: 0,
+    } as never);
+    return {
+      below: await IsUptimeLessThanXPercent("api", up + down, threshold, "", ""),
+      atLeast: await IsUptimeAtLeastXPercent("api", up + down, threshold, "", ""),
+    };
+  };
+
+  it("sees 1998 of 1999 (displayed as 99.95) as below 99.95", async () => {
+    expect(await check(1998, 1, 99.95)).toEqual({ below: true, atLeast: false });
+  });
+
+  it("sees 57 of 100 as at least 57", async () => {
+    expect(await check(57, 43, 57)).toEqual({ below: false, atLeast: true });
+  });
+
+  it("is neither below nor at least for a window without counted checks", async () => {
+    expect(await check(0, 0, 99)).toEqual({ below: false, atLeast: false });
   });
 });

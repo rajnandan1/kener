@@ -25,7 +25,8 @@
       <p class="text-muted-foreground text-sm">
         On each scheduled run, reuse the last manual status (created using the API) so this monitor keeps that state in
         status history, uptime, and alert evaluation until you change it. A status sent with the API for one past minute
-        also replaces the minutes after it, up to your next manual write. A range write changes only its range.
+        also replaces the minutes after it, up to your next manual write. Minutes with an incident or a maintenance do
+        not change. A range write changes only its range.
       </p>
     </div>
   </div>

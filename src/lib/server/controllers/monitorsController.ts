@@ -6,7 +6,7 @@ import {
   GetNowTimestampUTCInMs,
   MatchStoredHeaders,
   MASKED_SECRET,
-  UnparsePercentage,
+  EvaluateUptimeFormulas,
   UptimeCalculator,
 } from "../tool.js";
 import { getCache, setCache } from "../cache/cache.js";
@@ -912,8 +912,20 @@ export const CalculateUptimeForLastNRows = async (
   denominatorStr: string,
 ): Promise<number> => {
   const statusCounts = await db.getStatusCountsForLastN(tag, lastX);
-  const uptime = UptimeCalculator([statusCounts], numeratorStr, denominatorStr);
-  return UnparsePercentage(uptime.uptime);
+  const [numerator, denominator] = EvaluateUptimeFormulas(
+    {
+      up: statusCounts.countOfUp,
+      degraded: statusCounts.countOfDegraded,
+      down: statusCounts.countOfDown,
+      maintenance: statusCounts.countOfMaintenance,
+    },
+    numeratorStr,
+    denominatorStr,
+  );
+  if (denominator === 0) return NaN;
+  // Not the displayed uptime, which has 4 decimals. 10 decimals removes the float error (57 / 100 * 100 is
+  // 56.99999999999999) and still separates a ratio from a 4-decimal value in windows of up to a million checks.
+  return Number(((numerator / denominator) * 100).toFixed(10));
 };
 
 export const IsUptimeAtLeastXPercent = async (
