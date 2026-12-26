@@ -25,7 +25,7 @@ export default function signInReturnPath(searchParams: URLSearchParams): string 
   try {
     // The parser removes "." and ".." segments, so the checks below see the path that the browser asks for.
     const url = new URL(next, SITE);
-    // SvelteKit matches a route on the decoded path: /account/%6Cogout signs out.
+    // SvelteKit matches a route on the decoded path, so /account/%76erify is /account/verify.
     const path = decodeURI(url.pathname);
     const base = process.env.KENER_BASE_PATH || "";
 
@@ -34,7 +34,8 @@ export default function signInReturnPath(searchParams: URLSearchParams): string 
       !path.includes("//") &&
       !/[\x00-\x1f\x7f\\]/.test(path) &&
       (path === base || path.startsWith(`${base}/`)) &&
-      // Sign-in would loop and logout would sign the visitor out again. "/account" alone can be a status page.
+      // Some GET pages below /account/ change state: an invitation link signs the visitor out.
+      // "/account" alone can be a status page.
       !path.startsWith(`${base}/account/`);
 
     return isPageOfThisSite ? url.pathname + url.search + url.hash : dashboard;
