@@ -411,7 +411,8 @@ export const GetPageDashboardData = async (
     const groupData = monitor.type_data as GroupMonitorTypeData;
     if (!groupData?.monitors || !Array.isArray(groupData.monitors)) continue;
 
-    allGroupMembersByTag[monitor.tag] = groupData.monitors.map((member) => member.tag);
+    // The API accepts a member without a tag, which the database query cannot bind.
+    allGroupMembersByTag[monitor.tag] = groupData.monitors.map((member) => member.tag).filter(Boolean);
     monitorGroupMemberDisplayByTag[monitor.tag] = ResolveGroupMemberDisplay(groupData.memberDisplay);
   }
 

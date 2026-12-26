@@ -14,10 +14,12 @@ export const SplitGroupMembers = (
 ): GroupMemberLists => {
   const visible: Record<string, string[]> = {};
   const hiddenCountByTag: Record<string, number> = {};
+  // MySQL matches tags without case, so a member saved as "Secret-A" is the hidden monitor "secret-a".
+  const hidden = new Set([...hiddenTags].map((tag) => tag.toLowerCase()));
   for (const [groupTag, members] of Object.entries(membersByTag)) {
-    visible[groupTag] = members.filter((tag) => !hiddenTags.has(tag));
-    const hiddenCount = members.length - visible[groupTag].length;
-    if (hiddenCount > 0) hiddenCountByTag[groupTag] = hiddenCount;
+    visible[groupTag] = members.filter((tag) => !hidden.has(tag.toLowerCase()));
+    // Always an own number: a group tagged "constructor" would otherwise read Object.prototype.
+    hiddenCountByTag[groupTag] = members.length - visible[groupTag].length;
   }
   return { membersByTag: visible, hiddenCountByTag };
 };

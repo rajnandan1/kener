@@ -74,7 +74,8 @@ export const load: PageServerLoad = async ({ params, parent }) => {
   let groupMemberDisplay: GroupMemberDisplay | undefined;
   if (monitor.monitor_type === "GROUP") {
     const groupData = monitor.type_data as GroupMonitorTypeData;
-    const memberTags = groupData.monitors.map((m) => m.tag);
+    // The API accepts a member without a tag, which the database query cannot bind.
+    const memberTags = groupData.monitors.map((m) => m.tag).filter(Boolean);
     // A viewer who cannot see hidden monitors gets the count of hidden members, never their tags.
     const hiddenTags =
       parentData.canSeeHiddenMonitors || memberTags.length === 0
