@@ -21,10 +21,9 @@ import {
   CreateMonitorAlertV2,
   GetMonitorAlertConfigs,
   GetTriggersByMonitorAlertConfigId,
-  UpdateMonitorAlertV2Status,
+  ResolveMonitorAlertV2,
 } from "../controllers/monitorAlertConfigController.js";
 import type { IncidentInput } from "../controllers/incidentController.js";
-import { GetMonitorAlertsV2 } from "../controllers/monitorAlertConfigController.js";
 import db from "../db/db.js";
 import { getUnixTime, differenceInSeconds } from "date-fns";
 import { parseDbTimestamp } from "../tool.js";
@@ -185,7 +184,7 @@ const getQueue = () => {
 const addWorker = () => {
   if (worker) return worker;
 
-  worker = q.createWorker(getQueue(), async (job: Job): Promise<void> => {
+  worker = q.createWorker(getQueue(), async function evaluate(job: Job): Promise<void> {
     const { monitor_name, monitor_tag, numerator, denominator, status, monitor_alerts_configured } =
       job.data as JobData;
     const siteData = await GetAllSiteData();
@@ -195,6 +194,11 @@ const addWorker = () => {
       const alertValue = monitor_alerts_configured.alert_value;
       const failureThreshold = monitor_alerts_configured.failure_threshold;
       const successThreshold = monitor_alerts_configured.success_threshold;
+
+      // Get the alert of this specific monitor + config combination. Read it before the checks: an evaluation changes
+      // the alert only if no other one changed it since.
+      const latestAlert = await db.getLatestMonitorAlertV2(monitor_alerts_configured.id, monitor_tag);
+      let activeAlert = latestAlert?.alert_status === GC.TRIGGERED ? latestAlert : undefined;
 
       // Determine if monitor is affected based on alert type
       let isAffected = false;
@@ -216,21 +220,12 @@ const addWorker = () => {
         return;
       }
 
-      // Get existing alerts for this specific monitor + config combination
-      let alertsExisting = await GetMonitorAlertsV2({
-        config_id: monitor_alerts_configured.id,
-        monitor_tag: monitor_tag,
-        alert_status: GC.TRIGGERED,
-      });
-      let activeAlert = null;
-      if (alertsExisting.length > 0) {
-        activeAlert = alertsExisting[0];
-      }
-
       if (isAffected) {
         // Trigger alert if not already active for this monitor
         if (!activeAlert) {
-          activeAlert = await CreateMonitorAlertV2(monitor_alerts_configured.id, monitor_tag);
+          activeAlert = await CreateMonitorAlertV2(monitor_alerts_configured.id, monitor_tag, latestAlert?.id ?? 0);
+          // Another evaluation created the alert, and that one notifies
+          if (!activeAlert) return;
           if (monitor_alerts_configured.create_incident === GC.YES) {
             let newIncidentNumber = await createNewIncident(
               activeAlert,
@@ -240,11 +235,28 @@ const addWorker = () => {
             );
             //update alert with incident number
             if (newIncidentNumber && newIncidentNumber.incident_id > 0) {
-              activeAlert = await AddIncidentToAlert(activeAlert.id, newIncidentNumber.incident_id);
+              const { incident_id } = newIncidentNumber;
+              if (!(await db.addIncidentToAlert(activeAlert.id, incident_id, GC.TRIGGERED))) {
+                // The alert was resolved while its incident was created, so nothing closed the incident. Close it before
+                // the alert points to it, so that the evaluation that resolved the alert cannot close it too.
+                const resolvedAlert = await db.getMonitorAlertV2ById(activeAlert.id);
+                if (resolvedAlert) {
+                  await closeIncident(
+                    { ...resolvedAlert, incident_id },
+                    monitor_alerts_configured,
+                    monitor_name,
+                    monitor_tag,
+                  );
+                }
+                await AddIncidentToAlert(activeAlert.id, incident_id);
+              }
+              activeAlert = { ...activeAlert, incident_id };
             }
           }
           // Send triggered alert notifications
           await sendAlertNotifications(activeAlert, monitor_alerts_configured, templateSiteVars, monitor_tag);
+          // A parallel evaluation of newer data may have found no alert to resolve yet
+          await evaluate(job);
         }
       } else {
         // Resolve any existing alert
@@ -268,7 +280,9 @@ const addWorker = () => {
           }
 
           //resolve the alert
-          activeAlert = await UpdateMonitorAlertV2Status(activeAlert.id, GC.RESOLVED);
+          activeAlert = await ResolveMonitorAlertV2(activeAlert.id);
+          // Another evaluation resolved the alert, and that one notifies
+          if (!activeAlert) return;
 
           // If alert has an incident, add closure comment
           if (activeAlert.incident_id) {
@@ -277,6 +291,8 @@ const addWorker = () => {
 
           // Send resolution notifications
           await sendAlertNotifications(activeAlert, monitor_alerts_configured, templateSiteVars, monitor_tag);
+          // A parallel evaluation of newer data may have found the alert still active
+          await evaluate(job);
         }
       }
     } catch (error) {

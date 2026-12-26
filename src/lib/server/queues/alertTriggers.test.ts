@@ -47,19 +47,35 @@ const knex = (db as unknown as { knex: Knex }).knex;
 const TAG = "api";
 let minute = 0;
 
+/** Stores a result for the next minute. */
+const store = async (status: string) => {
+  minute += 60;
+  await knex("monitoring_data").insert({
+    monitor_tag: TAG,
+    timestamp: minute,
+    status,
+    latency: 10,
+    type: "REALTIME",
+  });
+  return minute;
+};
 /** Stores one result per minute and evaluates the alerts after each one, like monitorResponseQueue. */
 const check = async (...statuses: string[]) => {
   for (const status of statuses) {
-    minute += 60;
-    await knex("monitoring_data").insert({
-      monitor_tag: TAG,
-      timestamp: minute,
-      status,
-      latency: 10,
-      type: "REALTIME",
-    });
-    await alertingQueue.push(TAG, minute, status);
+    await alertingQueue.push(TAG, await store(status), status);
   }
+};
+const addTrigger = async (name: string, trigger_type: string, meta: Record<string, unknown>) => {
+  await db.createNewTrigger({
+    name,
+    trigger_type,
+    trigger_status: "ACTIVE",
+    trigger_meta: JSON.stringify(meta),
+    trigger_desc: "",
+  } as never);
+  // PostgreSQL does not return the id of an insert.
+  const { id } = await knex("triggers").where({ name }).first();
+  return id;
 };
 const alertStatuses = async () => (await knex("monitor_alerts_v2").orderBy("id")).map((alert) => alert.alert_status);
 
@@ -90,19 +106,6 @@ afterAll(async () => {
 
 describe("an alert with several triggers", () => {
   const sentTo = vi.fn();
-
-  const addTrigger = async (name: string, trigger_type: string, meta: Record<string, unknown>) => {
-    await db.createNewTrigger({
-      name,
-      trigger_type,
-      trigger_status: "ACTIVE",
-      trigger_meta: JSON.stringify(meta),
-      trigger_desc: "",
-    } as never);
-    // PostgreSQL does not return the id of an insert.
-    const { id } = await knex("triggers").where({ name }).first();
-    return id;
-  };
 
   beforeEach(async () => {
     sendEmail.mockReset();
@@ -190,5 +193,108 @@ describe("an alert with several triggers", () => {
     expect(await alertStatuses()).toEqual(["RESOLVED"]);
     expect(sentTo).not.toHaveBeenCalled();
     expect(sendEmail).not.toHaveBeenCalled();
+  });
+});
+
+describe("several evaluations of one monitor at the same time", () => {
+  type AlertWrite = "insertMonitorAlertV2" | "updateMonitorAlertV2Status" | "addIncidentToAlert";
+
+  /** Stores two results and evaluates them in parallel. Both evaluations reach `write` before one of them does it. */
+  const checkTwice = async (status: string, write: AlertWrite) => {
+    const original = db[write] as (...args: unknown[]) => Promise<unknown>;
+    let arrived = 0;
+    let release = () => {};
+    const both = new Promise<void>((resolve) => (release = resolve));
+    const spy = vi.spyOn(db, write).mockImplementation((async (...args: unknown[]) => {
+      if (++arrived === 2) release();
+      await both;
+      return await original(...args);
+    }) as never);
+    const timestamps = [await store(status), await store(status)];
+    await Promise.all(timestamps.map((ts) => alertingQueue.push(TAG, ts, status)));
+    spy.mockRestore();
+  };
+  /** Stores a result and evaluates it. `meanwhile` runs when that evaluation has decided to do `write`. */
+  const checkDuring = async (status: string, write: AlertWrite, meanwhile: () => Promise<void>) => {
+    const original = db[write] as (...args: unknown[]) => Promise<unknown>;
+    const spy = vi.spyOn(db, write).mockImplementationOnce((async (...args: unknown[]) => {
+      await meanwhile();
+      return await original(...args);
+    }) as never);
+    await check(status);
+    spy.mockRestore();
+  };
+  const sent = () => sendEmail.mock.calls.map(([, , variables]) => variables.alert_status);
+  const incidentStates = async () => (await knex("incidents").orderBy("id")).map((incident) => incident.state);
+  const commentStates = async () => (await knex("incident_comments").orderBy("id")).map((comment) => comment.state);
+
+  beforeEach(async () => {
+    for (const table of ["incident_comments", "incident_monitors", "incidents"]) await knex(table).del();
+    sendEmail.mockReset();
+    await CreateMonitorAlertConfig({
+      monitor_tags: [TAG],
+      alert_for: "STATUS",
+      alert_value: "DOWN",
+      failure_threshold: 1,
+      success_threshold: 1,
+      create_incident: "YES",
+      trigger_ids: [
+        await addTrigger("Mail", "email", { to: "ops@example.com", from: "", email_subject: "s", email_body: "b" }),
+      ],
+    });
+  });
+
+  it("creates one alert with one message and one incident", async () => {
+    await checkTwice("DOWN", "insertMonitorAlertV2");
+
+    expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+    expect(sent()).toEqual(["TRIGGERED"]);
+    expect(await incidentStates()).toEqual(["INVESTIGATING"]);
+  });
+
+  it("resolves the alert with one message and one closure comment", async () => {
+    await check("DOWN");
+    await checkTwice("UP", "updateMonitorAlertV2Status");
+
+    expect(await alertStatuses()).toEqual(["RESOLVED"]);
+    expect(sent()).toEqual(["TRIGGERED", "RESOLVED"]);
+    expect(await incidentStates()).toEqual(["RESOLVED"]);
+    expect(await commentStates()).toEqual(["INVESTIGATING", "RESOLVED"]);
+  });
+
+  it("resolves an alert that is created after the recovery was evaluated", async () => {
+    await checkDuring("DOWN", "insertMonitorAlertV2", () => check("UP"));
+
+    expect(await alertStatuses()).toEqual(["RESOLVED"]);
+    expect(sent()).toEqual(["TRIGGERED", "RESOLVED"]);
+    expect(await incidentStates()).toEqual(["RESOLVED"]);
+  });
+
+  it("creates an alert for a failure that was evaluated before the recovery was stored", async () => {
+    await check("DOWN");
+    await checkDuring("UP", "updateMonitorAlertV2Status", () => check("DOWN"));
+
+    expect(await alertStatuses()).toEqual(["RESOLVED", "TRIGGERED"]);
+    expect(sent()).toEqual(["TRIGGERED", "RESOLVED", "TRIGGERED"]);
+    expect(await incidentStates()).toEqual(["RESOLVED", "INVESTIGATING"]);
+  });
+
+  it("creates no second alert when the first one is already resolved", async () => {
+    await checkDuring("DOWN", "insertMonitorAlertV2", () => check("DOWN", "UP"));
+
+    expect(await alertStatuses()).toEqual(["RESOLVED"]);
+    expect(sent()).toEqual(["TRIGGERED", "RESOLVED"]);
+    expect(await incidentStates()).toEqual(["RESOLVED"]);
+  });
+
+  it("closes an incident whose alert was resolved while the incident was created", async () => {
+    await checkDuring("DOWN", "addIncidentToAlert", () => check("UP"));
+
+    expect(await alertStatuses()).toEqual(["RESOLVED"]);
+    expect(sent().sort()).toEqual(["RESOLVED", "TRIGGERED"]);
+    expect(await incidentStates()).toEqual(["RESOLVED"]);
+    expect(await commentStates()).toEqual(["INVESTIGATING", "RESOLVED"]);
+    const { id } = await knex("incidents").first();
+    expect((await knex("monitor_alerts_v2").first()).incident_id).toBe(id);
   });
 });

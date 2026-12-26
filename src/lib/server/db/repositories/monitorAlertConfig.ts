@@ -473,27 +473,56 @@ export class MonitorAlertConfigRepository extends BaseRepository {
   // ============ Monitor Alerts V2 CRUD ============
 
   /**
-   * Insert a new monitor alert v2 record
+   * Insert a new monitor alert v2 record, unless this config and monitor already got one with an id above `latestId`.
+   * Returns undefined when it inserted nothing. Of several parallel calls with the same `latestId`, one inserts.
    */
-  async insertMonitorAlertV2(data: MonitorAlertV2Insert): Promise<MonitorAlertV2Record> {
+  async insertMonitorAlertV2(data: MonitorAlertV2Insert, latestId: number): Promise<MonitorAlertV2Record | undefined> {
     const dbType = GetDbType();
+    const { config_id, monitor_tag = null } = data;
     const insertData: Record<string, unknown> = {
-      config_id: data.config_id,
-      monitor_tag: data.monitor_tag || null,
+      config_id,
+      monitor_tag,
       incident_id: data.incident_id || null,
       alert_status: data.alert_status,
       created_at: this.knex.fn.now(),
       updated_at: this.knex.fn.now(),
     };
 
-    if (dbType === "postgresql") {
-      const [record] = await this.knex("monitor_alerts_v2").insert(insertData).returning("*");
+    if (dbType === "sqlite") {
+      // One statement, not a transaction. The two bundles of the production process have a connection each, and
+      // better-sqlite3 blocks the event loop while it waits for a lock. So a transaction that one bundle has open
+      // could not commit while the other waits for it, and the other would fail with SQLITE_BUSY.
+      const [record] = await this.knex.raw(
+        `INSERT INTO monitor_alerts_v2 (config_id, monitor_tag, incident_id, alert_status, created_at, updated_at)
+        SELECT monitor_alerts_id, monitor_tag, ?, ?, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP
+        FROM monitor_alerts_config_monitors
+        WHERE monitor_alerts_id = ? AND monitor_tag = ?
+          AND NOT EXISTS (SELECT 1 FROM monitor_alerts_v2 WHERE config_id = ? AND monitor_tag = ? AND id > ?)
+        RETURNING *`,
+        [data.incident_id || null, data.alert_status, config_id, monitor_tag, config_id, monitor_tag, latestId],
+      );
       return record;
-    } else {
-      const [id] = await this.knex("monitor_alerts_v2").insert(insertData);
-      const record = await this.knex("monitor_alerts_v2").where({ id }).first();
-      return record as MonitorAlertV2Record;
     }
+
+    return await this.knex.transaction(
+      async (trx) => {
+        // Calls for the same config and monitor run one at a time. Keep this the first statement.
+        const link = { monitor_alerts_id: config_id, monitor_tag };
+        if (!(await trx("monitor_alerts_config_monitors").where(link).forUpdate().first())) return undefined;
+        const newer = trx("monitor_alerts_v2").where({ config_id, monitor_tag }).andWhere("id", ">", latestId);
+        if (await newer.first()) return undefined;
+
+        if (dbType === "postgresql") {
+          const [record] = await trx("monitor_alerts_v2").insert(insertData).returning("*");
+          return record;
+        }
+        const [id] = await trx("monitor_alerts_v2").insert(insertData);
+        return await trx("monitor_alerts_v2").where({ id }).first();
+      },
+      // With REPEATABLE READ, MariaDB (innodb_snapshot_isolation) refuses the insert when the config or the monitor was
+      // edited after the read above. A locking read instead locks the gap, and two monitors would deadlock on it.
+      { isolationLevel: "read committed" },
+    );
   }
 
   /**
@@ -511,13 +540,19 @@ export class MonitorAlertConfigRepository extends BaseRepository {
   }
 
   /**
-   * Update alert status by ID
+   * Update alert status by ID, with `fromStatus` only while the alert has that status
    */
-  async updateMonitorAlertV2Status(id: number, alertStatus: MonitorAlertStatusType): Promise<number> {
-    return await this.knex("monitor_alerts_v2").where({ id }).update({
-      alert_status: alertStatus,
-      updated_at: this.knex.fn.now(),
-    });
+  async updateMonitorAlertV2Status(
+    id: number,
+    alertStatus: MonitorAlertStatusType,
+    fromStatus?: MonitorAlertStatusType,
+  ): Promise<number> {
+    return await this.knex("monitor_alerts_v2")
+      .where({ id, ...(fromStatus && { alert_status: fromStatus }) })
+      .update({
+        alert_status: alertStatus,
+        updated_at: this.knex.fn.now(),
+      });
   }
 
   /**
@@ -525,6 +560,19 @@ export class MonitorAlertConfigRepository extends BaseRepository {
    */
   async getMonitorAlertV2ById(id: number): Promise<MonitorAlertV2Record | undefined> {
     return await this.knex("monitor_alerts_v2").where({ id }).first();
+  }
+
+  /**
+   * Get the active (TRIGGERED) alert of a config and monitor, or the newest resolved one when none is active
+   */
+  async getLatestMonitorAlertV2(configId: number, monitorTag: string): Promise<MonitorAlertV2Record | undefined> {
+    return await this.knex("monitor_alerts_v2")
+      .where({ config_id: configId, monitor_tag: monitorTag })
+      .orderBy([
+        { column: "alert_status", order: "desc" }, // TRIGGERED sorts after RESOLVED
+        { column: "id", order: "desc" },
+      ])
+      .first();
   }
 
   /**
@@ -635,13 +683,15 @@ export class MonitorAlertConfigRepository extends BaseRepository {
   }
 
   /**
-   * Add incident ID to an alert
+   * Add incident ID to an alert, with `whileStatus` only while the alert has that status
    */
-  async addIncidentToAlert(alertId: number, incidentId: number): Promise<number> {
-    return await this.knex("monitor_alerts_v2").where({ id: alertId }).update({
-      incident_id: incidentId,
-      updated_at: this.knex.fn.now(),
-    });
+  async addIncidentToAlert(alertId: number, incidentId: number, whileStatus?: MonitorAlertStatusType): Promise<number> {
+    return await this.knex("monitor_alerts_v2")
+      .where({ id: alertId, ...(whileStatus && { alert_status: whileStatus }) })
+      .update({
+        incident_id: incidentId,
+        updated_at: this.knex.fn.now(),
+      });
   }
 
   /**
