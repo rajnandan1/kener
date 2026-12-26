@@ -12,7 +12,7 @@ import {
   IncidentCreateAlertMarkdown,
   ClosureCommentAlertMarkdown,
   IsUptimeLessThanXPercent,
-  IsUptimeGreaterThanXPercent,
+  IsUptimeAtLeastXPercent,
 } from "../controllers/controller.js";
 import type { MonitorSettings, MonitorAlertConfigRecord, MonitorAlertV2Record, TriggerMeta } from "../types/db.js";
 import { GetMonitorsParsed } from "../controllers/controller.js";
@@ -122,46 +122,51 @@ async function sendAlertNotifications(
   for (let i = 0; i < triggers.length; i++) {
     const trigger = triggers[i];
 
-    // Fetch trigger template
-    const triggerMetaParsed = JSON.parse(trigger.trigger_meta) as TriggerMeta;
-    // Handle only email for now
-    if (trigger.trigger_type === "email") {
-      const toAddresses = triggerMetaParsed.to
-        .trim()
-        .split(",")
-        .map((addr) => addr.trim())
-        .filter((addr) => addr.length > 0);
-      if (toAddresses.length === 0) {
-        continue;
+    // One failing trigger must not keep the others from being notified.
+    try {
+      // Fetch trigger template
+      const triggerMetaParsed = JSON.parse(trigger.trigger_meta) as TriggerMeta;
+      // Handle only email for now
+      if (trigger.trigger_type === "email") {
+        const toAddresses = triggerMetaParsed.to
+          .trim()
+          .split(",")
+          .map((addr) => addr.trim())
+          .filter((addr) => addr.length > 0);
+        if (toAddresses.length === 0) {
+          continue;
+        }
+        await sendEmail(
+          triggerMetaParsed.email_body,
+          triggerMetaParsed.email_subject,
+          { ...templateAlertVars, ...templateSiteVars },
+          toAddresses,
+          triggerMetaParsed.from,
+        );
+      } else if (trigger.trigger_type === "webhook") {
+        await sendWebhook(
+          triggerMetaParsed.webhook_body,
+          { ...templateAlertVars, ...templateSiteVars },
+          triggerMetaParsed.url,
+          JSON.stringify(triggerMetaParsed.headers),
+        );
+      } else if (trigger.trigger_type === "discord") {
+        await sendDiscord(
+          triggerMetaParsed.discord_body,
+          { ...templateAlertVars, ...templateSiteVars },
+          triggerMetaParsed.url,
+        );
+      } else if (trigger.trigger_type === "slack") {
+        await sendSlack(
+          triggerMetaParsed.slack_body,
+          { ...templateAlertVars, ...templateSiteVars },
+          triggerMetaParsed.url,
+        );
+      } else {
+        throw new Error("Unsupported trigger type for testing");
       }
-      await sendEmail(
-        triggerMetaParsed.email_body,
-        triggerMetaParsed.email_subject,
-        { ...templateAlertVars, ...templateSiteVars },
-        toAddresses,
-        triggerMetaParsed.from,
-      );
-    } else if (trigger.trigger_type === "webhook") {
-      await sendWebhook(
-        triggerMetaParsed.webhook_body,
-        { ...templateAlertVars, ...templateSiteVars },
-        triggerMetaParsed.url,
-        JSON.stringify(triggerMetaParsed.headers),
-      );
-    } else if (trigger.trigger_type === "discord") {
-      await sendDiscord(
-        triggerMetaParsed.discord_body,
-        { ...templateAlertVars, ...templateSiteVars },
-        triggerMetaParsed.url,
-      );
-    } else if (trigger.trigger_type === "slack") {
-      await sendSlack(
-        triggerMetaParsed.slack_body,
-        { ...templateAlertVars, ...templateSiteVars },
-        triggerMetaParsed.url,
-      );
-    } else {
-      throw new Error("Unsupported trigger type for testing");
+    } catch (error) {
+      console.error(`Error sending alert notification with trigger ${trigger.name}:`, error);
     }
   }
 }
@@ -198,8 +203,8 @@ const addWorker = () => {
       } else if (typeOfConfig === GC.UPTIME) {
         isAffected = await IsUptimeLessThanXPercent(
           monitor_tag,
-          parseFloat(alertValue),
           failureThreshold,
+          parseFloat(alertValue),
           numerator,
           denominator,
         );
@@ -245,13 +250,10 @@ const addWorker = () => {
           } else if (typeOfConfig === GC.LATENCY) {
             isUp = await db.consecutivelyLatencyLessThan(monitor_tag, parseFloat(alertValue), successThreshold);
           } else if (typeOfConfig === GC.UPTIME) {
-            isUp = await IsUptimeGreaterThanXPercent(
-              monitor_tag,
-              parseFloat(alertValue),
-              successThreshold,
-              numerator,
-              denominator,
-            );
+            const isUptimeBack = (lastX: number) =>
+              IsUptimeAtLeastXPercent(monitor_tag, lastX, parseFloat(alertValue), numerator, denominator);
+            // The uptime of a window without counted checks is NaN: not below the value, but not back either.
+            isUp = (await isUptimeBack(failureThreshold)) && (await isUptimeBack(successThreshold));
           } else {
             isUp = false;
           }
