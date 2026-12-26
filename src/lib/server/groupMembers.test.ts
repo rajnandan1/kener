@@ -1,35 +1,47 @@
-import { describe, expect, it } from "vitest";
-import { SplitGroupMembers } from "./groupMembers";
+import { describe, expect, it, vi } from "vitest";
+import { GroupMembersForViewer, MemberTags, SplitGroupMembers } from "./groupMembers";
+
+const row = (tag: string, is_hidden = "NO") => ({ tag, is_hidden });
+
+describe("MemberTags", () => {
+  it("keeps each non-empty string tag once", () => {
+    const tags = ["api", 7, true, { name: "x" }, ["db"], "", undefined, "api"];
+    expect(MemberTags({ monitors: [null, "db", ...tags.map((tag) => ({ tag }))] })).toEqual(["api"]);
+  });
+
+  it.each([null, undefined, {}, { monitors: "api" }, { monitors: { tag: "api" } }])("is empty for %j", (typeData) => {
+    expect(MemberTags(typeData)).toEqual([]);
+  });
+});
 
 describe("SplitGroupMembers", () => {
-  it("removes hidden tags and counts them per group", () => {
-    const result = SplitGroupMembers(
-      { web: ["api", "secret-a", "db", "secret-b"], other: ["secret-a"] },
-      new Set(["secret-a", "secret-b"]),
-    );
-    expect(result.membersByTag).toEqual({ web: ["api", "db"], other: [] });
-    expect(result.hiddenCountByTag).toEqual({ web: 2, other: 1 });
+  it("keeps visible monitors, counts hidden ones and drops the rest", () => {
+    const result = SplitGroupMembers({ web: ["api", "secret-a", "SECRET-A", "gone"], other: ["secret-a"] }, [
+      row("api"),
+      row("secret-a", "YES"),
+    ]);
+    expect(result.membersByTag).toEqual({ web: ["api"], other: [] });
+    expect(result.hiddenCountByTag).toEqual({ web: 1, other: 1 });
   });
 
-  it("keeps every member and reports no counts when nothing is hidden", () => {
-    const result = SplitGroupMembers({ web: ["api", "db"] }, new Set());
-    expect(result.membersByTag).toEqual({ web: ["api", "db"] });
-    expect(result.hiddenCountByTag).toEqual({ web: 0 });
-  });
-
-  it("writes its own count for a group tagged like an Object property", () => {
-    const result = SplitGroupMembers({ constructor: ["api"] }, new Set());
+  it("treats a group and a member tagged like an Object property as any other", () => {
+    const result = SplitGroupMembers({ constructor: ["toString"] }, []);
+    expect(result.membersByTag["constructor"]).toEqual([]);
     expect(result.hiddenCountByTag["constructor"]).toBe(0);
   });
+});
 
-  it("removes a hidden member saved with a different case", () => {
-    const result = SplitGroupMembers({ web: ["Secret-A", "api"] }, new Set(["secret-a"]));
-    expect(result.membersByTag).toEqual({ web: ["api"] });
-    expect(result.hiddenCountByTag).toEqual({ web: 1 });
+describe("GroupMembersForViewer", () => {
+  it("sends every tag, without a query, to a viewer who can see hidden monitors", async () => {
+    const getMonitors = vi.fn();
+    const result = await GroupMembersForViewer({ web: ["api", "gone"] }, true, getMonitors);
+    expect(result).toEqual({ membersByTag: { web: ["api", "gone"] }, hiddenCountByTag: { web: 0 } });
+    expect(getMonitors).not.toHaveBeenCalled();
   });
 
-  it("never returns a hidden tag", () => {
-    const result = SplitGroupMembers({ web: ["secret"] }, new Set(["secret"]));
-    expect(JSON.stringify(result)).not.toContain("secret");
+  it("does not query for groups without members", async () => {
+    const getMonitors = vi.fn();
+    await GroupMembersForViewer({ web: [] }, false, getMonitors);
+    expect(getMonitors).not.toHaveBeenCalled();
   });
 });

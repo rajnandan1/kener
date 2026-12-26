@@ -2,7 +2,7 @@ import db from "../db/db.js";
 import { GetMinuteStartNowTimestampUTC, BeginningOfMinute, BeginningOfDay } from "../tool.js";
 import { GetPageByPathWithMonitors, GetLatestMonitoringDataAllActive } from "./controller.js";
 import { GetMonitors, GetMonitorsParsed } from "./monitorsController.js";
-import { SplitGroupMembers } from "../groupMembers.js";
+import { GroupMembersForViewer, MemberTags } from "../groupMembers.js";
 import { GetStatusSummary, GetStatusBgColor, ResolveGroupMemberDisplay } from "../../clientTools";
 
 import type {
@@ -409,23 +409,12 @@ export const GetPageDashboardData = async (
     if (monitor.monitor_type !== "GROUP") continue;
 
     const groupData = monitor.type_data as GroupMonitorTypeData;
-    if (!groupData?.monitors || !Array.isArray(groupData.monitors)) continue;
-
-    // The API accepts a member without a tag, which the database query cannot bind.
-    allGroupMembersByTag[monitor.tag] = groupData.monitors.map((member) => member.tag).filter(Boolean);
-    monitorGroupMemberDisplayByTag[monitor.tag] = ResolveGroupMemberDisplay(groupData.memberDisplay);
+    allGroupMembersByTag[monitor.tag] = MemberTags(groupData);
+    monitorGroupMemberDisplayByTag[monitor.tag] = ResolveGroupMemberDisplay(groupData?.memberDisplay);
   }
 
-  // A viewer who cannot see hidden monitors gets a count of the hidden members, not their tags.
-  const allMemberTags = [...new Set(Object.values(allGroupMembersByTag).flat())];
-  const hiddenMemberTags =
-    layoutData.canSeeHiddenMonitors || allMemberTags.length === 0
-      ? new Set<string>()
-      : new Set((await GetMonitors({ tags: allMemberTags, is_hidden: "YES" })).map((m) => m.tag));
-  const { membersByTag: monitorGroupMembersByTag, hiddenCountByTag: monitorGroupHiddenCountByTag } = SplitGroupMembers(
-    allGroupMembersByTag,
-    hiddenMemberTags,
-  );
+  const { membersByTag: monitorGroupMembersByTag, hiddenCountByTag: monitorGroupHiddenCountByTag } =
+    await GroupMembersForViewer(allGroupMembersByTag, layoutData.canSeeHiddenMonitors, GetMonitors);
 
   return {
     pageStatus,

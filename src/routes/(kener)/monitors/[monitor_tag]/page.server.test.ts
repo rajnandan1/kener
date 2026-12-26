@@ -28,16 +28,40 @@ import { load } from "./+page.server";
 const migrations = import.meta.glob<Knex.Migration>("/migrations/*.ts", { eager: true });
 const knex = (db as unknown as { knex: Knex }).knex;
 
-// An undefined member stands for a member object without a tag, which the API accepts.
-const addMonitor = (tag: string, is_hidden: "YES" | "NO", members?: (string | undefined)[]) =>
+const addMonitor = (tag: string, is_hidden: "YES" | "NO", typeData?: unknown) =>
   db.insertMonitor({
     tag,
     name: tag,
     status: "ACTIVE",
     is_hidden,
-    monitor_type: members ? "GROUP" : "NONE",
-    type_data: members ? JSON.stringify({ monitors: members.map((member) => ({ tag: member, weight: 1 })) }) : null,
+    monitor_type: typeData === undefined ? "NONE" : "GROUP",
+    type_data: typeData === undefined ? null : JSON.stringify(typeData),
   });
+
+const members = (...tags: unknown[]) => ({ monitors: tags.map((tag) => ({ tag, weight: 1 })) });
+
+// One group per row. A group's members are "shown-api" and the row's reference, unless the row has no list.
+const withShown = (...tags: unknown[]) => members("shown-api", ...tags);
+const CASES: { name: string; typeData: unknown; visible?: string[]; hidden?: number }[] = [
+  { name: "the exact hidden tag", typeData: withShown("secret-api"), hidden: 1 },
+  { name: "another case", typeData: withShown("SECRET-API") },
+  { name: "spaces around the tag", typeData: withShown(" secret-api ") },
+  { name: "two tags in one string", typeData: withShown("secret-api,shown-api") },
+  { name: "an accented letter", typeData: withShown("sécret-api") },
+  { name: "a number", typeData: withShown(7) },
+  { name: "true", typeData: withShown(true) },
+  { name: "an object", typeData: withShown({ name: "x" }) },
+  { name: "an array", typeData: withShown(["secret-api"]) },
+  { name: "a null member", typeData: { monitors: [{ tag: "shown-api" }, null] } },
+  { name: "a member without a tag", typeData: withShown(undefined) },
+  { name: "an empty tag", typeData: withShown("") },
+  { name: "a duplicate visible member", typeData: withShown("shown-api") },
+  { name: "an unknown tag", typeData: withShown("no-such-monitor") },
+  { name: "no monitors key", typeData: {}, visible: [] },
+  { name: "monitors as a string", typeData: { monitors: "secret-api" }, visible: [] },
+  { name: "monitors as an object", typeData: { monitors: { tag: "secret-api" } }, visible: [] },
+];
+const groupTag = (index: number) => `case-${index}`;
 
 const loadGroup = async (canSeeHiddenMonitors: boolean, monitor_tag = "group") =>
   (await load({
@@ -50,19 +74,17 @@ const loadGroup = async (canSeeHiddenMonitors: boolean, monitor_tag = "group") =
   } as unknown as Parameters<typeof load>[0])) as { extendedTags: string[]; groupHiddenCount: number };
 
 // A status page that lists one group, read by a viewer who cannot see hidden monitors.
-const loadStatusPage = async (groupTag: string) => {
-  const page_path = `page-${groupTag}`;
+const loadStatusPage = async (tag: string) => {
+  const page_path = `page-${tag}`;
   await knex("pages").where({ page_path }).del();
-  await knex("pages").insert({ page_path, page_title: groupTag, page_header: groupTag });
+  await knex("pages").insert({ page_path, page_title: tag, page_header: tag });
   const { id } = await knex("pages").where({ page_path }).first("id");
-  await knex("pages_monitors").insert({ page_id: id, monitor_tag: groupTag, position: 0 });
+  await knex("pages_monitors").insert({ page_id: id, monitor_tag: tag, position: 0 });
   const layoutData = { canSeeHiddenMonitors: false, eventDisplaySettings: { showInlineEvents: false } };
   return (await GetPageDashboardData(page_path, layoutData as Parameters<typeof GetPageDashboardData>[1]))!;
 };
 
-const isMysql = process.env.TEST_DATABASE_URL?.startsWith("mysql") ?? false;
-
-describe("monitor page of a group with hidden members", () => {
+describe("group pages with hidden members", () => {
   beforeAll(async () => {
     const migrationSource: Knex.MigrationSource<string> = {
       getMigrations: async () => Object.keys(migrations).sort(),
@@ -76,10 +98,9 @@ describe("monitor page of a group with hidden members", () => {
     await addMonitor("shown-api", "NO");
     await addMonitor("secret-api", "YES");
     await addMonitor("secret-db", "YES");
-    await addMonitor("nested", "NO", ["secret-db"]);
-    await addMonitor("group", "NO", ["shown-api", "secret-api", "nested"]);
-    await addMonitor("loose-group", "NO", ["shown-api", undefined]);
-    await addMonitor("case-group", "NO", ["shown-api", "Secret-API"]);
+    await addMonitor("nested", "NO", members("secret-db"));
+    await addMonitor("group", "NO", members("shown-api", "secret-api", "nested"));
+    for (const [index, row] of CASES.entries()) await addMonitor(groupTag(index), "NO", row.typeData);
   }, 60_000);
 
   it("sends no hidden tag to a viewer who cannot see hidden monitors", async () => {
@@ -90,31 +111,31 @@ describe("monitor page of a group with hidden members", () => {
     expect(data.groupHiddenCount).toBe(1);
   });
 
-  it("skips a member without a tag", async () => {
-    const data = await loadGroup(false, "loose-group");
-
-    expect(data.extendedTags).toEqual(["shown-api"]);
-  });
-
-  it("skips a member without a tag on a status page", async () => {
-    const data = await loadStatusPage("loose-group");
-
-    expect(data.monitorGroupMembersByTag["loose-group"]).toEqual(["shown-api"]);
-  });
-
-  // Only MySQL and MariaDB match tags without case, so only they find the hidden monitor.
-  it.runIf(isMysql)("sends no hidden tag saved with a different case", async () => {
-    const page = await loadGroup(false, "case-group");
-    const statusPage = await loadStatusPage("case-group");
-
-    expect(JSON.stringify([page, statusPage])).not.toMatch(/secret-api/i);
-    expect(page.groupHiddenCount).toBe(1);
-  });
-
   it("lists the hidden member for a viewer who can see hidden monitors", async () => {
     const data = await loadGroup(true);
 
     expect(data.extendedTags).toContain("secret-api");
     expect(data.groupHiddenCount).toBe(0);
   });
+
+  describe.each(CASES.map((row, index) => ({ ...row, tag: groupTag(index) })))(
+    "a member list with $name",
+    ({ tag, visible = ["shown-api"], hidden = 0 }) => {
+      it("keeps only visible monitors on the group page", async () => {
+        const data = await loadGroup(false, tag);
+
+        expect(JSON.stringify(data)).not.toMatch(/s[eé]cret/i);
+        expect(data.extendedTags).toEqual(visible);
+        expect(data.groupHiddenCount).toBe(hidden);
+      });
+
+      it("keeps only visible monitors on a status page", async () => {
+        const data = await loadStatusPage(tag);
+
+        expect(JSON.stringify(data)).not.toMatch(/s[eé]cret/i);
+        expect(data.monitorGroupMembersByTag[tag]).toEqual(visible);
+        expect(data.monitorGroupHiddenCountByTag[tag]).toBe(hidden);
+      });
+    },
+  );
 });

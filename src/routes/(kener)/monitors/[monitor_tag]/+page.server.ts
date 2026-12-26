@@ -1,7 +1,7 @@
 import type { PageServerLoad } from "./$types";
 import { error } from "@sveltejs/kit";
 import db from "$lib/server/db/db";
-import { SplitGroupMembers } from "$lib/server/groupMembers";
+import { GroupMembersForViewer, MemberTags } from "$lib/server/groupMembers";
 import {
   GetOngoingIncidentsForMonitorList,
   GetResolvedIncidentsForMonitorList,
@@ -74,17 +74,14 @@ export const load: PageServerLoad = async ({ params, parent }) => {
   let groupMemberDisplay: GroupMemberDisplay | undefined;
   if (monitor.monitor_type === "GROUP") {
     const groupData = monitor.type_data as GroupMonitorTypeData;
-    // The API accepts a member without a tag, which the database query cannot bind.
-    const memberTags = groupData.monitors.map((m) => m.tag).filter(Boolean);
-    // A viewer who cannot see hidden monitors gets the count of hidden members, never their tags.
-    const hiddenTags =
-      parentData.canSeeHiddenMonitors || memberTags.length === 0
-        ? new Set<string>()
-        : new Set((await GetMonitors({ tags: memberTags, is_hidden: "YES" })).map((m) => m.tag));
-    const { membersByTag, hiddenCountByTag } = SplitGroupMembers({ [monitor_tag]: memberTags }, hiddenTags);
+    const { membersByTag, hiddenCountByTag } = await GroupMembersForViewer(
+      { [monitor_tag]: MemberTags(groupData) },
+      parentData.canSeeHiddenMonitors,
+      GetMonitors,
+    );
     extendedTags = membersByTag[monitor_tag];
-    groupHiddenCount = hiddenCountByTag[monitor_tag] || 0;
-    groupMemberDisplay = ResolveGroupMemberDisplay(groupData.memberDisplay);
+    groupHiddenCount = hiddenCountByTag[monitor_tag];
+    groupMemberDisplay = ResolveGroupMemberDisplay(groupData?.memberDisplay);
   }
 
   let maxDays: number = parentData.isMobile
