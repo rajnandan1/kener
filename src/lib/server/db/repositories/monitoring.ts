@@ -447,6 +447,9 @@ export class MonitoringRepository extends BaseRepository {
     type: string,
     latency: number = 0,
     deviation: number = 0,
+    carryForward: boolean = false,
+    // For a write of one minute: the fields to set. A row that exists keeps its value of the other field, unless that is NULL.
+    fields?: ("status" | "latency")[],
   ): Promise<unknown[]> {
     const count = Math.floor((end - start) / 60) + 1;
     const timestamps = Array.from({ length: count }, (_, i) => start + i * 60);
@@ -464,25 +467,94 @@ export class MonitoringRepository extends BaseRepository {
       status: newStatus,
       type,
       latency: generateLatency(),
+      // NULL marks a direct manual write; copies made by the scheduler carry the status they copied (#949).
+      raw_status: null,
     }));
+
+    const setOrKeep = (field: "status" | "latency", value: string | number) =>
+      fields?.includes(field) ? value : this.knex.raw("coalesce(??, ?)", [`monitoring_data.${field}`, value]);
 
     const batchSize = 500;
 
     return await this.knex.transaction(async (trx: KnexType.Transaction) => {
       const results: unknown[] = [];
 
+      // Manual writes of one monitor run one at a time, so a carry cannot overwrite a write that commits during
+      // it (#949). PostgreSQL, MySQL and MariaDB lock the monitor's row. Keep this the first statement, and use only
+      // trx here. On SQLite the web server has one connection, which already runs one transaction at a time. A read
+      // before the first write would only hold a shared lock there, and the scheduler's connection could not commit.
+      if (this.knex.client.config.client !== "better-sqlite3") {
+        await trx("monitors").select("tag").where("tag", monitor_tag).forUpdate();
+      }
+
       for (let i = 0; i < records.length; i += batchSize) {
         const batch = records.slice(i, i + batchSize);
         // Use raw insert with ON CONFLICT to update all fields including latency
-        const result = await trx("monitoring_data")
-          .insert(batch)
-          .onConflict(["monitor_tag", "timestamp"])
-          .merge(["status", "type", "latency"]);
+        const upsert = trx("monitoring_data").insert(batch).onConflict(["monitor_tag", "timestamp"]);
+        const result = await (fields
+          ? upsert.merge({
+              status: setOrKeep("status", newStatus),
+              latency: setOrKeep("latency", latency),
+              type,
+              raw_status: null,
+            })
+          : upsert.merge(["status", "type", "latency", "raw_status"]));
         results.push(result);
       }
 
+      if (carryForward) await this.carryManualStatusForward(trx, monitor_tag, end, newStatus);
+
       return results;
     });
+  }
+
+  /**
+   * Carry a manual status written at `after` over the later rows a NONE monitor filled in by itself
+   * (default-status fill, or a copy of the last manual status), up to the next direct manual write (#949).
+   * A copy has raw_status equal to status. A direct write has raw_status NULL, or a different one on a
+   * row written before direct writes cleared it.
+   */
+  private async carryManualStatusForward(
+    trx: KnexType.Transaction,
+    monitor_tag: string,
+    after: number,
+    status: string,
+  ): Promise<void> {
+    // Locking reads. After a plain read, MariaDB (innodb_snapshot_isolation, on by default since 11.6) refuses
+    // to update a row that the scheduler changed in the meantime.
+    const written = await trx("monitoring_data")
+      .select("latency")
+      .where({ monitor_tag, timestamp: after })
+      .first()
+      .forUpdate();
+    const latency = written?.latency ?? 0;
+    const nextWrite = await trx("monitoring_data")
+      .select("timestamp")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", ">", after)
+      .where("type", GC.MANUAL)
+      .where((direct) => direct.whereNull("raw_status").orWhere("raw_status", "<>", trx.ref("status")))
+      .orderBy("timestamp")
+      .first()
+      .forUpdate();
+    const query = trx("monitoring_data")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", ">", after)
+      // every MANUAL row before the next direct write is a copy
+      .whereIn("type", [GC.DEFAULT_STATUS, GC.MANUAL]);
+    if (nextWrite) query.where("timestamp", "<", nextWrite.timestamp);
+    // Leave out the copies that are already right: PostgreSQL writes a new version of each row that an UPDATE matches.
+    // MySQL and MariaDB skip unchanged rows by themselves, and their <> would treat "down" and "DOWN" as equal.
+    if (this.knex.client.config.client !== "mysql2") {
+      query.where((stale) =>
+        stale
+          .where("type", "<>", GC.MANUAL)
+          .orWhere("status", "<>", status)
+          .orWhere("latency", "<>", latency)
+          .orWhereNull("latency"),
+      );
+    }
+    await query.update({ status, latency, type: GC.MANUAL, raw_status: status, error_message: null });
   }
 
   async deleteMonitorDataByTag(tag?: string, start?: number, end?: number, status?: MonitoringStatus): Promise<number> {

@@ -129,8 +129,21 @@ export const InsertMonitoringData = async (data: MonitoringDataInput): Promise<M
   });
 };
 
-export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Promise<unknown[]> => {
+// `sent` is for a write of one minute: the fields that the request has. A row that exists keeps its value of the other
+// field. It is not part of `data`, which the dashboard passes through from the client.
+export const UpdateMonitoringData = async (
+  data: UpdateMonitoringDataInput,
+  sent?: ("status" | "latency")[],
+): Promise<unknown[]> => {
   const end = GetMinuteStartTimestampUTC(data.end);
+  // A NONE monitor that copies its last manual status forward: a status sent for a past minute must reach
+  // the rows the scheduler already filled in after it, or the newer copies keep the old status (#949).
+  // A range write changes only its range.
+  let carry = false;
+  if (sent?.includes("status")) {
+    const [monitor] = await GetMonitorsParsed({ tag: data.monitor_tag, monitor_type: "NONE" });
+    carry = !!monitor?.type_data?.overrideWithLastKnownStatus;
+  }
   const result = await db.updateMonitoringData(
     data.monitor_tag,
     GetMinuteStartTimestampUTC(data.start),
@@ -139,6 +152,8 @@ export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Pro
     data.type,
     data.latency ?? 0,
     data.deviation ?? 0,
+    carry,
+    sent,
   );
 
   const latestData = await db.getLatestMonitoringData(data.monitor_tag);
@@ -148,7 +163,8 @@ export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Pro
   // Manual samples reach alerting: a NONE monitor has no other trigger for evaluation.
   // Best-effort: the rows are committed, so a queue outage must not fail the write.
   try {
-    await alertingQueue.push(data.monitor_tag, end, data.newStatus);
+    const stored = await db.getMonitoringDataAt(data.monitor_tag, end);
+    await alertingQueue.push(data.monitor_tag, end, stored?.status ?? data.newStatus);
   } catch (err) {
     console.error(`Failed to enqueue alert evaluation for ${data.monitor_tag} after MANUAL data write:`, err);
   }
