@@ -352,19 +352,18 @@ export class MonitorAlertConfigRepository extends BaseRepository {
   }
 
   /**
-   * Replace all monitors for an alert config (remove old, add new). The row of a monitor that stays is not touched:
+   * Replace all monitors for an alert config (remove old, add new). The row of a monitor that stays is kept:
    * insertMonitorAlertV2 creates no alert without it. It is also not inserted again: on MySQL and MariaDB, an ignored
    * insert still locks the row, and two parallel saves could deadlock with insertMonitorAlertV2.
+   * Keep the delete before the read. Of several parallel saves, the one that deletes last then sees which of its
+   * monitors are missing, so the config never ends without a monitor.
    */
   async replaceAlertConfigMonitors(alertConfigId: number, monitorTags: string[]): Promise<void> {
+    await this.knex("monitor_alerts_config_monitors")
+      .where({ monitor_alerts_id: alertConfigId })
+      .whereNotIn("monitor_tag", monitorTags)
+      .del();
     const current = await this.getAlertConfigMonitorTags(alertConfigId);
-    const removed = current.filter((tag) => !monitorTags.includes(tag));
-    if (removed.length > 0) {
-      await this.knex("monitor_alerts_config_monitors")
-        .where({ monitor_alerts_id: alertConfigId })
-        .whereIn("monitor_tag", removed)
-        .del();
-    }
     await this.addMonitorsToAlertConfig(
       alertConfigId,
       monitorTags.filter((tag) => !current.includes(tag)),

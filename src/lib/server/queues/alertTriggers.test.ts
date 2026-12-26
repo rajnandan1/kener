@@ -94,8 +94,10 @@ beforeAll(async () => {
   });
   await knex("site_data").del();
   await seedSiteData(knex);
-  await knex("monitors").where({ tag: TAG }).del();
-  await db.insertMonitor({ tag: TAG, name: "API", status: "ACTIVE", monitor_type: "API", cron: "* * * * *" } as never);
+  for (const tag of [TAG, "web"]) {
+    await knex("monitors").where({ tag }).del();
+    await db.insertMonitor({ tag, name: tag, status: "ACTIVE", monitor_type: "API", cron: "* * * * *" } as never);
+  }
 });
 
 beforeEach(async () => {
@@ -332,14 +334,6 @@ describe("several evaluations of one monitor at the same time", () => {
 
   it("keeps the link to a monitor that stays when the config is saved", async () => {
     const links = knex("monitor_alerts_config_monitors").where({ monitor_alerts_id: configId }).orderBy("monitor_tag");
-    await knex("monitors").where({ tag: "web" }).del();
-    await db.insertMonitor({
-      tag: "web",
-      name: "Web",
-      status: "ACTIVE",
-      monitor_type: "API",
-      cron: "* * * * *",
-    } as never);
     await links.clone().update({ created_at: "2020-01-02 03:04:05" });
     const [link] = await links.clone();
 
@@ -348,16 +342,23 @@ describe("several evaluations of one monitor at the same time", () => {
     expect(saved.map(({ monitor_tag }) => monitor_tag)).toEqual([TAG, "web"]);
     expect(saved[0]).toEqual(link);
 
-    const writes: string[] = [];
+    const inserts: string[] = [];
     const record = ({ sql }: { sql: string }) => {
-      if (/^(insert|update|delete)/i.test(sql) && sql.includes("monitor_alerts_config_monitors")) writes.push(sql);
+      if (/^insert/i.test(sql) && sql.includes("monitor_alerts_config_monitors")) inserts.push(sql);
     };
     knex.on("query", record);
     await UpdateMonitorAlertConfig({ id: configId, monitor_tags: [TAG, "web"] });
     knex.removeListener("query", record);
-    expect(writes).toEqual([]);
+    expect(inserts).toEqual([]);
 
     await UpdateMonitorAlertConfig({ id: configId, monitor_tags: ["web"] });
     expect((await links.clone()).map(({ monitor_tag }) => monitor_tag)).toEqual(["web"]);
+  });
+
+  it("never leaves a config without a monitor after two parallel saves", async () => {
+    await db.replaceAlertConfigMonitors(configId, [TAG, "web"]);
+    await Promise.all([TAG, "web"].map((tag) => db.replaceAlertConfigMonitors(configId, [tag])));
+
+    expect(await db.getAlertConfigMonitorTags(configId)).not.toEqual([]);
   });
 });
