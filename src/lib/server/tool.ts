@@ -151,11 +151,6 @@ const ParseUptime = function (up: number, all: number): string {
   return String(parseFloat(((up / all) * 100).toFixed(4)));
 };
 
-//unparse percentage string to float
-const UnparsePercentage = function (str: string): number {
-  if (str === "-") return NaN;
-  return parseFloat(str);
-};
 const ParsePercentage = function (n: number): string {
   if (isNaN(n)) return "-";
   if (n == 0) {
@@ -508,6 +503,36 @@ function SafeEvaluateExpression(expression: string): number {
   return result;
 }
 
+// The two numbers behind an uptime: the formulas (custom or default) applied to the status counts.
+function EvaluateUptimeFormulas(
+  { up, degraded, down, maintenance }: { up: number; degraded: number; down: number; maintenance: number },
+  numeratorStr?: string,
+  denominatorStr?: string,
+): [numerator: number, denominator: number] {
+  // Default formulas
+  const defaultNumeratorStr = GC.defaultNumeratorStr;
+  const defaultDenominatorStr = GC.defaultDenominatorStr;
+
+  // Use provided formulas or defaults
+  let numFormula = numeratorStr && IsValidUptimeFormula(numeratorStr) ? numeratorStr : defaultNumeratorStr;
+  let denFormula = denominatorStr && IsValidUptimeFormula(denominatorStr) ? denominatorStr : defaultDenominatorStr;
+
+  // Replace variables with their values
+  const replaceVariables = (formula: string): string => {
+    return formula
+      .toLowerCase()
+      .replace(/\bup\b/g, String(up))
+      .replace(/\bdown\b/g, String(down))
+      .replace(/\bdegraded\b/g, String(degraded))
+      .replace(/\bmaintenance\b/g, String(maintenance));
+  };
+
+  const numeratorExpr = replaceVariables(numFormula);
+  const denominatorExpr = replaceVariables(denFormula);
+
+  return [SafeEvaluateExpression(numeratorExpr), SafeEvaluateExpression(denominatorExpr)];
+}
+
 function UptimeCalculator(
   data: TimestampStatusCount[],
   numeratorStr?: string,
@@ -542,29 +567,11 @@ function UptimeCalculator(
     }
   }
 
-  // Default formulas
-  const defaultNumeratorStr = GC.defaultNumeratorStr;
-  const defaultDenominatorStr = GC.defaultDenominatorStr;
-
-  // Use provided formulas or defaults
-  let numFormula = numeratorStr && IsValidUptimeFormula(numeratorStr) ? numeratorStr : defaultNumeratorStr;
-  let denFormula = denominatorStr && IsValidUptimeFormula(denominatorStr) ? denominatorStr : defaultDenominatorStr;
-
-  // Replace variables with their values
-  const replaceVariables = (formula: string): string => {
-    return formula
-      .toLowerCase()
-      .replace(/\bup\b/g, String(up))
-      .replace(/\bdown\b/g, String(down))
-      .replace(/\bdegraded\b/g, String(degraded))
-      .replace(/\bmaintenance\b/g, String(maintenance));
-  };
-
-  const numeratorExpr = replaceVariables(numFormula);
-  const denominatorExpr = replaceVariables(denFormula);
-
-  const numerator = SafeEvaluateExpression(numeratorExpr);
-  const denominator = SafeEvaluateExpression(denominatorExpr);
+  const [numerator, denominator] = EvaluateUptimeFormulas(
+    { up, degraded, down, maintenance },
+    numeratorStr,
+    denominatorStr,
+  );
   return {
     uptime: ParseUptime(numerator, denominator),
     avgLatency: latencyCount > 0 ? ParseLatency(latencySum / latencyCount) : "",
@@ -596,6 +603,7 @@ export {
   parseDbTimestamp,
   IsValidURL,
   UptimeCalculator,
+  EvaluateUptimeFormulas,
   IsValidHTTPMethod,
   GetMinuteStartTimestampUTC,
   GetNowTimestampUTC,
@@ -631,7 +639,6 @@ export {
   ValidateURL,
   GenerateRandomNumber,
   IsValidUptimeFormula,
-  UnparsePercentage,
   GetNowTimestampUTCInMs,
   GenerateRandomHexString,
 };

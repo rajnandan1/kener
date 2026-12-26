@@ -22,7 +22,7 @@ Monitor result -> Alert configuration evaluation -> Alert event -> Trigger deliv
 Each alert event is sent as:
 
 - `TRIGGERED` when failure threshold is reached
-- `RESOLVED` when success threshold is reached
+- `RESOLVED` when success threshold is reached (`UPTIME` alerts have [their own rule](/docs/v4/alerting/alert-configurations#threshold-behavior))
 
 If incident creation is enabled on the configuration, Kener can also create/update incidents from alert events.
 

@@ -25,7 +25,6 @@ import {
   ParsePercentage,
   ParseUptime,
   ReplaceAllOccurrences,
-  UnparsePercentage,
   UptimeCalculator,
   ValidateEmail,
   ValidateIpAddress,
@@ -126,18 +125,12 @@ describe("ParseUptime", () => {
   });
 });
 
-describe("ParsePercentage / UnparsePercentage", () => {
+describe("ParsePercentage", () => {
   it("formats numbers as percentage strings", () => {
     expect(ParsePercentage(NaN)).toBe("-");
     expect(ParsePercentage(0)).toBe("0");
     expect(ParsePercentage(100)).toBe("100");
     expect(ParsePercentage(99.9)).toBe("99.9000");
-  });
-
-  it("parses percentage strings back to numbers", () => {
-    expect(UnparsePercentage("99.9")).toBe(99.9);
-    expect(UnparsePercentage("0")).toBe(0);
-    expect(Number.isNaN(UnparsePercentage("-"))).toBe(true);
   });
 });
 
