@@ -5,6 +5,8 @@ description: "Configure Webhook, Discord, Slack, and Email delivery channels"
 
 Triggers are delivery channels used by alert configurations.
 
+A trigger that is switched off with the **Status** switch on its page receives no alert notifications, neither triggered nor resolved. **Test Trigger** still sends through it.
+
 ## Supported trigger types {#supported-trigger-types}
 
 Runtime currently supports:

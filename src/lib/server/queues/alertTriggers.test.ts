@@ -146,4 +146,38 @@ describe("an alert with several triggers", () => {
     expect(sentTo.mock.calls.flat()).toEqual(["https://slack.example", "https://discord.example"]);
     expect(sendEmail).toHaveBeenCalledTimes(2);
   });
+
+  const setStatus = (trigger_status: string | null, ...names: string[]) =>
+    knex("triggers").whereIn("name", names).update({ trigger_status });
+
+  it("sends nothing through a trigger that is switched off", async () => {
+    await setStatus("INACTIVE", "Mail", "Slack");
+
+    await check("DOWN");
+    expect(sentTo.mock.calls.flat()).toEqual(["https://discord.example"]);
+
+    sentTo.mockReset();
+    await check("UP");
+    expect(await alertStatuses()).toEqual(["RESOLVED"]);
+    expect(sentTo.mock.calls.flat()).toEqual(["https://discord.example"]);
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
+
+  it("notifies a trigger whose status is NULL", async () => {
+    await setStatus(null, "Slack");
+
+    await check("DOWN");
+    expect(sentTo.mock.calls.flat()).toContain("https://slack.example");
+  });
+
+  it("creates and resolves an alert whose triggers are all switched off", async () => {
+    await setStatus("INACTIVE", "Mail", "Slack", "Broken", "Discord");
+
+    await check("DOWN");
+    expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+    await check("UP");
+    expect(await alertStatuses()).toEqual(["RESOLVED"]);
+    expect(sentTo).not.toHaveBeenCalled();
+    expect(sendEmail).not.toHaveBeenCalled();
+  });
 });

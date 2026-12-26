@@ -121,6 +121,8 @@ async function sendAlertNotifications(
 
   for (let i = 0; i < triggers.length; i++) {
     const trigger = triggers[i];
+    // A trigger with a NULL status counts as active, as on its page in the dashboard.
+    if (trigger.trigger_status === "INACTIVE") continue;
 
     // One failing trigger must not keep the others from being notified.
     try {
