@@ -21,7 +21,15 @@
     children: Snippet;
   }
 
-  let { tags, linkMembers = true, days, endOfDayTodayAtTz, display = "DRAWER", compactMembers = false, children }: Props = $props();
+  let {
+    tags,
+    linkMembers = true,
+    days,
+    endOfDayTodayAtTz,
+    display = "DRAWER",
+    compactMembers = false,
+    children
+  }: Props = $props();
   const panelId = $props.id();
   let isOpen = $state(false);
   let openCount = $state(0);
@@ -49,7 +57,12 @@
           {:then monitorBarData}
             <MonitorBar {tag} prefetchedData={monitorBarData} {...rowProps} link={linkMembers} />
           {:catch err}
-            <MonitorBar {tag} prefetchedError={err instanceof Error ? err.message : "Unknown error"} {...rowProps} link={linkMembers} />
+            <MonitorBar
+              {tag}
+              prefetchedError={err instanceof Error ? err.message : "Unknown error"}
+              {...rowProps}
+              link={linkMembers}
+            />
           {/await}
         {:else}
           <MonitorBar {tag} {...rowProps} link={linkMembers} />
