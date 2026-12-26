@@ -11,6 +11,9 @@ export async function GetLastMonitoringValue(
   return await getCache<MonitoringData>(tag + ":last_status", fetcher, 86400);
 }
 
+// A received heartbeat has no monitorId. A kept search result has one.
+type HeartbeatEntry = { timestamp: number | null; monitorId?: number };
+
 //function to set heartbeat value in cache
 export async function SetLastHeartbeat(tag: string, timestamp: number): Promise<void> {
   await setCache<{ timestamp: number }>("last_heartbeat:" + tag, { timestamp }, 45 * 86400); //set ttl to 45 days
@@ -18,13 +21,18 @@ export async function SetLastHeartbeat(tag: string, timestamp: number): Promise<
 
 // Keeps the result of the database search for 1 hour, so that a check does not search again each time.
 // timestamp null: the search found no heartbeat. A heartbeat that arrived during the search stays.
-export async function AddSearchedHeartbeat(tag: string, timestamp: number | null): Promise<void> {
-  await addCache<{ timestamp: number | null }>("last_heartbeat:" + tag, { timestamp }, 3600);
+// monitorId: a check that ran during a delete can write after it, and a new monitor can have the same tag.
+export async function AddSearchedHeartbeat(
+  tag: string,
+  monitorId: number | undefined,
+  timestamp: number | null,
+): Promise<void> {
+  await addCache<HeartbeatEntry>("last_heartbeat:" + tag, { timestamp, monitorId }, 3600);
 }
 
 //function to get heartbeat value from cache
-export async function GetLastHeartbeat(tag: string): Promise<{ timestamp: number | null } | null> {
-  return await getCache<{ timestamp: number | null }>("last_heartbeat:" + tag, undefined, 45 * 86400);
+export async function GetLastHeartbeat(tag: string): Promise<HeartbeatEntry | null> {
+  return await getCache<HeartbeatEntry>("last_heartbeat:" + tag, undefined, 45 * 86400);
 }
 
 export async function DeleteMonitorCaches(tag: string): Promise<void> {

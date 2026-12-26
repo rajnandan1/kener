@@ -32,8 +32,8 @@ const NOW = new Date("2026-01-01T12:00:00Z");
 const nowSec = NOW.getTime() / 1000;
 const KEY = "kener:cache:last_heartbeat:hb";
 
-const check = () =>
-  new HeartbeatCall({ tag: "hb", type_data: {} as HeartbeatMonitorTypeData } as HeartbeatMonitor).execute();
+const check = (id = 1) =>
+  new HeartbeatCall({ id, tag: "hb", type_data: {} as HeartbeatMonitorTypeData } as HeartbeatMonitor).execute();
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -76,9 +76,20 @@ describe("HeartbeatCall.execute when Redis has no heartbeat", () => {
     expect(search).toHaveBeenCalledTimes(1);
   });
 
-  it("gives the result when Redis refuses the write", async () => {
+  it("does not use the kept result of a deleted monitor for a new one with its tag", async () => {
+    search.mockResolvedValueOnce({ timestamp: nowSec });
+
+    await check(1);
+
+    expect((await check(2)).status).toBe("NO_DATA");
+  });
+
+  it.each([
+    ["refuses the write", () => Promise.reject(new Error("OOM command not allowed"))],
+    ["does not answer the write", () => new Promise<never>(() => {})],
+  ])("gives the result when Redis %s", async (_name, answer) => {
     vi.spyOn(console, "error").mockImplementation(() => {});
-    redis.set.mockRejectedValueOnce(new Error("OOM command not allowed"));
+    redis.set.mockImplementationOnce(answer);
     search.mockResolvedValue({ timestamp: nowSec });
 
     expect((await check()).status).toBe("UP");

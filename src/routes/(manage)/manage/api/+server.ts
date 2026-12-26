@@ -404,6 +404,7 @@ export async function POST({ request, cookies }) {
         throw new Error("Tests can't be run on monitor type NONE");
       }
       const monitorReducedType: MonitorWithType = {
+        id: monitor.id,
         tag: monitor.tag,
         monitor_type: monitor.monitor_type,
         type_data: monitor.type_data,

@@ -19,13 +19,16 @@ class HeartbeatCall {
   async execute(): Promise<MonitoringResult> {
     const nowMs = GetNowTimestampUTCInMs();
 
-    const cached = await GetLastHeartbeatFromCache(this.monitor.tag);
+    let cached = await GetLastHeartbeatFromCache(this.monitor.tag);
+    // A search result of a deleted monitor with the same tag does not count.
+    if (cached?.monitorId !== undefined && cached.monitorId !== this.monitor.id) cached = null;
     let timestamp = cached?.timestamp ?? null;
 
     // No entry: search the database. An entry with timestamp null says that a search found no heartbeat.
     if (!cached) {
       timestamp = (await GetLastHeartbeatFromDb(this.monitor.tag))?.timestamp ?? null;
-      await AddSearchedHeartbeat(this.monitor.tag, timestamp).catch((e) =>
+      // Not awaited: the check has its result, and a Redis that does not answer must not hold it.
+      void AddSearchedHeartbeat(this.monitor.tag, this.monitor.id, timestamp).catch((e) =>
         console.error("Error caching the last heartbeat:", e),
       );
     }
