@@ -24,11 +24,11 @@
       <Label for="none-override-last-known-status" class="cursor-pointer">Override with last known status</Label>
       <p class="text-muted-foreground text-sm">
         On each scheduled run, reuse the last manual status (created using the API) so this monitor keeps that state in
-        status history, uptime, and alert evaluation until you change it. A status for a future minute starts at that
-        minute, but an incident or a maintenance in that minute replaces it. A manual status that the default status
-        already replaced does not come back. A status sent with the API for one past minute also replaces the minutes
-        after it, up to your next manual write. Minutes with an incident or a maintenance do not change. A range write
-        changes only its range.
+        status history, uptime, and alert evaluation until you change it. The scheduled runs copy a status for a future
+        minute only from that minute on, but an incident or a maintenance in that minute replaces it. A manual status
+        that the default status already replaced does not come back. A status sent with the API for one past minute also
+        replaces the minutes after it, up to your next manual write. Minutes with an incident or a maintenance do not
+        change. A range write changes only its range.
       </p>
     </div>
   </div>
