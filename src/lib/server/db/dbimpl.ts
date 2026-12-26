@@ -330,7 +330,6 @@ class DbImpl {
 
   // ============ Monitor Alert Config Monitors ============
   addMonitorsToAlertConfig!: MonitorAlertConfigRepository["addMonitorsToAlertConfig"];
-  removeAllMonitorsFromAlertConfig!: MonitorAlertConfigRepository["removeAllMonitorsFromAlertConfig"];
   replaceAlertConfigMonitors!: MonitorAlertConfigRepository["replaceAlertConfigMonitors"];
   getAlertConfigMonitorTags!: MonitorAlertConfigRepository["getAlertConfigMonitorTags"];
 
@@ -339,6 +338,7 @@ class DbImpl {
   updateMonitorAlertV2!: MonitorAlertConfigRepository["updateMonitorAlertV2"];
   updateMonitorAlertV2Status!: MonitorAlertConfigRepository["updateMonitorAlertV2Status"];
   getMonitorAlertV2ById!: MonitorAlertConfigRepository["getMonitorAlertV2ById"];
+  getLatestMonitorAlertV2!: MonitorAlertConfigRepository["getLatestMonitorAlertV2"];
   getMonitorAlertsV2!: MonitorAlertConfigRepository["getMonitorAlertsV2"];
   getMonitorAlertsV2ByConfigId!: MonitorAlertConfigRepository["getMonitorAlertsV2ByConfigId"];
   hasTriggeredAlertForConfig!: MonitorAlertConfigRepository["hasTriggeredAlertForConfig"];
@@ -771,9 +771,6 @@ class DbImpl {
 
     // Monitor Alert Config Monitors
     this.addMonitorsToAlertConfig = this.monitorAlertConfig.addMonitorsToAlertConfig.bind(this.monitorAlertConfig);
-    this.removeAllMonitorsFromAlertConfig = this.monitorAlertConfig.removeAllMonitorsFromAlertConfig.bind(
-      this.monitorAlertConfig,
-    );
     this.replaceAlertConfigMonitors = this.monitorAlertConfig.replaceAlertConfigMonitors.bind(this.monitorAlertConfig);
     this.getAlertConfigMonitorTags = this.monitorAlertConfig.getAlertConfigMonitorTags.bind(this.monitorAlertConfig);
 
@@ -782,6 +779,7 @@ class DbImpl {
     this.updateMonitorAlertV2 = this.monitorAlertConfig.updateMonitorAlertV2.bind(this.monitorAlertConfig);
     this.updateMonitorAlertV2Status = this.monitorAlertConfig.updateMonitorAlertV2Status.bind(this.monitorAlertConfig);
     this.getMonitorAlertV2ById = this.monitorAlertConfig.getMonitorAlertV2ById.bind(this.monitorAlertConfig);
+    this.getLatestMonitorAlertV2 = this.monitorAlertConfig.getLatestMonitorAlertV2.bind(this.monitorAlertConfig);
     this.getMonitorAlertsV2 = this.monitorAlertConfig.getMonitorAlertsV2.bind(this.monitorAlertConfig);
     this.getMonitorAlertsV2ByConfigId = this.monitorAlertConfig.getMonitorAlertsV2ByConfigId.bind(
       this.monitorAlertConfig,
