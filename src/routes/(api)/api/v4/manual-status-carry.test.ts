@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Knex } from "knex";
 import type { Cookies, RequestEvent } from "@sveltejs/kit";
 
@@ -78,7 +78,7 @@ const T0 = GetMinuteStartNowTimestampUTC() - 3600;
 const at = (minute: number) => T0 + minute * 60;
 
 type Row = [minute: number, status: string, type: string, raw_status: string | null, latency: number];
-const copy = (minute: number, status: string): Row => [minute, status, "MANUAL", status, 10];
+const copy = (minute: number, status: string, latency = 10): Row => [minute, status, "MANUAL", status, latency];
 const direct = (minute: number, status: string, latency = 10): Row => [minute, status, "MANUAL", null, latency];
 const fill = (minute: number, status: string): Row => [minute, status, "DEFAULT", null, 10];
 const copies = (from: number, to: number, status: string): Row[] =>
@@ -106,12 +106,14 @@ const readRows = async (tag: string): Promise<Row[]> =>
   ]);
 
 type Handler = (event: RequestEvent) => Response | Promise<Response>;
-async function patch(handler: Handler, tag: string, body: unknown, params: Record<string, string> = {}) {
-  const response = await handler({
+const send = async (handler: Handler, tag: string, body: unknown, params: Record<string, string>) =>
+  handler({
     request: new Request("http://localhost/api/v4", { method: "PATCH", body: JSON.stringify(body) }),
     locals: { monitor: (await GetMonitorsParsed({ tag }))[0] },
     params,
   } as unknown as RequestEvent);
+async function patch(handler: Handler, tag: string, body: unknown, params: Record<string, string> = {}) {
+  const response = await send(handler, tag, body, params);
   expect(response.status, await response.clone().text()).toBe(200);
 }
 const patchMinute = (tag: string, minute: number, body: Record<string, unknown>) =>
@@ -167,9 +169,58 @@ beforeEach(async () => {
   ]);
 });
 
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
 afterAll(async () => {
   await knex.destroy();
 });
+
+// Holds the first write that looks for the next direct write, right after that query returns.
+function pauseAfterNextWriteLookup() {
+  const prototype = knex.client.constructor.prototype;
+  const query = prototype._query;
+  let paused = false;
+  let reached!: () => void;
+  let release!: () => void;
+  const atPause = new Promise<void>((resolve) => (reached = resolve));
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  vi.spyOn(prototype, "_query").mockImplementation(async function (this: unknown, ...args: unknown[]) {
+    const result = await query.apply(this, args);
+    if (!paused && /^select .*raw_status/i.test((args[1] as { sql: string }).sql)) {
+      paused = true;
+      reached();
+      await gate;
+    }
+    return result;
+  });
+  return { atPause, release };
+}
+
+// Asks the database whether a second write would have to wait. SQLite has one connection, so look at the pool.
+async function writesMustWait(): Promise<boolean> {
+  if (client === "better-sqlite3") return knex.client.pool.numFree() === 0;
+  try {
+    await knex.transaction((trx) => trx("monitors").where({ tag: "none" }).forUpdate().noWait().select("tag"));
+    return false;
+  } catch (error) {
+    if (/lock/i.test(String(error))) return true;
+    throw error;
+  }
+}
+
+async function overlap(first: () => Promise<void>, second: () => Promise<void>) {
+  const pause = pauseAfterNextWriteLookup();
+  const a = first();
+  await Promise.race([pause.atPause, a]);
+  const mustWait = await writesMustWait();
+  const b = second();
+  // Nothing holds the second write back, so it ends before the first one goes on.
+  if (!mustWait) await b;
+  pause.release();
+  await Promise.all([a, b]);
+}
 
 describe("a status sent for one minute on a NONE monitor that copies its last manual status", () => {
   it("reaches every later copy, the next scheduled run, the cache and alerting (#949)", async () => {
@@ -294,5 +345,100 @@ describe("a range write on a NONE monitor that copies its last manual status", (
     await patch(monitorData.PATCH, "none", { start_ts: at(1), end_ts: at(1) + 30, status: "DOWN", latency: 10 });
 
     expect(await readRows("none")).toEqual([copy(0, "UP"), direct(1, "DOWN"), ...copies(2, 3, "UP")]);
+  });
+});
+
+describe("two manual writes of one monitor that overlap", () => {
+  const fourFilled = [fill(0, "UP"), fill(1, "UP"), fill(2, "UP"), fill(3, "UP")];
+  const minute0 = () => patchMinute("none", 0, { status: "DOWN", latency: 50 });
+  const minute2 = () => patchMinute("none", 2, { status: "UP", latency: 77 });
+  // The rows are the same for both orders of two requests that run one after the other.
+  const oneAfterTheOther = [direct(0, "DOWN", 50), copy(1, "DOWN", 50), direct(2, "UP", 77), copy(3, "UP", 77)];
+
+  it.each([
+    ["the earlier minute first", minute0, minute2],
+    ["the later minute first", minute2, minute0],
+  ])("keep both statuses, %s", async (_, first, second) => {
+    await insertRows("none", fourFilled);
+
+    await overlap(first, second);
+
+    expect(await readRows("none")).toEqual(oneAfterTheOther);
+  });
+
+  it("keeps a range that the API writes during the carry", async () => {
+    await insertRows("none", fourFilled);
+
+    await overlap(minute0, () =>
+      patch(monitorData.PATCH, "none", { start_ts: at(2), end_ts: at(2) + 30, status: "UP", latency: 77 }),
+    );
+
+    expect(await readRows("none")).toEqual([
+      direct(0, "DOWN", 50),
+      copy(1, "DOWN", 50),
+      direct(2, "UP", 77),
+      copy(3, "DOWN", 50),
+    ]);
+  });
+
+  it("keeps a range that the dashboard writes during the carry", async () => {
+    await insertRows("none", fourFilled);
+
+    await overlap(minute0, () => dashboardRange("none", 2, 3, "UP"));
+
+    expect(await readRows("none")).toEqual([
+      direct(0, "DOWN", 50),
+      copy(1, "DOWN", 50),
+      direct(2, "UP"),
+      direct(3, "UP"),
+    ]);
+  });
+
+  // MariaDB refuses an update of rows that changed after the transaction's first plain read.
+  it("does not fail when the scheduler writes a row during the carry", async () => {
+    await insertRows("none", copies(0, 2, "UP"));
+    const pause = pauseAfterNextWriteLookup();
+    const manual = patchMinute("none", 0, { status: "DOWN" });
+    await Promise.race([pause.atPause, manual]);
+
+    const scheduled = db.insertMonitoringData({
+      monitor_tag: "none",
+      timestamp: at(3),
+      status: "UP",
+      latency: 10,
+      type: "MANUAL",
+      raw_status: "UP",
+    });
+    // MySQL, MariaDB and SQLite can hold the scheduled row until the manual write commits, so do not wait for it.
+    await Promise.race([scheduled, new Promise((resolve) => setTimeout(resolve, 1000))]);
+    pause.release();
+    await Promise.all([manual, scheduled]);
+
+    expect((await readRows("none")).slice(0, 3)).toEqual([direct(0, "DOWN"), ...copies(1, 2, "DOWN")]);
+  });
+});
+
+describe("the timestamp of a single-minute PATCH", () => {
+  it.each(["2026-12-25T10:00:00Z", "12abc", "1.5", "-60", "1e9"])(
+    "returns 400 and changes no row for %s",
+    async (timestamp) => {
+      await insertRows("none", copies(0, 2, "UP"));
+
+      const response = await send(monitorDataPoint.PATCH, "none", { status: "DOWN" }, { timestamp });
+
+      expect(response.status).toBe(400);
+      expect((await response.json()).error.message).toBe(
+        "Timestamp must be a valid integer (UTC timestamp in seconds)",
+      );
+      expect(await readRows("none")).toEqual(copies(0, 2, "UP"));
+    },
+  );
+
+  it("accepts seconds that are not a full minute", async () => {
+    await insertRows("none", copies(0, 2, "UP"));
+
+    await patch(monitorDataPoint.PATCH, "none", { status: "DOWN" }, { timestamp: String(at(1) + 37) });
+
+    expect(await readRows("none")).toEqual([copy(0, "UP"), direct(1, "DOWN"), copy(2, "DOWN")]);
   });
 });

@@ -447,6 +447,7 @@ export class MonitoringRepository extends BaseRepository {
     type: string,
     latency: number = 0,
     deviation: number = 0,
+    carryForward: boolean = false,
   ): Promise<unknown[]> {
     const count = Math.floor((end - start) / 60) + 1;
     const timestamps = Array.from({ length: count }, (_, i) => start + i * 60);
@@ -473,6 +474,11 @@ export class MonitoringRepository extends BaseRepository {
     return await this.knex.transaction(async (trx: KnexType.Transaction) => {
       const results: unknown[] = [];
 
+      // Manual writes of one monitor run one at a time, so a carry cannot overwrite a write that commits during
+      // it (#949). PostgreSQL, MySQL and MariaDB lock the monitor's row. SQLite ignores forUpdate(), and its one
+      // connection already runs one transaction at a time. Keep this the first statement, and use only trx here.
+      await trx("monitors").select("tag").where("tag", monitor_tag).forUpdate();
+
       for (let i = 0; i < records.length; i += batchSize) {
         const batch = records.slice(i, i + batchSize);
         // Use raw insert with ON CONFLICT to update all fields including latency
@@ -483,8 +489,43 @@ export class MonitoringRepository extends BaseRepository {
         results.push(result);
       }
 
+      if (carryForward) await this.carryManualStatusForward(trx, monitor_tag, end, newStatus, latency);
+
       return results;
     });
+  }
+
+  /**
+   * Carry a manual status written at `after` over the later rows a NONE monitor filled in by itself
+   * (default-status fill, or a copy of the last manual status), up to the next direct manual write (#949).
+   * A copy has raw_status equal to status. A direct write has raw_status NULL, or a different one on a
+   * row written before direct writes cleared it.
+   */
+  private async carryManualStatusForward(
+    trx: KnexType.Transaction,
+    monitor_tag: string,
+    after: number,
+    status: string,
+    latency: number,
+  ): Promise<void> {
+    // A locking read. After a plain read, MariaDB (innodb_snapshot_isolation, on by default since 11.6) refuses
+    // to update a row that the scheduler changed in the meantime.
+    const nextWrite = await trx("monitoring_data")
+      .select("timestamp")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", ">", after)
+      .where("type", GC.MANUAL)
+      .where((direct) => direct.whereNull("raw_status").orWhere("raw_status", "<>", trx.ref("status")))
+      .orderBy("timestamp")
+      .first()
+      .forUpdate();
+    const query = trx("monitoring_data")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", ">", after)
+      // every MANUAL row before the next direct write is a copy
+      .whereIn("type", [GC.DEFAULT_STATUS, GC.MANUAL]);
+    if (nextWrite) query.where("timestamp", "<", nextWrite.timestamp);
+    await query.update({ status, latency, type: GC.MANUAL, raw_status: status, error_message: null });
   }
 
   async deleteMonitorDataByTag(tag?: string, start?: number, end?: number, status?: MonitoringStatus): Promise<number> {
@@ -711,29 +752,6 @@ export class MonitoringRepository extends BaseRepository {
       maxLatency: Number(result?.max_latency) || 0,
       minLatency: Number(result?.min_latency) || 0,
     };
-  }
-
-  /**
-   * Carry a manual status written at `after` over the later rows a NONE monitor filled in by itself
-   * (default-status fill, or a copy of the last manual status), up to the next direct manual write (#949).
-   * A copy has raw_status equal to status. A direct write has raw_status NULL, or a different one on a
-   * row written before direct writes cleared it.
-   */
-  async carryManualStatusForward(monitor_tag: string, after: number, status: string, latency: number): Promise<number> {
-    const nextWrite = await this.knex("monitoring_data")
-      .where("monitor_tag", monitor_tag)
-      .where("timestamp", ">", after)
-      .where("type", GC.MANUAL)
-      .where((direct) => direct.whereNull("raw_status").orWhere("raw_status", "<>", this.knex.ref("status")))
-      .min("timestamp as ts")
-      .first();
-    const query = this.knex("monitoring_data")
-      .where("monitor_tag", monitor_tag)
-      .where("timestamp", ">", after)
-      // every MANUAL row before the next direct write is a copy
-      .whereIn("type", [GC.DEFAULT_STATUS, GC.MANUAL]);
-    if (nextWrite?.ts !== null && nextWrite?.ts !== undefined) query.where("timestamp", "<", Number(nextWrite.ts));
-    return await query.update({ status, latency, type: GC.MANUAL, raw_status: status, error_message: null });
   }
 
   //get the last known status for a monitor

@@ -135,6 +135,14 @@ export const UpdateMonitoringData = async (
   carryForward = false,
 ): Promise<unknown[]> => {
   const end = GetMinuteStartTimestampUTC(data.end);
+  // A NONE monitor that copies its last manual status forward: a status sent for a past minute must reach
+  // the rows the scheduler already filled in after it, or the newer copies keep the old status (#949).
+  // A range write changes only its range.
+  let carry = false;
+  if (carryForward) {
+    const [monitor] = await GetMonitorsParsed({ tag: data.monitor_tag, monitor_type: "NONE" });
+    carry = !!monitor?.type_data?.overrideWithLastKnownStatus;
+  }
   const result = await db.updateMonitoringData(
     data.monitor_tag,
     GetMinuteStartTimestampUTC(data.start),
@@ -143,17 +151,8 @@ export const UpdateMonitoringData = async (
     data.type,
     data.latency ?? 0,
     data.deviation ?? 0,
+    carry,
   );
-
-  // A NONE monitor that copies its last manual status forward: a status sent for a past minute must reach
-  // the rows the scheduler already filled in after it, or the newer copies keep the old status (#949).
-  // A range write changes only its range.
-  if (carryForward) {
-    const [monitor] = await GetMonitorsParsed({ tag: data.monitor_tag, monitor_type: "NONE" });
-    if (monitor?.type_data?.overrideWithLastKnownStatus) {
-      await db.carryManualStatusForward(data.monitor_tag, end, data.newStatus, data.latency ?? 0);
-    }
-  }
 
   const latestData = await db.getLatestMonitoringData(data.monitor_tag);
   if (latestData) {

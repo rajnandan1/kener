@@ -75,7 +75,7 @@ describe("MonitoringRepository.getLatestMonitoringDataAllActive", () => {
 });
 
 // #949: a manual write in the past on a NONE monitor that copies its last manual status forward.
-describe("MonitoringRepository.carryManualStatusForward", () => {
+describe("MonitoringRepository.updateMonitoringData with carryForward", () => {
   const tag = "none-monitor";
   let db: KnexType;
   let repo: MonitoringRepository;
@@ -104,6 +104,9 @@ describe("MonitoringRepository.carryManualStatusForward", () => {
       table.text("raw_status");
       table.primary(["monitor_tag", "timestamp"]);
     });
+    await db.schema.createTable("monitors", (table) => {
+      table.string("tag").notNullable();
+    });
     repo = new MonitoringRepository(db);
   });
 
@@ -114,8 +117,7 @@ describe("MonitoringRepository.carryManualStatusForward", () => {
   it("rewrites the default fill after a past manual write", async () => {
     await db("monitoring_data").insert([60, 120, 180].map((ts) => row(ts, "UP", "DEFAULT")));
 
-    await repo.updateMonitoringData(tag, 60, 60, "DEGRADED", "MANUAL", 100);
-    await repo.carryManualStatusForward(tag, 60, "DEGRADED", 100);
+    await repo.updateMonitoringData(tag, 60, 60, "DEGRADED", "MANUAL", 100, 0, true);
 
     expect(await rows()).toEqual([
       [60, "DEGRADED", "MANUAL", null],
@@ -133,8 +135,7 @@ describe("MonitoringRepository.carryManualStatusForward", () => {
       row(300, "DOWN", "MANUAL", "DOWN"),
     ]);
 
-    await repo.updateMonitoringData(tag, 60, 60, "DEGRADED", "MANUAL");
-    await repo.carryManualStatusForward(tag, 60, "DEGRADED", 0);
+    await repo.updateMonitoringData(tag, 60, 60, "DEGRADED", "MANUAL", 0, 0, true);
 
     expect(await rows()).toEqual([
       [60, "DEGRADED", "MANUAL", null],

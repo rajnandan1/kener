@@ -80,7 +80,8 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
     return json(errorResponse, { status: 400 });
   }
 
-  const timestamp = GetMinuteStartTimestampUTC(parseInt(timestampParam, 10));
+  // Digits only: parseInt would read "2026-12-25T10:00:00Z" as 2026, and a write there carries over every later row.
+  const timestamp = /^\d+$/.test(timestampParam) ? GetMinuteStartTimestampUTC(parseInt(timestampParam, 10)) : NaN;
   if (isNaN(timestamp)) {
     const errorResponse: BadRequestResponse = {
       error: {
