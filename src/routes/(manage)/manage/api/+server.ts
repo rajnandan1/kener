@@ -4,6 +4,7 @@ import Service, { type MonitorWithType } from "$lib/server/services/service.js";
 import { format } from "date-fns";
 import db from "$lib/server/db/db";
 import GC, { isMonitoringStatus } from "$lib/global-constants.js";
+import { ResolveMonitorValueDisplay } from "$lib/clientTools";
 import type { MonitoringStatus } from "$lib/types/status.js";
 import {
   CreateUpdateMonitor,
@@ -421,7 +422,9 @@ export async function POST({ request, cookies }) {
         cron: monitor.cron ? monitor.cron : undefined,
       };
       const serviceClient = new Service(monitorReducedType);
-      resp = await serviceClient.execute();
+      // The test runs the saved configuration, so its value display comes from there, not from the form
+      const display = ResolveMonitorValueDisplay(monitor.monitor_type, monitor.type_data);
+      resp = { ...(await serviceClient.execute()), display };
     } else if (action == "uploadImage") {
       resp = await uploadImage({ maxWidth: 256, maxHeight: 256, ...data });
     } else if (action == "deleteImage") {

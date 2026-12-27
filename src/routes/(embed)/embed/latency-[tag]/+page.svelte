@@ -96,7 +96,7 @@
     <div class="flex items-center justify-between text-xs font-semibold">
       <span class="text-foreground">{displayUptime}% {$t("Uptime")}</span>
       {#if !!displayLatency && displayLatency !== "--"}
-        <span class="">
+        <span class={display ? "min-w-0 pl-2 text-right wrap-anywhere" : ""}>
           {display
             ? `${displayLatency} ${valueLabel}`
             : $t("%latency %metric latency", { latency: String(displayLatency), metric: $t(data.metric) })}

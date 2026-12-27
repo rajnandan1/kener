@@ -73,6 +73,16 @@
   let monitors = $state<Monitor[]>([]);
   // The rows belong to many monitors, so each one looks up its monitor's value display
   const displayByTag = $derived(new Map(monitors.map((m) => [m.tag, m.display])));
+  // One name when all rows agree, else the column holds both latencies and other values
+  const valueHeading = $derived.by(() => {
+    const names = new Set(
+      monitoringData.map((row) => {
+        const display = displayByTag.get(row.monitor_tag);
+        return display ? (display.label ?? "Value") : "Latency";
+      })
+    );
+    return names.size > 1 ? "Value" : ([...names][0] ?? "Latency");
+  });
   let totalPages = $state(0);
   let totalCount = $state(0);
   let pageNo = $state(1);
@@ -365,7 +375,7 @@
           <Table.Head>Monitor Tag</Table.Head>
           <Table.Head class="w-48">Timestamp</Table.Head>
           <Table.Head class="w-24">Status</Table.Head>
-          <Table.Head class="w-24">Latency</Table.Head>
+          <Table.Head class="w-24">{valueHeading}</Table.Head>
           <Table.Head class="w-24">Type</Table.Head>
           <Table.Head>Error Message</Table.Head>
         </Table.Row>

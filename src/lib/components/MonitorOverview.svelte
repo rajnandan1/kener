@@ -268,6 +268,7 @@
                 onValueChange={(v) => {
                   if (v) latencyMetric = v;
                 }}
+                orientation={display ? "vertical" : "horizontal"}
                 class={display ? "flex flex-col items-start" : "flex justify-between"}
               >
                 <ToggleGroup.Item value="average" aria-label={display ? metricLabels.average : "Average latency"}>
