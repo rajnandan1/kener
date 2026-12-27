@@ -53,7 +53,7 @@
       }
 
       emailSent = true;
-      toast.success($adminT("Password reset email sent!"));
+      toast.success($adminT("Request received. Check your email."));
     } catch (e) {
       toast.error($adminT("An error occurred. Please try again."));
     } finally {
@@ -234,14 +234,20 @@
           </div>
           <Card.Title>{$adminT("Check Your Email")}</Card.Title>
           <Card.Description>
-            {$adminT("We've sent a password reset link to")} <strong>{email}</strong>{$adminT(
-              ". Please check your inbox and click the link to reset your password."
+            {$adminT("If")} <strong>{email}</strong>
+            {$adminT(
+              "can reset its password, we've sent a link to it. Please check your inbox and click the link to reset your password."
             )}
           </Card.Description>
         </Card.Header>
         <Card.Content>
           <p class="text-muted-foreground mb-4 text-center text-sm">
             {$adminT("Didn't receive the email? Check your spam folder or try again.")}
+          </p>
+          <p class="text-muted-foreground mb-4 text-center text-sm">
+            {$adminT(
+              "We send no link to an account that uses SSO, is deactivated, or has an invitation that is not accepted yet. To accept an invitation, use the link in the invitation email. If you need help, contact an administrator."
+            )}
           </p>
           <Button variant="outline" class="w-full" onclick={() => (emailSent = false)}>{$adminT("Try Again")}</Button>
           <div class="mt-4 text-center">

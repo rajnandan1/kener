@@ -18,7 +18,7 @@ From **Manage → Badges**, you can generate:
 
 You can customize style, label, colors, and time range.
 
-For a **Status** badge, **Site default** follows the public page language. Choose a specific language to keep it in the URL (for example, `/badge/_/status?locale=fr`), even if it is the current default. If that language is later disabled, the badge falls back to the site default. **Refresh preview** reloads the language settings. Copy the HTML or Markdown again to update the static alternative text in an existing embed.
+For a **Status** badge, **Site default** uses the default language configured in **Manage → Internationalization**, regardless of the visitor’s language. Choose a specific language to keep it in the URL (for example, `/badge/_/status?locale=fr`), even if it is the current default. If that language is later disabled, the badge falls back to the site default. **Refresh preview** reloads the badge and checks which languages are enabled. If that check fails, the preview still refreshes and your selection stays in place. Copy the HTML or Markdown again to update the static alternative text in an existing embed.
 
 ### All-monitors badge {#all-monitors-badge}
 

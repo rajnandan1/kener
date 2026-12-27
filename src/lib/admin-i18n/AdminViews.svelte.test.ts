@@ -103,6 +103,23 @@ afterEach(() => {
 });
 
 describe("administrative language review regressions", () => {
+  it("keeps the reset confirmation conditional and the submitted address intact when switching languages", async () => {
+    const screen = await render(Harness, { view: "forgot" });
+    const email = "test+pl@example.com";
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({}));
+    await screen.getByLabelText("E-mail", { exact: true }).fill(email);
+    await screen.getByRole("button", { name: "Wyślij link resetowania" }).click();
+    await expect.element(screen.getByText("Jeśli dla konta " + email + " można zresetować hasło,")).toBeVisible();
+    await expect.element(screen.getByText("Nie wysyłamy linku, jeśli konto korzysta")).toBeVisible();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), "cs");
+    await expect.element(screen.getByText("Pokud lze u účtu " + email + " obnovit heslo,")).toBeVisible();
+    await expect.element(screen.getByText("Odkaz neposíláme, pokud účet používá")).toBeVisible();
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Jazyk panelu" }), "en");
+    await expect.element(screen.getByText("If " + email + " can reset its password,")).toBeVisible();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(fetch).mock.calls[0][1]?.body).toBe(JSON.stringify({ email }));
+  });
+
   it("retranslates an already displayed missing monitor without refetching", async () => {
     const screen = await render(Harness, { view: "missing-monitor" });
     await expect.element(screen.getByText("Nie znaleziono monitora", { exact: true })).toBeVisible();
@@ -135,6 +152,16 @@ describe("administrative language review regressions", () => {
       expect(requests.find(({ action }) => action === "createMaintenance")?.data).toMatchObject({ timezone: null });
     },
   );
+
+  it.each([
+    ["pl", "Nie masz uprawnień do wyświetlania kanałów powiadomień."],
+    ["cs", "Nemáte oprávnění zobrazit kanály oznámení."],
+  ])("localizes the notification channel permission notice in %s", async (locale, notice) => {
+    const screen = await render(Harness, { view: "alert-editor" });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), locale);
+    await expect.element(screen.getByText(notice, { exact: true })).toBeInTheDocument();
+    expect(requests.some(({ action }) => action === "getTriggers")).toBe(false);
+  });
 
   it.each([
     [
@@ -287,10 +314,15 @@ describe("administrative language review regressions", () => {
     it("shows failed settings refreshes and allows retry without losing the selection", async () => {
       const { screen, choose, expectSnippets } = await renderGenerator();
       await choose("Język", "francuski");
+      await expectSnippets("status?locale=fr", "Statut");
+      const image = screen.getByRole("img", { name: "Podgląd odznaki" });
+      const previousImage = image.element();
       vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status: 403 }));
       const refresh = screen.getByRole("button", { name: "Odśwież podgląd" });
       await refresh.click();
       await expect.element(screen.getByRole("alert")).toHaveTextContent("Nie udało się wczytać danych witryny");
+      expect(image.element()).not.toBe(previousImage);
+      await expectSnippets("status?locale=fr", "Statut");
       await refresh.click();
       await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
       await expectSnippets("status?locale=fr", "Statut");
@@ -323,6 +355,21 @@ describe("administrative language review regressions", () => {
         expect(image?.src).toBe(location.origin + "/badge/safe-tag/status");
       }
     });
+  });
+
+  it.each([
+    ["pl", "Format lokalny", "Data i godzina", "Tylko godzina"],
+    ["cs", "Místní formát", "Datum a čas", "Pouze čas"],
+    ["en", "Locale", "Date + Time", "Time Only"],
+  ])("labels locale-dependent presets without promising AM/PM in %s", async (locale, label, dateTime, time) => {
+    const screen = await render(Harness, { view: "internationalization" });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), locale);
+    const dateTimeInput = screen.getByLabelText(dateTime, { exact: true });
+    await dateTimeInput.fill("HH:mm");
+    await screen.getByText(label + " (PPp)", { exact: true }).click();
+    await expect.element(dateTimeInput).toHaveValue("PPp");
+    await screen.getByText(label + " (p)", { exact: true }).click();
+    await expect.element(screen.getByLabelText(time, { exact: true })).toHaveValue("p");
   });
 
   it("uses the selected public language for date previews, independently of the panel language", async () => {

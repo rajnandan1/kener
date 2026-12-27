@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
-  tokenData: null as { email?: string; validTill?: number } | null,
-  user: null as { id: number; email: string; name: string } | null,
+  tokenData: null as { type: string; email?: string; validTill?: number } | null,
+  user: null as { id: number; email: string; name: string; is_active: number; auth_provider: string } | null,
   passwordHash: null as { password_hash: string } | null,
 }));
 
@@ -19,7 +19,8 @@ vi.mock("$lib/server/controllers/commonController", async (importOriginal) => {
     VerifyToken: vi.fn(async () => state.tokenData),
   };
 });
-vi.mock("$lib/server/controllers/userController", () => ({
+vi.mock("$lib/server/controllers/userController", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/server/controllers/userController")>()),
   GetUserPasswordHashById: vi.fn(async () => state.passwordHash),
 }));
 
@@ -54,12 +55,13 @@ describe.each(deployments)("cookies deleted on $name", ({ origin, base, path, se
     async ({ cookies, search = "", run }) => {
       vi.stubEnv("ORIGIN", origin);
       vi.stubEnv("KENER_BASE_PATH", base);
-      state.tokenData = { email: "invitee@example.com", validTill: Date.now() + 60_000 };
-      state.user = { id: 1, email: "invitee@example.com", name: "Invitee" };
+      state.tokenData = { type: "invitation", email: "invitee@example.com", validTill: Date.now() + 60_000 };
+      state.user = { id: 1, email: "invitee@example.com", name: "Invitee", is_active: 1, auth_provider: "local" };
       state.passwordHash = { password_hash: "" };
       const deleted: Record<string, unknown> = {};
       const event = {
         url: new URL(`${origin}${base}${search}`),
+        request: new Request(origin, { method: "POST", body: new URLSearchParams() }),
         cookies: {
           get: () => undefined,
           delete: (name: string, { path, secure = true }: { path: string; secure?: boolean }) => {
@@ -94,14 +96,14 @@ describe("invitation route preserves kener-user on invalid invitations", () => {
       name: "expired token",
       search: "?view=confirm_token&token=expired",
       setup: () => {
-        state.tokenData = { email: "invitee@example.com", validTill: Date.now() - 1_000 };
+        state.tokenData = { type: "invitation", email: "invitee@example.com", validTill: Date.now() - 1_000 };
       },
     },
     {
       name: "missing user",
       search: "?view=confirm_token&token=no-user",
       setup: () => {
-        state.tokenData = { email: "invitee@example.com", validTill: Date.now() + 60_000 };
+        state.tokenData = { type: "invitation", email: "invitee@example.com", validTill: Date.now() + 60_000 };
         state.user = null;
       },
     },
@@ -109,8 +111,8 @@ describe("invitation route preserves kener-user on invalid invitations", () => {
       name: "already accepted invitation",
       search: "?view=confirm_token&token=used",
       setup: () => {
-        state.tokenData = { email: "invitee@example.com", validTill: Date.now() + 60_000 };
-        state.user = { id: 1, email: "invitee@example.com", name: "Invitee" };
+        state.tokenData = { type: "invitation", email: "invitee@example.com", validTill: Date.now() + 60_000 };
+        state.user = { id: 1, email: "invitee@example.com", name: "Invitee", is_active: 1, auth_provider: "local" };
         state.passwordHash = { password_hash: "hashed" };
       },
     },

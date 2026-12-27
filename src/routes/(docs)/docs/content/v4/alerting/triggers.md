@@ -44,7 +44,7 @@ Examples:
 
 The dashboard shows a stored trigger URL as its origin plus `/********`, for example `https://hooks.slack.com/********`, because Slack and Discord put the token in the URL path. Each header value shows as `********`. A save that sends the masked URL or header back keeps the stored value. To change it, type the new value. A save that changes the URL must also send each header value again, because Kener sends stored headers only to the URL they were saved with.
 
-The dashboard shows the body as stored, to every user who can read triggers or alerts. Write a secret in the body as a `$VAR_NAME` reference, never as the raw value.
+The dashboard shows the body as stored, to every user with `triggers.read`. Write a secret in the body as a `$VAR_NAME` reference, never as the raw value.
 
 ## Testing triggers {#testing-triggers}
 

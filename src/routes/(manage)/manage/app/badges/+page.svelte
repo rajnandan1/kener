@@ -165,7 +165,6 @@
     try {
       if (badgeConfig.badgeType === "status") {
         await fetchActivatedLocales();
-        if (localeError) return;
       }
       previewKey++;
     } finally {

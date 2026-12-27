@@ -40,11 +40,13 @@
   let { data } = $props();
   const alertConfigId = $derived(data.alert_config_id);
   const isNew = $derived(alertConfigId === "new");
+  const canReadTriggers = $derived(data.userPermissions.includes("triggers.read"));
 
   // State
   let loading = $state(true);
   let saving = $state(false);
-  let triggers = $state<TriggerRecord[]>([]);
+  // Without triggers.read, these are the linked triggers, with id and name only
+  let triggers = $state<(Pick<TriggerRecord, "id" | "name"> & Partial<TriggerRecord>)[]>([]);
   let monitors = $state<{ tag: string; name: string }[]>([]);
   let deleteDialogOpen = $state(false);
   let monitorPopoverOpen = $state(false);
@@ -130,6 +132,8 @@
 
   // API calls
   async function loadTriggers() {
+    if (!canReadTriggers) return;
+
     try {
       const response = await fetch(clientResolver(resolve, "/manage/api"), {
         method: "POST",
@@ -194,6 +198,7 @@
           severity: config.severity,
           trigger_ids: config.triggers.map((t) => t.id)
         };
+        if (!canReadTriggers) triggers = config.triggers;
       }
     } catch (error) {
       console.error("Failed to load alert config", error);
@@ -529,11 +534,17 @@
                       <p class="text-muted-foreground text-xs">{trigger.trigger_desc}</p>
                     {/if}
                   </div>
-                  <Badge variant="outline" class="text-xs">{$adminT(String(trigger.trigger_type ?? ""))}</Badge>
+                  {#if trigger.trigger_type}
+                    <Badge variant="outline" class="text-xs">{$adminT(trigger.trigger_type)}</Badge>
+                  {/if}
                 </label>
               {/each}
             </div>
           </div>
+        {:else if !canReadTriggers}
+          <p class="text-muted-foreground text-sm">
+            {$adminT("You do not have permission to view notification triggers.")}
+          </p>
         {:else}
           <p class="text-muted-foreground text-sm">
             {$adminT("No notification triggers available.")}

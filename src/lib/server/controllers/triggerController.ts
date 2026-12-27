@@ -30,6 +30,12 @@ export function MaskAlertConfigTriggerSecrets<T extends { triggers: TriggerRecor
   return { ...config, triggers: config.triggers.map(MaskTriggerSecrets) };
 }
 
+/** An alert config as a caller may see it. Without triggers.read, a trigger is its id and name only. */
+export function AlertConfigForCaller<T extends { triggers: TriggerRecord[] }>(config: T, permissions: Set<string>) {
+  if (permissions.has("triggers.read")) return MaskAlertConfigTriggerSecrets(config);
+  return { ...config, triggers: config.triggers.map(({ id, name }) => ({ id, name })) };
+}
+
 export const CreateUpdateTrigger = async (alert: TriggerInput): Promise<number | number[]> => {
   let alertData = { ...alert };
   const stored = alertData.id ? await db.getTriggerByID(alertData.id) : undefined;

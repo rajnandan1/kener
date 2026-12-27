@@ -110,18 +110,31 @@ const RAW_SECRETS = [
   "raw-trigger-token",
 ];
 
-type Session = "owner" | "admin" | "editor" | "member" | "role_writer" | "role_mover" | "advanced";
-const cookies = {} as Record<Session, Cookies>;
+type Session =
+  | ("owner" | "admin" | "editor" | "member" | "role_writer" | "role_mover" | "advanced")
+  | ("alert_writer" | "alert_incident" | "alert_trigger");
 const ids = {} as Record<Session | "keyholder" | "spare" | "guest", number>;
 let triggerId: number;
 let mappingId: number;
 let activeKeyId: number;
 let inactiveKeyId: number;
 
+/** Every request of this session then gets a token that is made from the stored password hash. */
+async function signIn(session: Session, user: Awaited<ReturnType<typeof addUser>>) {
+  ids[session] = user.id;
+}
+
+// A password change ends the sessions of the user, so each request signs in again.
+async function sessionCookies(session: Session): Promise<Cookies> {
+  const user = (await db.getUserById(ids[session]))!;
+  const token = await GenerateSessionToken(user, (await db.getUserPasswordHashById(user.id))!.password_hash, 0);
+  return { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
+}
+
 async function post(session: Session, action: string, data: Record<string, unknown>) {
   const response = await POST({
     request: new Request("http://localhost/manage/api", { method: "POST", body: JSON.stringify({ action, data }) }),
-    cookies: cookies[session],
+    cookies: await sessionCookies(session),
   } as never);
   return { status: response.status, body: await response.json() };
 }
@@ -138,12 +151,6 @@ async function addUser(name: string, roleIds: string[], is_owner = "NO") {
   const user = (await db.getUserByEmail(email))!;
   for (const roles_id of roleIds) await knex("users_roles").insert({ users_id: user.id, roles_id });
   return user;
-}
-
-async function signIn(session: Session, user: Awaited<ReturnType<typeof addUser>>) {
-  ids[session] = user.id;
-  const token = await GenerateSessionToken(user);
-  cookies[session] = { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
 }
 
 const leaked = (body: unknown) => RAW_SECRETS.filter((secret) => JSON.stringify(body).includes(secret));
@@ -381,7 +388,7 @@ describe("user and role changes need the permissions they touch", () => {
     ids.guest = (await addUser("guest", ["guests"])).id;
     await addUser("pending_admin", ["admin"]);
     await addUser("pending_member", ["member"]);
-    await knex("users").where("email", "like", "pending%").update({ password_hash: "", is_active: 0 });
+    await knex("users").where("email", "like", "pending%").update({ password_hash: "" });
     await db.insertOrUpdateSiteData("colors", JSON.stringify({ UP: "#00ff00" }), "object");
     await knex("general_email_templates").insert({ template_id: "invite_user", template_subject: "Invitation" });
     await db.upsertOidcGroupRoleMapping({ oidc_group: "staff", role_id: "member" });
@@ -994,6 +1001,168 @@ describe("SQL monitors are saved only for PostgreSQL and MySQL", () => {
 
     for (const tag of ["sqltype-ui", "sqltype-copy", "sqltype-api", "sqltype-none"]) {
       expect(await storedTypeData(tag), tag).toEqual(type_data);
+    }
+  });
+});
+
+describe("alert actions check the incident and trigger permissions", () => {
+  const FORBIDDEN = { error: "You do not have permission to perform this action" };
+  const ROLES = {
+    alert_writer: ["alerts.read", "alerts.write"],
+    alert_incident: ["alerts.read", "alerts.write", "incidents.write"],
+    alert_trigger: ["alerts.read", "alerts.write", "triggers.read"],
+  } as const;
+  const ALERT = {
+    monitor_tags: ["secret-api"],
+    alert_for: "STATUS",
+    alert_value: "DOWN",
+    failure_threshold: 1,
+    success_threshold: 1,
+  };
+  let configId: number;
+
+  beforeAll(async () => {
+    for (const [role, permissions] of Object.entries(ROLES) as [keyof typeof ROLES, readonly string[]][]) {
+      await knex("roles").insert({ id: role, role_name: role, readonly: 0, status: "ACTIVE" });
+      await knex("roles_permissions").insert(permissions.map((permissions_id) => ({ roles_id: role, permissions_id })));
+      await signIn(role, await addUser(role, [role]));
+    }
+    configId = (await dashboard("owner", "createMonitorAlertConfig", { ...ALERT, trigger_ids: [triggerId] })).id;
+  });
+
+  /** An incident with one monitor and one comment, so that a delete has linked rows to remove. */
+  async function newIncident(): Promise<number> {
+    const start_date_time = 1700000000;
+    const { incident_id } = await dashboard("owner", "createIncident", { title: "Outage", start_date_time });
+    await dashboard("owner", "addMonitor", { incident_id, monitor_tag: "secret-api", monitor_impact: "DOWN" });
+    await dashboard("owner", "addComment", {
+      incident_id,
+      comment: "Looking",
+      state: "INVESTIGATING",
+      commented_at: start_date_time,
+    });
+    return incident_id;
+  }
+
+  async function newAlert(incident_id: number): Promise<number> {
+    await knex("monitor_alerts_v2").insert({
+      config_id: configId,
+      monitor_tag: "secret-api",
+      incident_id,
+      alert_status: "RESOLVED",
+    });
+    return Number((await knex("monitor_alerts_v2").max("id as id").first())!.id);
+  }
+
+  const rowsOf = async (incidentId: number) => [
+    (await knex("incidents").where({ id: incidentId })).length,
+    (await knex("incident_monitors").where({ incident_id: incidentId })).length,
+    (await knex("incident_comments").where({ incident_id: incidentId })).length,
+  ];
+  const alertRow = (id: number) => knex("monitor_alerts_v2").where({ id }).first();
+
+  it("deletes the alert's own incident and its linked rows, not the incident in the request", async () => {
+    const [own, other] = [await newIncident(), await newIncident()];
+    const id = await newAlert(own);
+
+    await dashboard("alert_incident", "deleteMonitorAlertV2", { id, deleteIncident: true, incident_id: other });
+
+    expect(await alertRow(id)).toBeUndefined();
+    expect(await rowsOf(own)).toEqual([0, 0, 0]);
+    expect(await rowsOf(other)).toEqual([1, 1, 1]);
+  });
+
+  it("deletes the alert whose incident it deletes when the database reads the id loosely", async () => {
+    const own = await newIncident();
+    const id = await newAlert(own);
+    // MySQL finds alert 41 for the id "41abc". This does the same on every engine.
+    const getAlert = db.getMonitorAlertV2ById;
+    const lookup = vi
+      .spyOn(db, "getMonitorAlertV2ById")
+      .mockImplementation((value) => getAlert(parseInt(String(value))));
+
+    const { status } = await post("alert_incident", "deleteMonitorAlertV2", { id: `${id}abc`, deleteIncident: true });
+    lookup.mockRestore();
+
+    expect(status).toBe(200);
+    expect(await rowsOf(own)).toEqual([0, 0, 0]);
+    expect(await alertRow(id)).toBeUndefined();
+  });
+
+  it("deletes no incident for an alert that does not exist", async () => {
+    const other = await newIncident();
+
+    const { status } = await post("alert_incident", "deleteMonitorAlertV2", {
+      id: 999999,
+      deleteIncident: true,
+      incident_id: other,
+    });
+
+    expect(status).toBe(500);
+    expect(await rowsOf(other)).toEqual([1, 1, 1]);
+  });
+
+  it("needs incidents.write to delete the incident too, and deletes nothing without it", async () => {
+    const own = await newIncident();
+    const id = await newAlert(own);
+
+    expect(await post("alert_writer", "deleteMonitorAlertV2", { id, deleteIncident: true, incident_id: own })).toEqual({
+      status: 403,
+      body: FORBIDDEN,
+    });
+    expect(await alertRow(id)).toBeDefined();
+    expect(await rowsOf(own)).toEqual([1, 1, 1]);
+
+    // alerts.write alone still deletes the alert
+    await dashboard("alert_writer", "deleteMonitorAlertV2", { id, deleteIncident: false });
+    expect(await alertRow(id)).toBeUndefined();
+    expect(await rowsOf(own)).toEqual([1, 1, 1]);
+  });
+
+  it("keeps the other alerts of a shared incident and unlinks them", async () => {
+    const shared = await newIncident();
+    const [first, second] = [await newAlert(shared), await newAlert(shared)];
+
+    await dashboard("alert_incident", "deleteMonitorAlertV2", { id: first, deleteIncident: true });
+
+    expect(await rowsOf(shared)).toEqual([0, 0, 0]);
+    expect(await alertRow(first)).toBeUndefined();
+    expect((await alertRow(second)).incident_id).toBeNull();
+  });
+
+  it("deletes the alert when its incident is already gone", async () => {
+    const [gone, other] = [await newIncident(), await newIncident()];
+    const id = await newAlert(gone);
+    await knex("incidents").where({ id: gone }).del();
+
+    await dashboard("alert_incident", "deleteMonitorAlertV2", { id, deleteIncident: true, incident_id: other });
+
+    expect(await alertRow(id)).toBeUndefined();
+    expect(await rowsOf(other)).toEqual([1, 1, 1]);
+  });
+
+  it("gives a caller without triggers.read only the id and name of each trigger", async () => {
+    const reads = async (session: Session) => {
+      const created = await dashboard(session, "createMonitorAlertConfig", { ...ALERT, trigger_ids: [triggerId] });
+      const { id } = created;
+      const byTag = await dashboard(session, "getMonitorAlertConfigsByMonitorTag", { monitor_tag: "secret-api" });
+      const { configs } = await dashboard(session, "getAlertConfigsPaginated", { limit: 100 });
+      return {
+        create: created,
+        update: await dashboard(session, "updateMonitorAlertConfig", { id, trigger_ids: [triggerId] }),
+        get: await dashboard(session, "getMonitorAlertConfig", { id }),
+        getById: await dashboard(session, "getMonitorAlertConfigById", { id }),
+        byTag: byTag.find((c: { id: number }) => c.id === id),
+        paginated: configs.find((c: { id: number }) => c.id === id),
+      };
+    };
+
+    for (const [action, config] of Object.entries(await reads("alert_writer"))) {
+      expect(config.triggers, action).toEqual([{ id: triggerId, name: "hook" }]);
+    }
+    for (const [action, config] of Object.entries(await reads("alert_trigger"))) {
+      expect(config.triggers[0], action).toMatchObject({ id: triggerId, name: "hook", trigger_type: "webhook" });
+      expect(leaked(config), action).toEqual([]);
     }
   });
 });

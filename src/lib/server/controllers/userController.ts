@@ -1,6 +1,6 @@
 import db from "../db/db.js";
 import type { PaginationInput } from "$lib/types/common";
-import { GenerateToken, HashPassword, ValidatePassword, VerifyToken } from "./commonController.js";
+import { GenerateToken, HashPassword, PasswordTag, ValidatePassword, VerifyToken } from "./commonController.js";
 import type { Cookies } from "@sveltejs/kit";
 import type { UserRecordPublic, UserRecordDashboard, RoleRecord } from "../types/db.js";
 import { GetAllSiteData } from "./controller.js";
@@ -8,6 +8,7 @@ import { siteDataToVariables } from "../notification/notification_utils.js";
 import sendEmail from "../notification/email_notification.js";
 import { GetGeneralEmailTemplateById } from "./generalTemplateController.js";
 import { permissions } from "../../allPerms.js";
+import GC from "../../global-constants.js";
 
 export interface UserUpdateInput {
   userID: number;
@@ -127,6 +128,10 @@ export const GetUserByEmail = async (email: string): Promise<UserRecordPublic | 
   return await db.getUserByEmail(normalizeEmail(email));
 };
 
+/** Invitation and password reset links work only for an active account that signs in with a password. */
+export const CanUseAccountLinks = (user: UserRecordPublic): boolean =>
+  !!user.is_active && user.auth_provider === GC.AUTH_PROVIDER_LOCAL;
+
 export const UpdateUserData = async (data: UserUpdateInput): Promise<number> => {
   let userID = data.userID;
   let updateKey = data.updateKey;
@@ -218,8 +223,13 @@ export const CreateFirstUser = async (data: { email: string; name: string; passw
   return await db.insertUser(user);
 };
 
-export const UpdatePassword = async (data: PasswordUpdateInput): Promise<number> => {
+/** Returns the new hash, so the caller can sign a session for exactly this password. Never send it to a client. */
+export const UpdatePassword = async (data: PasswordUpdateInput): Promise<string> => {
   let { userID, newPassword, newPlainPassword } = data;
+  const user = await db.getUserById(userID);
+  if (user?.auth_provider !== GC.AUTH_PROVIDER_LOCAL) {
+    throw new Error("This account signs in with SSO and has no password in Kener");
+  }
   if (!ValidatePassword(newPassword)) {
     throw new Error(
       "Password must contain at least 8 characters, one uppercase letter, one lowercase letter and one number",
@@ -233,10 +243,11 @@ export const UpdatePassword = async (data: PasswordUpdateInput): Promise<number>
   //hash the password
   let hashedPassword = await HashPassword(newPassword);
 
-  return await db.updateUserPassword({
+  await db.updateUserPassword({
     id: userID,
     password_hash: hashedPassword,
   });
+  return hashedPassword;
 };
 
 export const ManualUpdateUserData = async (
@@ -292,7 +303,7 @@ export const ManualUpdateUserData = async (
       }
       RequireEveryPermission(caller, "manualUpdate password", forUser.id);
     }
-    return await UpdatePassword({
+    await UpdatePassword({
       userID: forUser.id,
       newPassword: data.password,
       newPlainPassword: data.passwordPlain,
@@ -312,10 +323,19 @@ export const GetLoggedInSession = async (cookies: Cookies): Promise<UserRecordPu
     return null;
   }
   const userDB = await db.getUserByEmail(tokenUser.email);
-  if (!userDB) {
+  // An address can move to another account, and the session stays with the account that signed in
+  if (!userDB || userDB.id !== tokenUser.id) {
     return null;
   }
   if (!userDB.is_active) {
+    return null;
+  }
+  const stored = await db.getUserPasswordHashById(userDB.id);
+  if (!stored || tokenUser.passwordTag !== PasswordTag(stored.password_hash)) {
+    return null;
+  }
+  // A token from before this column has no version and counts as 0, the default of the column
+  if ((tokenUser.sessionVersion ?? 0) !== stored.session_version) {
     return null;
   }
   return userDB;
@@ -356,14 +376,13 @@ export const SendInvitationEmail = async (caller: Caller, email: string, role_id
     throw new Error(`A user with email ${normalizedEmail} already exists`);
   }
 
-  //create user with empty password and is_active = 0
+  // The empty password marks the invitation as pending. The account is active, so deactivating it stops the invitation.
   try {
     await db.insertUser({
       email: normalizedEmail,
       password_hash: "",
       name: normalizedName,
       role_ids: role_ids,
-      is_active: 0,
     });
   } catch (error: unknown) {
     // Handle database constraint errors
@@ -375,6 +394,7 @@ export const SendInvitationEmail = async (caller: Caller, email: string, role_id
   }
 
   const token = await GenerateToken({
+    type: "invitation",
     email: normalizedEmail,
     validTill: Date.now() + 7 * 24 * 60 * 60 * 1000, //7 days
   });
@@ -425,8 +445,15 @@ export const ResendInvitationEmail = async (caller: Caller, email: string) => {
   if (passwordData && passwordData.password_hash !== "") {
     throw new Error("User has already set their password");
   }
+  if (user.auth_provider !== GC.AUTH_PROVIDER_LOCAL) {
+    throw new Error("This user signs in with SSO and does not need an invitation");
+  }
+  if (!user.is_active) {
+    throw new Error("This user is deactivated. Activate the user, then resend the invitation.");
+  }
 
   const token = await GenerateToken({
+    type: "invitation",
     email: normalizedEmail,
     validTill: Date.now() + 7 * 24 * 60 * 60 * 1000, //7 days
   });
@@ -470,6 +497,7 @@ export const SendVerificationEmail = async (toUserId: number, currentUserId: num
   }
 
   const token = await GenerateToken({
+    type: "email_verification",
     email: user.email,
     validTill: Date.now() + 24 * 60 * 60 * 1000, //24 hours
   });

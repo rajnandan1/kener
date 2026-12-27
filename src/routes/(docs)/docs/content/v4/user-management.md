@@ -129,8 +129,9 @@ From **Manage → Users**:
 
 Current behavior:
 
-- invited user is created with inactive account and empty password
+- the invited user is created with an active account and no password, and cannot sign in before accepting the invitation
 - invitation token expires after 7 days
+- deactivating the user also stops the pending invitation. If you activate the user again, the same link works until it expires
 - all selected roles must be active
 
 ## How users accept invitation {#how-users-accept-invitation}
@@ -139,21 +140,39 @@ When user opens invitation link:
 
 1. Token is validated (view + token + expiry).
 2. User sets password on invitation page.
-3. On success, account is activated and marked verified.
+3. On success, the password is saved and the email address is marked verified.
 4. User signs in normally.
 
-If link is invalid, expired, or already used, invitation page shows an error and user cannot activate from that link.
+If the link is invalid, expired, or already used, or the user is deactivated, the invitation page shows an error and the user cannot set a password. The invitation is the only link that sets the first password: **Forgot Password** sends no email to a user who has not accepted it yet.
 
 ## Verification emails {#verification-emails}
 
 - Users with `users.write` permission can send verification emails to other users.
 - Any user can trigger verification for their own account (if unverified).
 
+## Password changes and resets {#password-changes-and-resets}
+
+- Every password change signs the user out in all browsers, whether the user, an admin, or a reset link made it. A user who changes their own password from the account menu stays signed in in that browser.
+- A password reset link works once, within one hour. Any password change stops older reset links.
+- An [OpenID Connect](/docs/v4/oidc) user has no password in Kener, so nobody can set one for that account.
+- **Forgot Password** sends a link only to an active user who signs in with a password. It sends nothing to a deactivated user, an [OpenID Connect](/docs/v4/oidc) user, or a user with a pending invitation, and the page does not say which case applies.
+
+To sign out in all browsers without a password change, use [Log out everywhere](#log-out).
+
+## Log out {#log-out}
+
+The user menu at the bottom of the dashboard sidebar has two choices, for local and [OpenID Connect](/docs/v4/oidc) users:
+
+- **Log out** signs you out in the current browser only.
+- **Log out everywhere** signs you out in every browser and on every device, this one included. Use it if you stayed signed in on a computer that you no longer use, or if someone else could have a copy of your session.
+
+API keys are not sessions, so **Log out everywhere** does not change them.
+
 ## Common tasks {#common-tasks}
 
 - **Change user roles**: open user settings sheet, toggle roles, and click **Update Roles**. Users can be assigned multiple roles simultaneously.
-- **Deactivate user**: toggle account inactive in user settings sheet. Existing sessions are invalidated.
-- **Re-invite user**: resend invitation if user has not set password yet.
+- **Deactivate user**: toggle account inactive in user settings sheet. Existing sessions and a pending invitation stop working. If you activate the user again, the user must sign in again.
+- **Re-invite user**: resend invitation if user has not set password yet. Activate a deactivated user first.
 
 ## UI behavior notes {#ui-behavior-notes}
 

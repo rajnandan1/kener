@@ -381,7 +381,7 @@ Every alert trigger creates an alert event log:
 - Timestamp (triggered and resolved)
 - Status (TRIGGERED or RESOLVED)
 - Associated incident ID (if created)
-- Actions: View incident, Change status, Delete
+- Actions: View incident, Change status, Delete (see [alert permissions](/docs/v4/alerting/alert-configurations#permissions) to delete the incident too)
 
 **Use Cases:**
 

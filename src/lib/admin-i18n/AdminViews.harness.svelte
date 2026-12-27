@@ -3,6 +3,7 @@
   import type { ComponentProps } from "svelte";
   import LanguageSwitcher from "./LanguageSwitcher.svelte";
   import Internationalization from "../../routes/(manage)/manage/app/internationalization/+page.svelte";
+  import Forgot from "../../routes/(account)/account/forgot/+page.svelte";
   import Monitor from "../../routes/(manage)/manage/app/monitors/[tag]/+page.svelte";
   import Maintenance from "../../routes/(manage)/manage/app/maintenances/[id]/+page.svelte";
   import AlertEditor from "../../routes/(manage)/manage/app/alerts/[alert_config_id]/+page.svelte";
@@ -19,6 +20,7 @@
     view
   }: {
     view:
+      | "forgot"
       | "internationalization"
       | "alert-logs"
       | "oidc"
@@ -29,15 +31,22 @@
       | "maintenance"
       | "alert-editor";
   } = $props();
-  const alertEditorData = { alert_config_id: "new" } as ComponentProps<typeof AlertEditor>["data"];
+  const alertEditorData = { alert_config_id: "new", userPermissions: [] as string[] } as ComponentProps<
+    typeof AlertEditor
+  >["data"];
+  const forgotData = { view: "request_reset", token: "" } as ComponentProps<typeof Forgot>["data"];
   const maintenanceData = {} as ComponentProps<typeof Maintenance>["data"];
   const monitorData = {} as ComponentProps<typeof Monitor>["data"];
-  const alertLogData = { alert_config_id: "1" } as ComponentProps<typeof AlertLogs>["data"];
+  const alertLogData = { alert_config_id: "1", userPermissions: [] as string[] } as ComponentProps<
+    typeof AlertLogs
+  >["data"];
   createAdminI18n("pl");
 </script>
 
 <LanguageSwitcher />
-{#if view === "internationalization"}
+{#if view === "forgot"}
+  <Forgot data={forgotData} />
+{:else if view === "internationalization"}
   <Internationalization />
 {:else if view === "missing-monitor"}
   <Tooltip.Provider>

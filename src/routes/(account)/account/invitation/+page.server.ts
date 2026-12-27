@@ -1,7 +1,7 @@
 import type { PageServerLoad } from "./$types";
 import { CookieConfig, VerifyToken } from "$lib/server/controllers/commonController.js";
 import db from "$lib/server/db/db.js";
-import { GetUserPasswordHashById } from "$lib/server/controllers/userController.js";
+import { CanUseAccountLinks, GetUserPasswordHashById } from "$lib/server/controllers/userController.js";
 
 export const load: PageServerLoad = async ({ url, cookies }) => {
   const view = url.searchParams.get("view") || "";
@@ -18,7 +18,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
 
   // Verify the token
   const tokenData = await VerifyToken(token);
-  if (!tokenData) {
+  if (!tokenData || tokenData.type !== "invitation") {
     return {
       valid: false,
       error: "Invalid or expired invitation link.",
@@ -51,6 +51,14 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
     return {
       valid: false,
       error: "No invitation found for this email address.",
+      token: "",
+    };
+  }
+
+  if (!CanUseAccountLinks(user)) {
+    return {
+      valid: false,
+      error: "This invitation is no longer valid. Please contact an administrator.",
       token: "",
     };
   }

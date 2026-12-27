@@ -640,9 +640,15 @@
             <Card.Root>
               <Card.Content class="">
                 <p class="mb-3 text-sm">
-                  {$adminT("This user hasn't set their password yet. Resend the invitation email to {email}.", {
-                    email: toEditUser.email
-                  })}
+                  {#if toEditUser.is_active}
+                    {$adminT("This user hasn't set their password yet. Resend the invitation email to {email}.", {
+                      email: toEditUser.email
+                    })}
+                  {:else}
+                    {$adminT(
+                      "This user is deactivated, so their invitation does not work. Activate the user before you resend it."
+                    )}
+                  {/if}
                 </p>
                 {#if !canSendEmail}
                   <Alert.Root variant="destructive" class="mb-4">
@@ -653,7 +659,7 @@
                 {/if}
                 <Button
                   variant="secondary"
-                  disabled={toEditUser.actions.resendingInvitation || !canSendEmail}
+                  disabled={toEditUser.actions.resendingInvitation || !canSendEmail || !toEditUser.is_active}
                   onclick={async () => {
                     toEditUser!.actions.resendingInvitation = true;
                     manualSuccess = "";
@@ -724,7 +730,7 @@
               <Card.Content class="p-4">
                 <p class="mb-3 text-sm">
                   {$adminT(
-                    "Deactivate User. The user will not be able to login. Existing session will get invalidated."
+                    "Deactivate User. The user will not be able to login. Existing session will get invalidated, and a pending invitation will stop working."
                   )}
                 </p>
                 <Button

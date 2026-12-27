@@ -180,7 +180,7 @@
   const previewDate = new Date();
 
   const datePlusTimeSuggestions = [
-    { value: "PPp", label: "Locale (AM/PM)" },
+    { value: "PPp", label: "Locale" },
     { value: "PP HH:mm", label: "Locale date + 24h" },
     { value: "yyyy-MM-dd HH:mm", label: "ISO-like 24h" },
     { value: "dd MMM yyyy h:mm a", label: "Day month year AM/PM" },
@@ -196,7 +196,7 @@
   ];
 
   const timeOnlySuggestions = [
-    { value: "p", label: "Locale (AM/PM)" },
+    { value: "p", label: "Locale" },
     { value: "HH:mm", label: "24h" },
     { value: "H:mm", label: "24h short" },
     { value: "h:mm a", label: "12h AM/PM" },

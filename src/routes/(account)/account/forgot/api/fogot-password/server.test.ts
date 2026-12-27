@@ -1,8 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const db = vi.hoisted(() => ({ getUserByEmail: vi.fn() }));
+const db = vi.hoisted(() => ({
+  getUserByEmail: vi.fn(),
+  getUserPasswordHashById: vi.fn(async () => ({ password_hash: "hash" })),
+}));
 vi.mock("$lib/server/db/db.js", () => ({ default: db }));
-vi.mock("$lib/server/controllers/controller.js", () => ({
+vi.mock("$lib/server/controllers/controller.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("$lib/server/controllers/controller.js")>()),
   GenerateToken: vi.fn(async () => "reset-token"),
   GetAllSiteData: vi.fn(async () => ({})),
 }));
@@ -24,7 +28,7 @@ beforeEach(() => {
 
 describe("POST forgot password", () => {
   it("sends the reset link to the address saved on the account", async () => {
-    db.getUserByEmail.mockResolvedValue({ id: 1, email: "owner@example.com" });
+    db.getUserByEmail.mockResolvedValue({ id: 1, email: "owner@example.com", is_active: 1, auth_provider: "local" });
 
     const response = await requestReset("Owner@Example.com");
 

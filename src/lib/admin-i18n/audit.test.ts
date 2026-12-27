@@ -3,7 +3,7 @@ import { copyFileSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const script = fileURLToPath(new URL("../../../scripts/admin-i18n/audit.mjs", import.meta.url));
 const fixtures: string[] = [];
@@ -36,8 +36,23 @@ function fixture(key = "{days} Days") {
   writeFileSync(path.join(root, "src/routes/(account)/diagnostic.ts"), "throw new Error(`Eval error: ${diagnostic}`);");
   return root;
 }
-function audit(root: string) {
-  const result = spawnSync(process.execPath, [script, "--root", root], { encoding: "utf8" });
+function audit(root: string, windowsPaths = false) {
+  const args = [script, "--root", root];
+  const result = spawnSync(
+    process.execPath,
+    windowsPaths
+      ? [
+          "--input-type=module",
+          "--eval",
+          `import path from "node:path";
+const relative = path.relative;
+path.relative = (...args) => relative(...args).replaceAll("/", String.fromCharCode(92));
+process.argv = ${JSON.stringify([process.execPath, ...args])};
+await import(${JSON.stringify(pathToFileURL(script).href)});`,
+        ]
+      : args,
+    { encoding: "utf8" },
+  );
   expect(result.stderr).toBe("");
   expect(result.error).toBeUndefined();
   return { status: result.status, report: JSON.parse(result.stdout) };
@@ -69,9 +84,33 @@ describe("panel translation audit", () => {
         kind: "missing-message",
         text,
         line: index + 1,
-        file: path.relative(root, path.join(directory, "+server.ts")),
+        file: "src/routes/(manage)/manage/api/+server.ts",
       })),
     );
+  });
+  it("keeps extraction rules and report paths portable when relative paths use Windows separators", () => {
+    const root = fixture();
+    const files = {
+      "src/lib/alerts/alert-text.ts": 'export function help() { return "Alert details"; }',
+      "src/lib/server/services/probe.ts": 'const diagnostic = "Probe unavailable now";',
+      "src/lib/server/storedSecrets.ts": 'const fields = { label: "Not a display label" };',
+      "src/routes/(manage)/fixture.svelte": "<p>Missing UI text</p>",
+    };
+    for (const [file, source] of Object.entries(files)) {
+      const full = path.join(root, file);
+      mkdirSync(path.dirname(full), { recursive: true });
+      writeFileSync(full, source);
+    }
+    const { status, report } = audit(root, true);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual(
+      expect.arrayContaining([
+        { kind: "missing-message", text: "Alert details", file: "src/lib/alerts/alert-text.ts", line: 1 },
+        { kind: "missing-message", text: "Probe unavailable now", file: "src/lib/server/services/probe.ts", line: 1 },
+        { kind: "unwrapped-text", text: "Missing UI text", file: "src/routes/(manage)/fixture.svelte", line: 1 },
+      ]),
+    );
+    expect(report.findings).toHaveLength(3);
   });
   it("reports conditional error fallbacks, shared validation rules and custom errors", () => {
     const root = fixture();
@@ -92,6 +131,54 @@ describe("panel translation audit", () => {
       "Signup failed",
       "Unsupported database",
     ]);
+  });
+  it("reports account errors and the password storage error without scanning unrelated repositories", () => {
+    const root = fixture();
+    const files = {
+      "src/routes/(account)/account/forgot/api/password-reset/+server.ts":
+        'const LINK_STOPPED = "This password reset link no longer works. Please request a new one.";\nlet errorMessage = "User does not exist";\nconst INTERNAL = "Not a display message";',
+      "src/routes/(account)/account/invitation/api/accept-invitation/+server.ts":
+        'const ALREADY_ACCEPTED = "This invitation has already been accepted";',
+      "src/lib/server/db/repositories/users.ts":
+        'throw new Error("The password could not be saved because of a database error");',
+      "src/lib/server/db/repositories/internal.ts": 'throw new Error("Internal repository failure");',
+    };
+    for (const [file, source] of Object.entries(files)) {
+      const full = path.join(root, file);
+      mkdirSync(path.dirname(full), { recursive: true });
+      writeFileSync(full, source);
+    }
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual(
+      expect.arrayContaining([
+        {
+          kind: "missing-message",
+          text: "This password reset link no longer works. Please request a new one.",
+          file: "src/routes/(account)/account/forgot/api/password-reset/+server.ts",
+          line: 1,
+        },
+        {
+          kind: "missing-message",
+          text: "User does not exist",
+          file: "src/routes/(account)/account/forgot/api/password-reset/+server.ts",
+          line: 2,
+        },
+        {
+          kind: "missing-message",
+          text: "This invitation has already been accepted",
+          file: "src/routes/(account)/account/invitation/api/accept-invitation/+server.ts",
+          line: 1,
+        },
+        {
+          kind: "missing-message",
+          text: "The password could not be saved because of a database error",
+          file: "src/lib/server/db/repositories/users.ts",
+          line: 1,
+        },
+      ]),
+    );
+    expect(report.findings).toHaveLength(4);
   });
   it("rejects a literal key whose placeholder name differs from the catalogue", () => {
     const { status, report } = audit(fixture("{count} Days"));

@@ -216,7 +216,7 @@ function inspect(node, source, file, ancestors = []) {
   }
 }
 for (const absolute of components) {
-  const file = path.relative(root, absolute);
+  const file = path.relative(root, absolute).replaceAll("\\", "/");
   const source = fs.readFileSync(absolute, "utf8");
   try {
     inspect(parse(source, { modern: true }), source, file);

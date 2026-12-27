@@ -38,6 +38,13 @@ Higher thresholds reduce noise; lower thresholds detect faster.
 - Severity is `CRITICAL` or `WARNING`.
 - Optional incident creation links alert events to incidents.
 
+## Permissions {#permissions}
+
+`alerts.read` shows alert configurations and alert logs. `alerts.write` changes them. These actions need one more permission:
+
+- **Trigger details**: without `triggers.read`, the alert pages show only the name of each linked trigger. A save keeps the linked triggers.
+- **Delete an alert log with its incident**: the **Also delete associated incident** option needs `incidents.write`. If other alert logs link to the same incident, they stay and lose the link.
+
 ## Common patterns {#common-patterns}
 
 ### Critical outage alert {#critical-outage-alert}

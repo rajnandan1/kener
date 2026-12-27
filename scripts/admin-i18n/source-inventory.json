@@ -1,8 +1,8 @@
 {
   "upstream": {
-    "version": "4.3.6",
-    "tag": "v4.3.6",
-    "commit": "806692660fe3d25f8277d403b965dc0180dea825",
+    "version": "4.3.8",
+    "tag": "v4.3.8",
+    "commit": "4b874b76c6e0a4067c37eff6a8975b14b88eeb01",
     "checkedAt": "2026-12-27"
   },
   "messages": {
@@ -69,12 +69,6 @@
       },
       {
         "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-api.svelte",
-        "kind": "text"
-      }
-    ],
-    ". Please check your inbox and click the link to reset your password.": [
-      {
-        "file": "src/routes/(account)/account/forgot/+page.svelte",
         "kind": "text"
       }
     ],
@@ -2991,12 +2985,6 @@
       }
     ],
     "Deactivate User": [
-      {
-        "file": "src/routes/(manage)/manage/app/users/+page.svelte",
-        "kind": "text"
-      }
-    ],
-    "Deactivate User. The user will not be able to login. Existing session will get invalidated.": [
       {
         "file": "src/routes/(manage)/manage/app/users/+page.svelte",
         "kind": "text"
@@ -6439,21 +6427,19 @@
       },
       {
         "file": "src/routes/(manage)/manage/app/internationalization/+page.svelte",
-        "kind": "dynamic-ui"
+        "kind": "ui-property"
       },
-      {
-        "file": "src/routes/(manage)/manage/app/internationalization/+page.svelte",
-        "kind": "dynamic-ui"
-      }
-    ],
-    "Locale (AM/PM)": [
       {
         "file": "src/routes/(manage)/manage/app/internationalization/+page.svelte",
         "kind": "ui-property"
       },
       {
         "file": "src/routes/(manage)/manage/app/internationalization/+page.svelte",
-        "kind": "ui-property"
+        "kind": "dynamic-ui"
+      },
+      {
+        "file": "src/routes/(manage)/manage/app/internationalization/+page.svelte",
+        "kind": "dynamic-ui"
       },
       {
         "file": "src/routes/(manage)/manage/app/internationalization/+page.svelte",
@@ -8272,16 +8258,6 @@
       {
         "file": "src/routes/(account)/account/forgot/+page.svelte",
         "kind": "text"
-      }
-    ],
-    "Password reset email sent!": [
-      {
-        "file": "src/routes/(account)/account/forgot/+page.svelte",
-        "kind": "toast"
-      },
-      {
-        "file": "src/routes/(account)/account/forgot/+page.svelte",
-        "kind": "expression"
       }
     ],
     "Password reset successfully!": [
@@ -12074,12 +12050,6 @@
       {
         "file": "src/routes/(manage)/manage/app/customizations/+page.svelte",
         "kind": "attribute"
-      }
-    ],
-    "We've sent a password reset link to": [
-      {
-        "file": "src/routes/(account)/account/forgot/+page.svelte",
-        "kind": "text"
       }
     ],
     "Webhook": [
@@ -16458,14 +16428,26 @@
     ],
     "User does not exist": [
       {
+        "file": "src/routes/(account)/account/forgot/api/fogot-password/+server.ts",
+        "line": 25,
+        "category": "error",
+        "values": []
+      },
+      {
+        "file": "src/routes/(account)/account/forgot/api/password-reset/+server.ts",
+        "line": 42,
+        "category": "error",
+        "values": []
+      },
+      {
         "file": "src/routes/(account)/account/invitation/api/accept-invitation/+server.ts",
-        "line": 39,
+        "line": 41,
         "category": "display-property",
         "values": []
       },
       {
         "file": "src/routes/(account)/account/signin/+page.server.ts",
-        "line": 84,
+        "line": 86,
         "category": "display-property",
         "values": []
       }
@@ -16473,8 +16455,8 @@
     "This invitation has already been accepted": [
       {
         "file": "src/routes/(account)/account/invitation/api/accept-invitation/+server.ts",
-        "line": 44,
-        "category": "display-property",
+        "line": 7,
+        "category": "error",
         "values": []
       }
     ],
@@ -17882,6 +17864,126 @@
       {
         "file": "src/lib/alerts/alert-text.ts",
         "kind": "alert-description"
+      }
+    ],
+    "If": [
+      {
+        "file": "src/routes/(account)/account/forgot/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "can reset its password, we've sent a link to it. Please check your inbox and click the link to reset your password.": [
+      {
+        "file": "src/routes/(account)/account/forgot/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "We send no link to an account that uses SSO, is deactivated, or has an invitation that is not accepted yet. To accept an invitation, use the link in the invitation email. If you need help, contact an administrator.": [
+      {
+        "file": "src/routes/(account)/account/forgot/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Request received. Check your email.": [
+      {
+        "file": "src/routes/(account)/account/forgot/+page.svelte",
+        "kind": "toast"
+      },
+      {
+        "file": "src/routes/(account)/account/forgot/+page.svelte",
+        "kind": "expression"
+      }
+    ],
+    "Log out everywhere": [
+      {
+        "file": "src/routes/(manage)/manage/nav-user.svelte",
+        "kind": "text"
+      }
+    ],
+    "This signs you out in every other browser.": [
+      {
+        "file": "src/routes/(manage)/manage/nav-user.svelte",
+        "kind": "text"
+      }
+    ],
+    "This user is deactivated, so their invitation does not work. Activate the user before you resend it.": [
+      {
+        "file": "src/routes/(manage)/manage/app/users/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "Deactivate User. The user will not be able to login. Existing session will get invalidated, and a pending invitation will stop working.": [
+      {
+        "file": "src/routes/(manage)/manage/app/users/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "You do not have permission to view notification triggers.": [
+      {
+        "file": "src/routes/(manage)/manage/app/alerts/[alert_config_id]/+page.svelte",
+        "kind": "text"
+      }
+    ],
+    "This account signs in with SSO and has no password in Kener": [
+      {
+        "file": "src/lib/server/controllers/userController.ts",
+        "line": 231,
+        "category": "error",
+        "values": []
+      }
+    ],
+    "This user signs in with SSO and does not need an invitation": [
+      {
+        "file": "src/lib/server/controllers/userController.ts",
+        "line": 449,
+        "category": "error",
+        "values": []
+      }
+    ],
+    "This user is deactivated. Activate the user, then resend the invitation.": [
+      {
+        "file": "src/lib/server/controllers/userController.ts",
+        "line": 452,
+        "category": "error",
+        "values": []
+      }
+    ],
+    "The password could not be saved because of a database error": [
+      {
+        "file": "src/lib/server/db/repositories/users.ts",
+        "line": 132,
+        "category": "error",
+        "values": []
+      }
+    ],
+    "This password reset link no longer works. Please request a new one.": [
+      {
+        "file": "src/routes/(account)/account/forgot/api/password-reset/+server.ts",
+        "line": 13,
+        "category": "error",
+        "values": []
+      }
+    ],
+    "The password could not be saved. Please try again.": [
+      {
+        "file": "src/routes/(account)/account/forgot/api/password-reset/+server.ts",
+        "line": 69,
+        "category": "display-property",
+        "values": []
+      }
+    ],
+    "This invitation is no longer valid. Please contact an administrator.": [
+      {
+        "file": "src/routes/(account)/account/invitation/+page.server.ts",
+        "line": 61,
+        "category": "display-property",
+        "values": []
+      },
+      {
+        "file": "src/routes/(account)/account/invitation/api/accept-invitation/+server.ts",
+        "line": 45,
+        "category": "display-property",
+        "values": []
       }
     ]
   }

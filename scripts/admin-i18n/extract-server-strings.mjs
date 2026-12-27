@@ -62,6 +62,7 @@ export function extractServerStrings(root = process.cwd()) {
     "src/lib/server/data",
     "src/lib/server/services",
     "src/lib/server/db/seedSiteData.ts",
+    "src/lib/server/db/repositories/users.ts",
     "src/lib/allPerms.ts",
     "src/lib/global-constants.ts",
     "src/routes/(account)",
@@ -77,7 +78,7 @@ export function extractServerStrings(root = process.cwd()) {
   for (const file of files.filter((file) => /\.(ts|js)$/.test(file) && !/\.(?:test|spec)\.[jt]s$/.test(file))) {
     const source = fs.readFileSync(file, "utf8");
     const ast = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, true);
-    const relative = path.relative(root, file);
+    const relative = path.relative(root, file).replaceAll("\\", "/");
     function record(node, category, text, values = []) {
       text = normalize(text);
       if (/[A-Za-z]/.test(text) && !/^https?:|^\//.test(text) && text.length < 1600 && !text.includes("=>"))
@@ -117,6 +118,12 @@ export function extractServerStrings(root = process.cwd()) {
             category = "error";
         }
         if (ts.isVariableDeclaration(parent) && /_RULE$/.test(parent.name.getText(ast))) category = "validation-rule";
+        if (
+          ts.isVariableDeclaration(parent) &&
+          relative.startsWith("src/routes/(account)/") &&
+          ["errorMessage", "LINK_STOPPED", "ALREADY_ACCEPTED"].includes(parent.name.getText(ast))
+        )
+          category = "error";
         if (
           ts.isConditionalExpression(parent) &&
           ts.isVariableDeclaration(parent.parent) &&

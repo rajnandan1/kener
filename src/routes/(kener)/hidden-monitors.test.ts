@@ -163,7 +163,7 @@ beforeAll(async () => {
         await knex("users").insert({ email, name: role, password_hash: "x", is_active: 1, is_verified: 1 }, ["id"])
       ).map((r: { id: number }) => r.id);
       await knex("users_roles").insert({ users_id: userId, roles_id: role });
-      token = await GenerateSessionToken((await db.getUserByEmail(email))!);
+      token = await GenerateSessionToken((await db.getUserByEmail(email))!, "x", 0);
     }
     cookies[viewer] = sessionCookie(token) as unknown as Cookies;
     layouts[viewer] = await GetLayoutServerData(cookies[viewer], new Request("http://localhost/"));

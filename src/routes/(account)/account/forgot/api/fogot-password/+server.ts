@@ -1,4 +1,10 @@
-import { HashPassword, GenerateToken, VerifyToken, GetAllSiteData } from "$lib/server/controllers/controller.js";
+import {
+  CanUseAccountLinks,
+  GenerateToken,
+  GetAllSiteData,
+  GetUserPasswordHashById,
+  PasswordTag,
+} from "$lib/server/controllers/controller.js";
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import db from "$lib/server/db/db.js";
@@ -20,10 +26,19 @@ export const POST: RequestHandler = async ({ request }) => {
     return json({ error: errorMessage }, { status: 401 });
   }
 
+  // Answer as if the email was sent, so the response does not tell which accounts are deactivated, pending or SSO.
+  // The page tells everyone who gets no email.
+  const passwordHash = (await GetUserPasswordHashById(userDB.id))?.password_hash;
+  if (!passwordHash || !CanUseAccountLinks(userDB)) {
+    return json({ success: true });
+  }
+
   // Generate token
   const token = await GenerateToken({
+    type: "password_reset",
     email: userDB.email,
     generatedAt: Date.now(),
+    passwordTag: PasswordTag(passwordHash),
   });
 
   const siteData = await GetAllSiteData();

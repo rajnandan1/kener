@@ -704,7 +704,7 @@ beforeAll(async () => {
   await seedPermissions(knex);
   await seedRoles(knex);
   await seed();
-  const token = await GenerateSessionToken((await db.getUserByEmail(ADMIN_EMAIL))!);
+  const token = await GenerateSessionToken((await db.getUserByEmail(ADMIN_EMAIL))!, "x", 0);
   adminCookies = { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
 });
 
