@@ -18,9 +18,12 @@ const boundaryMessages = [
 ];
 
 /** Keep the administrative error boundary localizable even if a group layout fails. */
-export const load: LayoutServerLoad = ({ cookies, request, url }) => {
-  const pathname = url.pathname.slice(base.length);
-  const isAdminRoute = url.pathname.startsWith(base) && /^\/(manage|account)(\/|$)/.test(pathname);
+export const load: LayoutServerLoad = ({ cookies, request, route, url }) => {
+  // A public status page can also have the slug "account" or "manage".
+  const isAdminRoute =
+    route.id === null
+      ? url.pathname.startsWith(base) && /^\/(manage|account)(\/|$)/.test(url.pathname.slice(base.length))
+      : route.id.startsWith("/(manage)/") || route.id.startsWith("/(account)/");
   if (!isAdminRoute) return { adminLocale: null, adminErrors: null };
   const adminLocale = resolveAdminLocale(cookies.get("kener_admin_locale"), request.headers.get("accept-language"));
   return {

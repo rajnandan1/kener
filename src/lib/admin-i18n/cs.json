@@ -129,7 +129,7 @@
   "Alert when uptime falls below this percentage": "Upozornit, když dostupnost klesne pod tuto procentní hodnotu",
   "Alert when {thresholdValue} consecutive checks result in {value}. Resolve after {resolveThreshold} successful check(s).": "Upozornit, pokud {thresholdValue} po sobě jdoucích kontrol skončí stavem {value}. Vyřešit po tomto počtu úspěšných kontrol: {resolveThreshold}.",
   "Alerts": "Upozornění",
-  "Alerts <alert@example.com>": "Upozornění <alert@example.com>",
+  "Alerts <alert@example.com>": "Notifikace <alert@example.com>",
   "All": "Vše",
   "All Monitors": "Všechny monitory",
   "All States": "Všechny stavy",

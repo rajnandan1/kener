@@ -4,10 +4,11 @@ import { load } from "./+layout.server";
 const paths = vi.hoisted(() => ({ base: "" }));
 vi.mock("$app/paths", () => paths);
 
-async function localeFor(path: string, cookie?: string, language = "cs-CZ") {
+async function localeFor(path: string, routeId: string | null, cookie?: string, language = "cs-CZ") {
   const url = new URL(path, "https://example.test");
   const get = vi.fn((name: string) => (name === "kener_admin_locale" ? cookie : undefined));
   const result = await load({
+    route: { id: routeId },
     cookies: { get },
     request: new Request(url, { headers: { "accept-language": language } }),
     url,
@@ -20,10 +21,31 @@ describe("root error boundary language", () => {
     paths.base = "";
   });
 
-  it.each(["/manage", "/manage/", "/manage/app/monitors", "/account", "/account/signin"])(
-    "uses the panel preference on %s",
+  it.each([
+    ["/%61ccount/signin", "/(account)/account/signin"],
+    ["/%6Danage/app/users", "/(manage)/manage/app/users"],
+  ])("uses the matched panel route even when the path is encoded: %s", async (path, routeId) => {
+    const { result, get } = await localeFor(path, routeId, "pl");
+    expect(result).toMatchObject({
+      adminLocale: "pl",
+      adminErrors: { lang: "pl-PL", text: { Forbidden: "Brak dostępu" } },
+    });
+    expect(get).toHaveBeenCalledWith("kener_admin_locale");
+  });
+
+  it.each(["/account", "/manage"])(
+    "keeps a matched public page at %s independent of panel preferences",
     async (path) => {
-      const { result, get } = await localeFor(path, "pl");
+      const { result, get } = await localeFor(path, "/(kener)/[page_path]", "pl");
+      expect(result).toMatchObject({ adminLocale: null, adminErrors: null });
+      expect(get).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["/manage", "/manage/", "/manage/app/missing", "/account", "/account/missing"])(
+    "falls back to the panel path for unmatched requests to %s",
+    async (path) => {
+      const { result, get } = await localeFor(path, null, "pl");
       expect(result).toMatchObject({
         adminLocale: "pl",
         adminErrors: { lang: "pl-PL", text: { Forbidden: "Brak dostępu" } },
@@ -35,7 +57,7 @@ describe("root error boundary language", () => {
   it.each(["/", "/management", "/accounting", "/manage-other", "/foo/manage", "/?next=/account"])(
     "does not read the preference on %s",
     async (path) => {
-      const { result, get } = await localeFor(path, "pl");
+      const { result, get } = await localeFor(path, null, "pl");
       expect(result).toMatchObject({ adminLocale: null, adminErrors: null });
       expect(get).not.toHaveBeenCalled();
     },
@@ -43,10 +65,19 @@ describe("root error boundary language", () => {
 
   it("honors the configured base path and falls back to browser languages", async () => {
     paths.base = "/status";
-    expect((await localeFor("/status/manage/app", "xx")).result).toMatchObject({ adminLocale: "cs" });
-    expect((await localeFor("/status/account", undefined, "fr")).result).toMatchObject({ adminLocale: "en" });
-    expect((await localeFor("/public/manage", "pl")).result).toMatchObject({ adminLocale: null, adminErrors: null });
-    expect((await localeFor("/status/management", "pl")).result).toMatchObject({
+    expect((await localeFor("/status/%61ccount/signin", "/(account)/account/signin")).result).toMatchObject({
+      adminLocale: "cs",
+      adminErrors: { lang: "cs-CZ", text: { Forbidden: "Přístup odepřen" } },
+    });
+    expect((await localeFor("/status/manage/missing", null, "xx")).result).toMatchObject({ adminLocale: "cs" });
+    expect((await localeFor("/status/account/missing", null, undefined, "fr")).result).toMatchObject({
+      adminLocale: "en",
+    });
+    expect((await localeFor("/public/manage", null, "pl")).result).toMatchObject({
+      adminLocale: null,
+      adminErrors: null,
+    });
+    expect((await localeFor("/status/management", null, "pl")).result).toMatchObject({
       adminLocale: null,
       adminErrors: null,
     });
