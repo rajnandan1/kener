@@ -306,7 +306,8 @@ export class MonitoringRepository extends BaseRepository {
       })
       .select(
         this.knex.raw(
-          "CASE WHEN COUNT(*) <= SUM(CASE WHEN latency > ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_affected",
+          // A check without a reading counts as 0 here, as it did when it was stored as 0.
+          "CASE WHEN COUNT(*) <= SUM(CASE WHEN COALESCE(latency, 0) > ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_affected",
           [latencyThreshold],
         ),
       )
@@ -328,7 +329,7 @@ export class MonitoringRepository extends BaseRepository {
       })
       .select(
         this.knex.raw(
-          "CASE WHEN COUNT(*) <= SUM(CASE WHEN latency < ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_recovered",
+          "CASE WHEN COUNT(*) <= SUM(CASE WHEN COALESCE(latency, 0) < ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_recovered",
           [latencyThreshold],
         ),
       )
@@ -539,7 +540,7 @@ export class MonitoringRepository extends BaseRepository {
       .where({ monitor_tag, timestamp: after })
       .first()
       .forUpdate();
-    const latency = written?.latency ?? 0;
+    const latency = written?.latency ?? null;
     const nextWrite = await trx("monitoring_data")
       .select("timestamp")
       .where("monitor_tag", monitor_tag)
@@ -562,8 +563,12 @@ export class MonitoringRepository extends BaseRepository {
         stale
           .where("type", "<>", GC.MANUAL)
           .orWhere("status", "<>", status)
-          .orWhere("latency", "<>", latency)
-          .orWhereNull("latency"),
+          // NULL compares with nothing: find the rows that differ from the written value in either direction.
+          .orWhere((differs) =>
+            latency === null
+              ? differs.whereNotNull("latency")
+              : differs.where("latency", "<>", latency).orWhereNull("latency"),
+          ),
       );
     }
     await query.update({ status, latency, type: GC.MANUAL, raw_status: status, error_message: null });

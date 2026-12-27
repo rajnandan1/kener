@@ -36,7 +36,7 @@ describe("SqlCall", () => {
   ])("is DOWN for the stored dbType %j and makes no connection", async (dbType) => {
     const result = await run(dbType, "./database/kener.sqlite.db");
 
-    expect(result).toEqual({ status: "DOWN", latency: 0, type: "ERROR", error_message: SQL_DB_TYPE_RULE });
+    expect(result).toEqual({ status: "DOWN", latency: null, type: "ERROR", error_message: SQL_DB_TYPE_RULE });
     expect(knex).not.toHaveBeenCalled();
   });
 

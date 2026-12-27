@@ -49,6 +49,22 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+describe("the value of a check", () => {
+  it("keeps a round trip of 0 ms", async () => {
+    respondWith(state({}), 0);
+    await expect(run({})).resolves.toMatchObject({ status: "UP", latency: 0 });
+  });
+
+  it("is null when the Engine API call fails", async () => {
+    inspectContainer.mockRejectedValue(new DockerError("request timed out", { isTimeout: true }));
+    await expect(run({})).resolves.toMatchObject({ status: "DOWN", latency: null });
+  });
+
+  it("is null without a container name", async () => {
+    await expect(run({ containerName: "" })).resolves.toMatchObject({ status: "DOWN", latency: null });
+  });
+});
+
 describe("container status mapping", () => {
   it("is UP when running without a healthcheck", async () => {
     respondWith(state({}));

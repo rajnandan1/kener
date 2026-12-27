@@ -4,14 +4,15 @@
   import { scaleTime } from "d3-scale";
   import * as Chart from "$lib/components/ui/chart/index.js";
   import { t } from "$lib/stores/i18n";
-  import { FormatMonitorValue } from "$lib/clientTools";
+  import { FormatMonitorValue, IsReading, ValueDomain } from "$lib/clientTools";
   import type { MonitorValueDisplay } from "$lib/server/types/db";
   import { formatDate } from "$lib/stores/datetime";
   import { page } from "$app/state";
 
   interface ChartPoint {
     date: Date;
-    value: number;
+    /** null for a day without readings. */
+    value: number | null;
   }
 
   interface Props {
@@ -32,8 +33,8 @@
     }
   } satisfies Chart.ChartConfig);
 
-  // Filter out zero values
-  let chartData = $derived(data.filter((d) => d.value > 0));
+  // Leave out the days that have no value to show
+  let chartData = $derived(data.filter((d): d is { date: Date; value: number } => IsReading(d.value, display)));
 </script>
 
 <div class="{className}  ">
@@ -44,7 +45,7 @@
         x="date"
         xScale={scaleTime()}
         y="value"
-        yDomain={[0, null]}
+        yDomain={ValueDomain(chartData.map((d) => d.value))}
         yNice
         axis="x"
         grid={false}

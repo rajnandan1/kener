@@ -25,7 +25,7 @@ export interface MonitoringDataInsert {
   monitor_tag: string;
   timestamp: number;
   status: string;
-  latency: number;
+  latency: number | null;
   type: string;
   error_message?: string | null;
   raw_status?: string | null;

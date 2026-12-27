@@ -2,7 +2,13 @@
   import { onMount } from "svelte";
   import { mode } from "mode-watcher";
   import { page } from "$app/state";
-  import { CollapseStatusCounts, FormatMonitorValue, GetStatusColor, GetStatusSummary } from "$lib/clientTools";
+  import {
+    CollapseStatusCounts,
+    FormatMonitorValue,
+    GetStatusColor,
+    GetStatusSummary,
+    IsReading
+  } from "$lib/clientTools";
   import MonitorDayDetail from "$lib/components/MonitorDayDetail.svelte";
   import type { TimestampStatusCount } from "$lib/server/types/db";
   import type { MonitorValueDisplay } from "$lib/server/types/db";
@@ -406,7 +412,7 @@
       <span class="text-muted-foreground">@</span>
       <!-- Manage pages have no dateAndTimeFormat, so the preview there falls back to the locale's date format -->
       {$formatDate(hoveredBar.data.ts, page.data.dateAndTimeFormat?.dateOnly ?? "PP")}
-      {#if hoveredBar.data.avgLatency > 0}
+      {#if hoveredBar.data.latencyCount > 0 && IsReading(hoveredBar.data.avgLatency, display)}
         <span class="text-muted-foreground ml-1">|</span>
         <span class="ml-1">{FormatMonitorValue(hoveredBar.data.avgLatency, display)}</span>
       {/if}

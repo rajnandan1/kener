@@ -94,7 +94,14 @@
     if (!displayData) return [];
     return displayData.map((d) => ({
       date: new Date(d.ts * 1000),
-      value: latencyMetric === "maximum" ? d.maxLatency : latencyMetric === "minimum" ? d.minLatency : d.avgLatency
+      value:
+        d.latencyCount === 0
+          ? null
+          : latencyMetric === "maximum"
+            ? d.maxLatency
+            : latencyMetric === "minimum"
+              ? d.minLatency
+              : d.avgLatency
     }));
   });
 
@@ -253,7 +260,8 @@
       <!-- Latency Chart -->
       <div class="pt-2">
         <p class="text-muted-foreground mb-2 text-sm font-medium wrap-anywhere">
-          {display ? valueName : $t("Latency Trend")}
+          <!-- With a value display, the link alone names the value -->
+          {display ? "" : $t("Latency Trend")}
           <Popover.Root>
             <Popover.Trigger class="text-foreground cursor-pointer underline">{latencyChartLabel}</Popover.Trigger>
             <Popover.Content class="flex w-fit flex-col gap-2">

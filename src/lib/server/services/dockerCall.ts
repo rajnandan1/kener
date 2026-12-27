@@ -61,7 +61,7 @@ class DockerCall {
             : error.message;
         return {
           status: GC.DOWN,
-          latency: 0,
+          latency: null,
           type: error.isTimeout ? GC.TIMEOUT : GC.ERROR,
           error_message: message,
         };
@@ -74,7 +74,7 @@ class DockerCall {
 
   /** Configuration problems are DOWN with the reason attached, never a silent NO_DATA. */
   private failure(message: string): MonitoringResult {
-    return { status: GC.DOWN, latency: 0, type: GC.ERROR, error_message: message };
+    return { status: GC.DOWN, latency: null, type: GC.ERROR, error_message: message };
   }
 }
 

@@ -2150,7 +2150,8 @@
           },
           "latency": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "description": "The value of the check. `0` also means that the check got no reading."
           },
           "type": {
             "type": "string"

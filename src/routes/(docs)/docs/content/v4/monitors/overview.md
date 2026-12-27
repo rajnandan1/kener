@@ -97,6 +97,8 @@ async function (statusCode, responseTime, responseRaw) {
 }
 ```
 
+The example returns `0` as `latency` for a failed request, so a monitor with the `unit` `items` then shows `0 items`. An API eval always stores a number: when it returns no number as `latency`, Kener stores the request time.
+
 To show `42 items`, set:
 
 ```json
@@ -109,8 +111,11 @@ To show `42 items`, set:
 
 ### Limits {#value-display-limits}
 
-- The public charts leave out each point of `0` or less. The day popup also leaves such readings out of its average, minimum, and maximum.
-- A reading of `0` counts in the daily average. A day with a `0` does not count toward the overall minimum, and a day whose average is `0` or less does not count toward the overall average. A Prometheus monitor stores a failed check or an empty result as `0`.
+- With `unit`, `0` and negative values are readings. Status pages, embeds, and badges show them.
+- Without `unit`, the value is a time, and a value of `0` or less stays hidden.
+- A check that gets no value stores nothing, for example a Prometheus query that fails or returns an empty result. The average, minimum, maximum, and charts leave it out. A time that a check did measure is stored even when the check failed, such as the duration of a timed-out SQL query.
+- Rows that an earlier version of Kener wrote can hold `0` for a check without a value. Kener cannot tell them from a real `0`, so a monitor with a `unit` can show an old failed check as `0` until data retention deletes it.
+- The `/api/v4` data responses return `0` where no value is stored. `PATCH /api/v4/monitors/{monitor_tag}/data/{timestamp}` without `latency` writes `0` into an empty value, so a monitor with a `unit` then shows `0`.
 - A [group monitor](/docs/v4/monitors/group) uses its own `value_display`, not the one of its members.
 - A `PATCH` merges `monitor_settings_json` one level deep. To remove the setting, send `"monitor_settings_json": { "value_display": null }`.
 

@@ -48,7 +48,7 @@
   let latencyChartData = $derived(
     displayData.map((d: TimestampStatusCount) => ({
       date: new Date(d.ts * 1000),
-      value: d[metricToKeyMap[data.metric] as keyof TimestampStatusCount] || 0
+      value: d.latencyCount > 0 ? (d[metricToKeyMap[data.metric] as keyof TimestampStatusCount] as number) : null
     }))
   );
 

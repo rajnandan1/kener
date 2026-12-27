@@ -31,6 +31,8 @@ Default logic:
 - **DOWN** otherwise
 - latency = average latency across hosts
 
+When no host replies, Kener stores no value, unless a custom eval returns a number other than `0` as `latency`.
+
 ## Custom eval contract {#custom-eval-contract}
 
 Function input:

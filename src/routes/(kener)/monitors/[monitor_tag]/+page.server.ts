@@ -16,6 +16,7 @@ import {
   GetStatusColor,
   GetStatusSummary,
   FormatMonitorValue,
+  IsReading,
   ResolveGroupMemberDisplay,
   ResolveMonitorValueDisplay,
   ResolveSslExpiresAtMs,
@@ -56,6 +57,8 @@ export const load: PageServerLoad = async ({ params, parent }) => {
   //last known status
   const lastStatus = await db.getLatestMonitoringData(monitor.tag);
   const sslStatus = monitor.monitor_type === "SSL" ? await AttachSslCacheFields(lastStatus) : null;
+  const monitorValueDisplay = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
+  const lastReading = IsReading(lastStatus?.latency, monitorValueDisplay) ? (lastStatus?.latency as number) : null;
   //use uptime calculator tool to parse
   let item: TimestampStatusCount = {
     ts: lastStatus ? lastStatus.timestamp : GetNowTimestampUTC(),
@@ -63,13 +66,11 @@ export const load: PageServerLoad = async ({ params, parent }) => {
     countOfDown: lastStatus && lastStatus.status === GC.DOWN ? 1 : 0,
     countOfDegraded: lastStatus && lastStatus.status === GC.DEGRADED ? 1 : 0,
     countOfMaintenance: lastStatus && lastStatus.status === GC.MAINTENANCE ? 1 : 0,
-    avgLatency: lastStatus && lastStatus.latency ? lastStatus.latency : 0,
-    latencyCount: lastStatus && lastStatus.latency ? 1 : 0,
-    maxLatency: lastStatus && lastStatus.latency ? lastStatus.latency : 0,
-    minLatency: lastStatus && lastStatus.latency ? lastStatus.latency : 0,
+    avgLatency: lastReading ?? 0,
+    latencyCount: lastReading === null ? 0 : 1,
+    maxLatency: lastReading ?? 0,
+    minLatency: lastReading ?? 0,
   };
-
-  const monitorValueDisplay = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
 
   //get status summary
   let extendedTags: string[] = [];
@@ -105,7 +106,6 @@ export const load: PageServerLoad = async ({ params, parent }) => {
       monitorLastStatus: GetStatusSummary(item),
       textClass: GetStatusColor(item),
       monitorLastStatusTimestamp: item.ts,
-      // By count, not by value: a stored 0 also means a failed check.
       monitorLastLatency: item.latencyCount > 0 ? FormatMonitorValue(item.avgLatency, monitorValueDisplay) : "",
       monitorValueDisplay,
       monitorType: monitor.monitor_type,

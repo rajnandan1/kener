@@ -100,7 +100,7 @@ interface MonitoringDataInput {
   monitor_tag: string;
   timestamp: number;
   status: string;
-  latency?: number;
+  latency?: number | null;
   type: string;
   error_message?: string | null;
   raw_status?: string | null;
@@ -121,7 +121,8 @@ export const InsertMonitoringData = async (data: MonitoringDataInput): Promise<M
     monitor_tag: data.monitor_tag,
     timestamp: data.timestamp,
     status: data.status,
-    latency: data.latency || 0,
+    // No reading is NULL, so that it stays apart from a reading of 0. An eval can give NaN.
+    latency: Number.isFinite(data.latency) ? (data.latency as number) : null,
     type: data.type,
     error_message: data.error_message,
     raw_status: data.raw_status,
@@ -564,7 +565,7 @@ export const RegisterHeartbeat = async (tag: string, secret: string): Promise<st
           monitor_tag: tag,
           timestamp: nowSec,
           status: GC.UP,
-          latency: 0,
+          latency: null,
           type: GC.SIGNAL,
           error_message: null,
         });

@@ -22,7 +22,7 @@ const result = (status: string, minutesAgo: number, late?: number) => ({
   type: "REALTIME",
   ...(late && { error_message: `No heartbeat received in the last ${late} minutes` }),
 });
-const never = { status: "NO_DATA", latency: 0, type: "REALTIME", error_message: "No heartbeat received yet" };
+const never = { status: "NO_DATA", latency: null, type: "REALTIME", error_message: "No heartbeat received yet" };
 
 beforeAll(() => {
   vi.useFakeTimers();
@@ -34,6 +34,10 @@ afterAll(() => {
 });
 
 describe("HeartbeatCall.execute with thresholds of 5 and 10 minutes", () => {
+  it("keeps a reading of 0 for a heartbeat of this moment", async () => {
+    expect(await check({}, 0)).toEqual(result("UP", 0));
+  });
+
   it.each([
     ["missing", {}],
     ["false", { disableDegraded: false }],

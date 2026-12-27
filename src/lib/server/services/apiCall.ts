@@ -29,7 +29,7 @@ class ApiCall {
     if (!this.monitor.type_data) {
       return {
         status: GC.DOWN,
-        latency: 0,
+        latency: null,
         type: GC.ERROR,
         error_message: "API monitor is missing configuration",
       };
