@@ -9,6 +9,7 @@
   import type { MonitorType } from "$lib/types/monitor.js";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
+  import { ResolveMonitorValueDisplay } from "$lib/clientTools";
   import * as Accordion from "$lib/components/ui/accordion/index.js";
   import * as ButtonGroup from "$lib/components/ui/button-group/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
@@ -84,6 +85,7 @@
   let typeData = $state<Record<string, unknown>>({});
 
   // Get pages this monitor is on
+  const valueDisplay = $derived(ResolveMonitorValueDisplay(monitor.monitor_type, typeData));
   const monitorPages = $derived(allPages.filter((p) => p.monitors?.some((m) => m.monitor_tag === monitor.tag)));
 
   async function fetchMonitor() {
@@ -381,7 +383,7 @@
           <Accordion.Content class="flex flex-col gap-4 text-balance">
             <!-- Recent Logs Card -->
 
-            <MonitorRecentLogs monitor_tag={params.tag} />
+            <MonitorRecentLogs monitor_tag={params.tag} display={valueDisplay} />
           </Accordion.Content>
         </Accordion.Item>
       {/if}
@@ -411,7 +413,7 @@
           <Accordion.Content class="flex flex-col gap-4 text-balance">
             <!-- Modify Data Card -->
 
-            <ModifyDataCard monitorTag={monitor.tag} />
+            <ModifyDataCard monitorTag={monitor.tag} display={valueDisplay} />
           </Accordion.Content>
         </Accordion.Item>
       {/if}

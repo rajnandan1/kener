@@ -14,7 +14,7 @@ Monitor result -> Alert configuration evaluation -> Alert event -> Trigger deliv
 ## Alert types {#alert-types}
 
 - **STATUS**: evaluates monitor status (`DOWN` or `DEGRADED` targets)
-- **LATENCY**: evaluates latency threshold in milliseconds
+- **LATENCY**: evaluates latency threshold in milliseconds (for a Prometheus monitor, in the unit of the metric)
 - **UPTIME**: evaluates uptime percentage threshold
 
 ## Trigger lifecycle {#trigger-lifecycle}

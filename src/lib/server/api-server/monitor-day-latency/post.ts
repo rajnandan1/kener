@@ -4,7 +4,7 @@ import { CanSeeHiddenMonitors, GetLoggedInSession } from "$lib/server/controller
 import db from "$lib/server/db/db";
 import { GetMonitorsParsed } from "../../controllers/monitorsController";
 import { ParseDayRange } from "../dayRange";
-import { ParseLatency } from "$lib/clientTools";
+import { FormatMonitorValue, ResolveMonitorValueDisplay } from "$lib/clientTools";
 import GC from "$lib/global-constants";
 
 interface DayDetailRequest {
@@ -164,10 +164,14 @@ export default async function post(req: APIServerRequest): Promise<Response> {
   //   minuteData.length,
   // );
 
+  const display = ResolveMonitorValueDisplay(monitor.monitor_type, monitor.type_data);
+  // By count, not by value: a stored 0 also means a failed check, so a day without readings shows nothing.
+  const format = (value: number) => (totalCount > 0 ? FormatMonitorValue(value, display) : "");
+
   return json({
     minutes: minuteData,
-    avgLatency: ParseLatency(totalCount > 0 ? totalLatencySum / totalCount : 0),
-    maxLatency: ParseLatency(maxLatency),
-    minLatency: ParseLatency(minLatency),
+    avgLatency: format(totalLatencySum / totalCount),
+    maxLatency: format(maxLatency),
+    minLatency: format(minLatency),
   });
 }

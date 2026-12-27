@@ -9,6 +9,8 @@ import {
   ResolveEventListPlacement,
   ResolveGroupMemberDisplay,
   OwnValue,
+  ResolveMonitorValueDisplay,
+  FormatMonitorValue,
 } from "./clientTools";
 
 describe("IsValidDnsResolver", () => {
@@ -108,5 +110,72 @@ describe("OwnValue", () => {
   it("returns undefined for a missing record", () => {
     expect(OwnValue(undefined, "api")).toBeUndefined();
     expect(OwnValue(null, "api")).toBeUndefined();
+  });
+});
+
+describe("ResolveMonitorValueDisplay", () => {
+  const resolve = (display: unknown) => ResolveMonitorValueDisplay("PROMETHEUS", { display });
+
+  it("copies the three fields only, trimmed, from an object or a JSON string", () => {
+    const typeData = { url: "http://prom", display: { unit: " °C ", decimals: 1, label: " Inlet ", hide: true } };
+    const expected = { unit: "°C", decimals: 1, label: "Inlet" };
+    expect(ResolveMonitorValueDisplay("PROMETHEUS", typeData)).toEqual(expected);
+    expect(ResolveMonitorValueDisplay("PROMETHEUS", JSON.stringify(typeData))).toEqual(expected);
+  });
+
+  it("drops each invalid field and keeps the valid ones", () => {
+    expect(resolve({ unit: "x".repeat(17), decimals: 7, label: "Queue" })).toEqual({ label: "Queue" });
+    expect(resolve({ unit: "x".repeat(16), decimals: -1, label: "x".repeat(65) })).toEqual({ unit: "x".repeat(16) });
+    expect(resolve({ unit: 5, decimals: 0, label: "  " })).toEqual({ decimals: 0 });
+    expect(resolve({ unit: "%", decimals: 1.5, label: {} })).toEqual({ unit: "%" });
+    expect(resolve({ unit: "%", decimals: "1" })).toEqual({ unit: "%" });
+  });
+
+  it.each([undefined, null, [], {}, "°C", 7, { unit: "" }])("returns null for display %j", (display) => {
+    expect(resolve(display)).toBeNull();
+  });
+
+  it.each([undefined, null, [], 7, "not json", "null"])("returns null for type_data %j", (typeData) => {
+    expect(ResolveMonitorValueDisplay("PROMETHEUS", typeData)).toBeNull();
+  });
+
+  it("returns null for another monitor type", () => {
+    expect(ResolveMonitorValueDisplay("API", { display: { unit: "°C" } })).toBeNull();
+    expect(ResolveMonitorValueDisplay(null, { display: { unit: "°C" } })).toBeNull();
+  });
+});
+
+describe("FormatMonitorValue", () => {
+  it("formats a duration without display", () => {
+    expect(FormatMonitorValue(17.3, null)).toBe("17ms");
+    expect(FormatMonitorValue(1500, null)).toBe("1.50s");
+    expect(FormatMonitorValue(0, null)).toBe("");
+  });
+
+  it.each([
+    [17.3, "17.3 °C"],
+    [1500, "1500 °C"],
+    [0, "0 °C"],
+    [-4.5, "-4.5 °C"],
+    [0.42, "0.42 °C"],
+    [17.129, "17.13 °C"],
+    [-0.001, "0 °C"],
+    [NaN, ""],
+  ])("shows %s with at most 2 decimals", (value, text) => {
+    expect(FormatMonitorValue(value, { unit: "°C" })).toBe(text);
+  });
+
+  it.each([
+    [17, 1, "17.0 °C"],
+    [-0.001, 0, "0 °C"],
+    [-0.001, 2, "0.00 °C"],
+    [-4.5, 3, "-4.500 °C"],
+  ])("shows %s with %i decimals", (value, decimals, text) => {
+    expect(FormatMonitorValue(value, { unit: "°C", decimals })).toBe(text);
+  });
+
+  it("puts one space before every unit, and none without a unit", () => {
+    expect(FormatMonitorValue(93, { unit: "%" })).toBe("93 %");
+    expect(FormatMonitorValue(93, { label: "Queue" })).toBe("93");
   });
 });

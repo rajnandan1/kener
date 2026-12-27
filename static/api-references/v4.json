@@ -1867,6 +1867,10 @@
           "disableDegraded": {
             "type": "boolean",
             "description": "`HEARTBEAT` only. When `true`, a late heartbeat goes from `UP` straight to `DOWN`: only `downRemainingMinutes` counts. Off when missing. Any value other than the boolean `true` leaves it off."
+          },
+          "display": {
+            "description": "`PROMETHEUS` only. How to show the metric value when it is not a latency: an object with `unit` (up to 16 characters), `decimals` (whole number from 0 to 6, up to 2 decimals when missing) and `label` (up to 64 characters, \"Value\" when missing). It changes only what is shown, not the stored data. The API does not validate it, and an invalid key is ignored. A `PATCH` merges `type_data` one level deep, so send `null` to remove it.",
+            "examples": [{ "unit": "°C", "decimals": 1, "label": "Water temperature" }]
           }
         },
         "additionalProperties": true

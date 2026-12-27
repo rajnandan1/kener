@@ -19,7 +19,9 @@
     IsValidDnsResolver,
     IsValidURL,
     IsValidPort,
-    ResolveGroupMemberDisplay
+    ResolveGroupMemberDisplay,
+    ResolveMonitorValueDisplay,
+    FormatMonitorValue
   } from "$lib/clientTools";
   import {
     GAMEDIG_SOCKET_TIMEOUT,
@@ -124,6 +126,7 @@
   let savingType = $state(false);
   let testingMonitor = $state(false);
   let testResult = $state<MonitoringResult | null>(null);
+  let valueDisplay = $derived(ResolveMonitorValueDisplay(monitor.monitor_type, typeData));
 
   const monitorTypeLabels: Record<MonitorType, string> = {
     API: "HTTP/API",
@@ -477,9 +480,11 @@
                   </div>
                 </div>
                 <div class="rounded-lg border p-4 text-center">
-                  <div class="text-muted-foreground text-xs uppercase">Latency (milliseconds)</div>
+                  <div class="text-muted-foreground text-xs uppercase">
+                    {valueDisplay ? (valueDisplay.label ?? "Value") : "Latency (milliseconds)"}
+                  </div>
                   <div class="mt-1 truncate text-2xl font-bold">
-                    {testResult.latency}
+                    {valueDisplay ? FormatMonitorValue(testResult.latency ?? NaN, valueDisplay) : testResult.latency}
                   </div>
                 </div>
               </div>

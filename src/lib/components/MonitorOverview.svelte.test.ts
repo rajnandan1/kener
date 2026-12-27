@@ -69,3 +69,41 @@ describe("MonitorOverview", () => {
     await expect.element(screen.getByText("99%")).toBeInTheDocument();
   });
 });
+
+describe("MonitorOverview value display", () => {
+  const data = (display: MonitorBarResponse["display"], value: string) =>
+    ({
+      uptime: "100",
+      uptimeData: [],
+      avgLatency: value,
+      minLatency: value,
+      maxLatency: value,
+      display,
+    }) as unknown as MonitorBarResponse;
+
+  beforeEach(() => {
+    requestMonitorBar.mockReset();
+    timezone.init();
+  });
+
+  it("puts the label and unit where the latency texts are", async () => {
+    requestMonitorBar.mockResolvedValue(data({ unit: "°C", label: "Water inlet" }, "17.3 °C"));
+    const screen = await render(MonitorOverview, { monitorTag: "temp" });
+
+    for (const text of ["Water inlet (Minimum)", "Water inlet (Average)", "Water inlet (Maximum)"]) {
+      await expect.element(screen.getByText(text, { exact: true }).first()).toBeInTheDocument();
+    }
+    await expect.element(screen.getByText("17.3 °C").first()).toBeInTheDocument();
+    expect(screen.container.textContent).toContain("Status history and trend");
+    expect(screen.container.textContent?.toLowerCase()).not.toContain("latency");
+  });
+
+  it("keeps the latency texts without a value display", async () => {
+    requestMonitorBar.mockResolvedValue(data(null, "17ms"));
+    const screen = await render(MonitorOverview, { monitorTag: "api" });
+
+    for (const text of ["Status history and latency trend", "Latency Trend", "Average Latency"]) {
+      await expect.element(screen.getByText(text).first()).toBeInTheDocument();
+    }
+  });
+});

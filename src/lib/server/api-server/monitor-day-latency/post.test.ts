@@ -16,6 +16,7 @@ vi.mock("$lib/server/controllers/userController", () => ({
 }));
 
 import db from "$lib/server/db/db";
+import { GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
 import type { APIServerRequest } from "$lib/server/types/api-server";
 import post from "./post";
 
@@ -118,5 +119,34 @@ describe("POST /dashboard-apis/monitor-day-latency downsampling", () => {
     expect(out[0].timestamp).toBe(rows[0].timestamp);
     expect(out[out.length - 1].timestamp).toBe(rows[100].timestamp);
     expectStrictlyIncreasing(out);
+  });
+});
+
+describe("POST /dashboard-apis/monitor-day-latency value display", () => {
+  const typeData = {
+    url: "http://prom.internal",
+    query: "secret_query",
+    headers: [{ key: "Authorization", value: "Bearer secret-header" }],
+    proxy: "http://user:pass@proxy.internal:3128",
+    display: { unit: "°C", decimals: 1 },
+  };
+  const day = async (latencies: number[]) => {
+    vi.mocked(GetMonitorsParsed).mockResolvedValueOnce([
+      { tag: "api", monitor_type: "PROMETHEUS", type_data: typeData },
+    ] as never);
+    return call(latencies.map((latency, i) => ({ timestamp: START + i * 60, latency })));
+  };
+
+  it("formats the values with the unit and sends no type_data", async () => {
+    const body = await day([16, 0, 18]);
+
+    expect(body).toMatchObject({ avgLatency: "17.0 °C", minLatency: "16.0 °C", maxLatency: "18.0 °C" });
+    for (const secret of ["prom.internal", "secret_query", "secret-header", "proxy.internal"]) {
+      expect(JSON.stringify(body)).not.toContain(secret);
+    }
+  });
+
+  it("shows nothing, not 0, for a day with no reading above 0", async () => {
+    expect(await day([0, 0])).toMatchObject({ avgLatency: "", minLatency: "", maxLatency: "" });
   });
 });

@@ -191,7 +191,9 @@
 
       <!-- Latency Embed -->
       <div>
-        <Label class="mb-2 block text-sm font-semibold">{$t("Latency Embed")}</Label>
+        <Label class="mb-2 block text-sm font-semibold wrap-anywhere">
+          {page.data.monitorValueDisplay ? (page.data.monitorValueDisplay.label ?? $t("Value")) : $t("Latency Embed")}
+        </Label>
         <div class="flex flex-col gap-3 rounded-3xl border p-4">
           <iframe title="latency embed preview" src={latencyPreviewUrl()} width="100%" height="200" frameborder="0"
           ></iframe>

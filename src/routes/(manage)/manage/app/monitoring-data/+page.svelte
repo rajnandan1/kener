@@ -21,6 +21,8 @@
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   import GC, { isMonitoringStatus } from "$lib/global-constants";
+  import { FormatMonitorValue, ResolveMonitorValueDisplay } from "$lib/clientTools";
+  import type { MonitorValueDisplay } from "$lib/server/types/monitor";
   import type { MonitoringStatus } from "$lib/types/status.js";
 
   // Types
@@ -36,6 +38,7 @@
   interface Monitor {
     tag: string;
     name: string;
+    display: MonitorValueDisplay | null;
   }
 
   type StatusFilter = "ALL" | MonitoringStatus;
@@ -68,6 +71,8 @@
   let deleteDialogOpen = $state(false);
   let monitoringData = $state<MonitoringData[]>([]);
   let monitors = $state<Monitor[]>([]);
+  // The rows belong to many monitors, so each one looks up its monitor's value display
+  const displayByTag = $derived(new Map(monitors.map((m) => [m.tag, m.display])));
   let totalPages = $state(0);
   let totalCount = $state(0);
   let pageNo = $state(1);
@@ -183,7 +188,11 @@
       });
       const result = await response.json();
       if (!result.error && Array.isArray(result)) {
-        monitors = result.map((m: { tag: string; name: string }) => ({ tag: m.tag, name: m.name }));
+        monitors = result.map((m: { tag: string; name: string; monitor_type: string; type_data: string }) => ({
+          tag: m.tag,
+          name: m.name,
+          display: ResolveMonitorValueDisplay(m.monitor_type, m.type_data)
+        }));
       }
     } catch (error) {
       console.error("Error fetching monitors:", error);
@@ -389,7 +398,9 @@
               </Table.Cell>
               <Table.Cell>
                 {#if row.latency !== null}
-                  <span class="text-sm">{row.latency} ms</span>
+                  {@const display = displayByTag.get(row.monitor_tag)}
+                  <span class="text-sm">{display ? FormatMonitorValue(row.latency, display) : `${row.latency} ms`}</span
+                  >
                 {:else}
                   <span class="text-muted-foreground text-sm">—</span>
                 {/if}
@@ -467,8 +478,7 @@
         {#if statusFilter !== "ALL"}
           with status <strong>{statusFilter}</strong>
         {/if}
-        from {startDateTime} to {endDateTime}.
-        This action cannot be undone.
+        from {startDateTime} to {endDateTime}. This action cannot be undone.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

@@ -137,6 +137,7 @@ export const MONITOR_LABELS = {
     timeout: "plain",
   },
   PROMETHEUS: {
+    display: "plain",
     url: URL_WITH_SECRET,
     proxy: URL_WITH_SECRET,
     headers: "secret",

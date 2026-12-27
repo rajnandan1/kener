@@ -13,7 +13,7 @@ From **Manage → Badges**, you can generate:
 
 - Status badge
 - Uptime badge
-- Latency badge (`average`, `maximum`, `minimum`)
+- Latency badge (`average`, `maximum`, `minimum`). For a Prometheus monitor with [value display](/docs/v4/monitors/prometheus#value-display), it shows the value in its unit
 - Dot badges
 
 You can customize style, label, colors, and time range.
@@ -43,7 +43,7 @@ When multiple monitor statuses collapse into one overall status (the page banner
 From **Manage → Embed**, you can generate:
 
 - **Status Bar** embed for a monitor
-- **Latency Chart** embed for a monitor
+- **Latency Chart** embed for a monitor (shows the value and its label for a Prometheus monitor with [value display](/docs/v4/monitors/prometheus#value-display))
 - **Live Events** embed (incidents + maintenances)
 
 You can copy output as `iframe` or `script`.
