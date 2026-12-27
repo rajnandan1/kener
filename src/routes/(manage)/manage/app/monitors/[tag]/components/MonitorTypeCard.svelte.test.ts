@@ -93,3 +93,23 @@ describe("heartbeat Save button", () => {
     await expect.element(save).toBeDisabled();
   });
 });
+
+describe("masked URL Save button", () => {
+  it.each([
+    ["API", "#api-url", { timeout: 10000 }],
+    ["PROMETHEUS", "#prom-url", { query: "up" }],
+  ] as const)("saves a %s monitor whose stored URL shows only the mask", async (monitor_type, id, rest) => {
+    const typeData = $state({ url: "********", ...rest });
+    const screen = await render(MonitorTypeCard, {
+      monitor: { id: 1, tag: "url-mon", monitor_type } as MonitorRecord,
+      typeData,
+      availableMonitors: [],
+      dockerDefaults: {} as DockerConnectionDefaults,
+    });
+    const save = screen.getByRole("button", { name: "Save Monitor Type Settings" });
+
+    await expect.element(save).toBeEnabled();
+    await type(screen.container.querySelector<HTMLInputElement>(id)!, "not a url");
+    await expect.element(save).toBeDisabled();
+  });
+});

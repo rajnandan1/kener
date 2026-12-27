@@ -1,5 +1,6 @@
 import { json, type RequestHandler } from "@sveltejs/kit";
 import db from "$lib/server/db/db";
+import { StoredSecretError } from "$lib/server/storedSecrets";
 import type {
   GetMonitorsListResponse,
   MonitorResponse,
@@ -131,7 +132,13 @@ export const POST: RequestHandler = async ({ request }) => {
     return json(errorResponse, { status: 400 });
   }
 
-  await CreateUpdateMonitor(monitorToInsert);
+  try {
+    await CreateUpdateMonitor(monitorToInsert);
+  } catch (e) {
+    if (!(e instanceof StoredSecretError)) throw e;
+    const errorResponse: BadRequestResponse = { error: { code: "BAD_REQUEST", message: e.message } };
+    return json(errorResponse, { status: 400 });
+  }
 
   // Fetch the created monitor
   const createdMonitor = await GetMonitorsParsed({ tag: body.tag }).then((monitors) =>

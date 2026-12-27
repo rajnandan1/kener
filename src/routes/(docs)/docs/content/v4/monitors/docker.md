@@ -68,6 +68,8 @@ KENER_VAR_DOCKER_TLS_KEY="-----BEGIN PRIVATE KEY-----
 
 Then enter `$DOCKER_TLS_KEY` as the client key. Kener reads `$NAME` only from `KENER_VAR_NAME`; see [custom variables](/docs/v4/setup/environment-variables#custom-variables). Kener resolves it on every check, so the key never reaches the database or the browser. The certificate and key are a pair: provide both or neither.
 
+The dashboard and the REST API hide a login in a saved `daemon` address: `tcp://user:password@host:2375` shows as `tcp://********@host:2375`. A stored client key shows as `********`. If you change the `daemon` or `connectionType`, enter both again: Kener uses a stored login or key only with the daemon it was saved with.
+
 ## Status logic {#status-logic}
 
 **Docker daemon** checks call `GET /_ping`: **UP** when the daemon answers, otherwise **DOWN**. Use one as the parent monitor for a host.

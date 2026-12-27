@@ -137,8 +137,8 @@
       } else {
         toast.success("OIDC settings saved");
       }
-    } catch {
-      toast.error("Failed to save OIDC settings");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to save OIDC settings");
     } finally {
       saving = false;
     }

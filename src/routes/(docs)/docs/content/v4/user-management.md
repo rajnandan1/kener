@@ -23,7 +23,7 @@ Built-in roles cannot be edited or deleted.
 
 An editor cannot change an admin, give the `admin` role, set another user's password, change [OpenID Connect](/docs/v4/oidc) settings, or create an API key. See [Limits on user and role changes](#limits-on-user-and-role-changes).
 
-Every dashboard user sees stored monitor and trigger secrets as `********`. Users with `monitors.write` also see the heartbeat secret. See [Stored secrets](/docs/v4/monitors/overview#stored-secrets).
+Every dashboard user sees stored monitor and trigger secrets as `********`. A monitor or trigger URL still shows its origin. Users with `monitors.write` also see the heartbeat secret. See [Stored secrets](/docs/v4/monitors/overview#stored-secrets).
 
 ### Advanced settings {#advanced-settings}
 
