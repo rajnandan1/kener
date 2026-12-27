@@ -140,6 +140,12 @@ describe("ResolveMonitorValueDisplay", () => {
     expect(resolve({ unit: "%", decimals: "1" })).toEqual({ unit: "%" });
   });
 
+  it("drops a unit or label with a control character, which would break the badge SVG", () => {
+    expect(resolve({ unit: "m\u0000s", label: "Queue" })).toEqual({ label: "Queue" });
+    expect(resolve({ unit: "%", label: "Disk\u0007used" })).toEqual({ unit: "%" });
+    expect(resolve({ unit: "\u007f", label: "a\nb" })).toBeNull();
+  });
+
   it("drops decimals without a unit, because the value is then a time", () => {
     expect(resolve({ decimals: 2 })).toBeNull();
     expect(resolve({ decimals: 2, label: "Response time" })).toEqual({ label: "Response time" });

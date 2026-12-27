@@ -34,8 +34,11 @@ function ResolveMonitorValueDisplay(monitorSettings: unknown): MonitorValueDispl
     }
   }
   const raw = (settings as { value_display?: Record<string, unknown> } | null | undefined)?.value_display;
-  const unit = typeof raw?.unit === "string" ? raw.unit.trim() : undefined;
-  const label = typeof raw?.label === "string" ? raw.label.trim() : "";
+  // A control character, such as U+0000, would make the SVG badge invalid XML
+  const text = (value: unknown) =>
+    typeof value === "string" && !/\p{Cc}/u.test(value.trim()) ? value.trim() : undefined;
+  const unit = text(raw?.unit);
+  const label = text(raw?.label) ?? "";
   const decimals = raw?.decimals;
 
   const display: MonitorValueDisplay = {};

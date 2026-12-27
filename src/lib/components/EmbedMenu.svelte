@@ -28,7 +28,8 @@
       page.data.monitorSharingOptions?.showShareEmbedMonitor &&
       page.data.subMenuOptions?.showShareEmbedMonitor
   );
-  let monitorTag = page.params.monitor_tag;
+  // Derived: a link from a group to a member changes the page without a new component
+  let monitorTag = $derived(page.params.monitor_tag);
   let monitorTheme = $state<"light" | "dark">(mode.current === "dark" ? "dark" : "light");
   let monitorEmbedType = $state<"script" | "iframe">("iframe");
 

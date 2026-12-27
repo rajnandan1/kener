@@ -28,7 +28,8 @@
       page.data.monitorSharingOptions?.showShareBadgeMonitor &&
       page.data.subMenuOptions?.showShareBadgeMonitor
   );
-  let monitorTag = page.params.monitor_tag;
+  // Derived: a link from a group to a member changes the page without a new component
+  let monitorTag = $derived(page.params.monitor_tag);
   // Set for a monitor whose value is not a latency; its name then replaces "latency" in the labels below
   let display = $derived(page.data.monitorValueDisplay);
   let valueName = $derived(display?.label ?? $t("Value"));
