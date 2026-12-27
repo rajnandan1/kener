@@ -112,6 +112,57 @@ describe("panel translation audit", () => {
     );
     expect(report.findings).toHaveLength(3);
   });
+  it("reports static display expressions in markup and visible attributes only", () => {
+    const root = fixture();
+    const file = "src/routes/(manage)/fixture.svelte";
+    writeFileSync(
+      path.join(root, file),
+      [
+        '<p>{"Missing UI text"}</p>',
+        '<button title={"Missing tooltip"}></button>',
+        "<input placeholder=\"{hint ?? 'Missing hint'}\" />",
+        '<p>{ready ? `Missing fallback` : $adminT("{days} Days", { days: 30 })}</p>',
+        '<p class={"technical"} title={$adminT("{days} Days", { days: 30 })}>{message}</p>',
+        '<pre><span title={"Code tooltip"}>{"Code example"}</span></pre>',
+        '<code>{"Example"}</code>',
+        '<script lang="ts">const key = "Internal";</script>',
+        '<p>{"Missing typed text" as const}</p>',
+        '<input aria-label={"Missing label" satisfies string} />',
+        '<p>{"Missing assertion"!}</p>',
+      ].join("\n"),
+    );
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual([
+      { kind: "unwrapped-text", text: "Missing UI text", file, line: 1 },
+      { kind: "unwrapped-attribute", text: "Missing tooltip", file, line: 2 },
+      { kind: "unwrapped-attribute", text: "Missing hint", file, line: 3 },
+      { kind: "unwrapped-text", text: "Missing fallback", file, line: 4 },
+      { kind: "unwrapped-text", text: "Missing typed text", file, line: 9 },
+      { kind: "unwrapped-attribute", text: "Missing label", file, line: 10 },
+      { kind: "unwrapped-text", text: "Missing assertion", file, line: 11 },
+    ]);
+  });
+  it("exempts only reviewed confirmation phrases in mixed placeholders", () => {
+    const root = fixture();
+    const file = "src/routes/(manage)/fixture.svelte";
+    copyFileSync(
+      new URL("../../../scripts/admin-i18n/technical-exceptions.json", import.meta.url),
+      path.join(root, "scripts/admin-i18n/technical-exceptions.json"),
+    );
+    writeFileSync(
+      path.join(root, file),
+      [
+        '<input placeholder="delete {monitorTag} data" />',
+        "<input placeholder=\"delete {currentPage.page_path || 'home'}\" />",
+        '<input placeholder="Missing prefix {monitorTag}" />',
+        '<p>{isExternal ? "OIDC" : label}</p>',
+      ].join("\n"),
+    );
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual([{ kind: "unwrapped-attribute", text: "Missing prefix", file, line: 3 }]);
+  });
   it("reports conditional error fallbacks, shared validation rules and custom errors", () => {
     const root = fixture();
     mkdirSync(path.join(root, "src/lib/server"), { recursive: true });
@@ -270,6 +321,21 @@ describe("panel translation audit", () => {
     expect(report.findings).toContainEqual(
       expect.objectContaining({ kind: "empty-or-missing-translation", locale: "fr", text: "Eval error: {diagnostic}" }),
     );
+  });
+  it("rejects a placeholder renamed in every catalogue but not in the message key", () => {
+    const root = fixture();
+    for (const [locale, days, diagnostic] of [
+      ["en", "{count} Days", "Eval error: {diagnostic}"],
+      ["pl", "{count} dni", "Błąd: {diagnostic}"],
+    ]) {
+      writeFileSync(
+        path.join(root, `src/lib/admin-i18n/${locale}.json`),
+        JSON.stringify({ "{days} Days": days, "Eval error: {diagnostic}": diagnostic }),
+      );
+    }
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual([{ kind: "placeholder-mismatch", locale: "en", text: "{days} Days" }]);
   });
   it("reports placeholder mistakes in any additional language", () => {
     const root = fixture();

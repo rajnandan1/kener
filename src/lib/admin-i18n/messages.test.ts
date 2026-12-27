@@ -314,7 +314,7 @@ describe("administrative locale resolution", () => {
   });
   it("handles language regions, ordering and quality weights", () => {
     expect(resolveAdminLocale(undefined, "en-US;q=0.4,pl-PL;q=0.9")).toBe("pl");
-    expect(resolveAdminLocale(undefined, "de-DE,en-GB;q=0.8,pl;q=0.3")).toBe("en");
+    expect(resolveAdminLocale(undefined, "qaa-DE,en-GB;q=0.8,pl;q=0.3")).toBe("en");
     expect(resolveAdminLocale(undefined, "en;q=0,pl;q=0.1")).toBe("pl");
     expect(resolveAdminLocale(undefined, "en;q=invalid,pl;q=0.5")).toBe("pl");
   });
@@ -325,11 +325,16 @@ describe("administrative locale resolution", () => {
     expect(resolveAdminLocale(undefined, "cs;q=0,en;q=0.9")).toBe("en");
     expect(adminLocaleTag("cs")).toBe("cs-CZ");
   });
+  it("skips an unsupported language before each registered browser preference", () => {
+    for (const { code, localeTag } of adminLanguages) {
+      expect(resolveAdminLocale(undefined, `qaa,${localeTag};q=0.9,en;q=0.1`)).toBe(code);
+    }
+  });
   it("rejects unsupported preferences and falls back to English", () => {
     expect(resolveAdminLocale("../en", null)).toBe("en");
-    expect(resolveAdminLocale(undefined, "de,fr")).toBe("en");
+    expect(resolveAdminLocale(undefined, "qaa,qab")).toBe("en");
     expect(resolveAdminLocale(undefined, undefined)).toBe("en");
-    expect(resolveAdminLocale(undefined, "pl;q=0,fr;q=1")).toBe("en");
+    expect(resolveAdminLocale(undefined, "pl;q=0,qab;q=1")).toBe("en");
     expect(adminLocaleTag("en")).toBe("en-GB");
     expect(adminLocaleTag("pl")).toBe("pl-PL");
   });

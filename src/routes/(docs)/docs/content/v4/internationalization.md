@@ -51,23 +51,24 @@ Panel catalogues live in `src/lib/admin-i18n/`. The shared registry in `language
     { code: "de", label: "Deutsch", localeTag: "de-DE", dateLocale: de, messages: german },
     ```
 
-    No other selector, cookie, resolver, or formatting changes are required. The native label is shown without translating it into other panel languages.
+    The selector shows the native label. The locale tests check every registered language, including German once you add it. Use private-use codes such as `qaa` and `qab` in fallback tests so adding a language keeps those tests valid.
 
 4. Run `node scripts/admin-i18n/audit.mjs`, `npm run check`, and `npm test`. The audit checks every catalogue for missing values and mismatched placeholders. Keep shared product names, protocol identifiers, examples, and exact confirmation phrases in `scripts/admin-i18n/technical-exceptions.json`. Record native wording that happens to match English, such as Polish “Host” or Czech “Role”, under its language code in `scripts/admin-i18n/locale-exceptions.json`. This keeps the audit strict for other languages.
 5. Select the language and review account pages, forms, errors, dialogs, collapsed-menu tooltips, editor controls, dates, and a narrow mobile layout. Submit a pull request with screenshots and the checks performed. Language variants written right-to-left also need a layout review; registering a language does not add RTL layout support.
 
 ### Follow upstream releases {#admin-panel-upstream-updates}
 
-Run the read-only release check from the repository root:
+Run both commands from the repository root.
 
 ```bash
 node scripts/admin-i18n/check-upstream.mjs
 node scripts/admin-i18n/audit.mjs --report panel-translation-report.json
 ```
 
-The release check compares the latest stable GitHub release, the checked-out version, and the last reviewed version recorded in `scripts/admin-i18n/source-inventory.json`. Network failures are reported as failures, not as proof that the translations are current. It does not install software, merge Git branches, or publish changes.
+Both commands use the last reviewed version in `scripts/admin-i18n/source-inventory.json`.
 
-A version difference is an advisory audit warning. Missing translations and incorrect literal keys or placeholders still fail the audit. This keeps a release-number change from breaking an otherwise valid translation check while retaining a visible reminder to review new UI text.
+- `check-upstream.mjs` sets `translationReviewRequired` to `true` if the latest stable GitHub release or the local version in `package.json` is newer than the reviewed version. A failed GitHub request fails the check.
+- `audit.mjs` runs offline. It warns only when the local and reviewed versions differ. The warning alone does not fail the audit. Missing translations, untranslated UI text, incorrect literal keys, and mismatched placeholders do.
 
 For each stable release, merge the upstream tag into a dedicated update branch, review changed account/management screens and shared controls, update all registered catalogues, and run the audit, type checks, tests, and build. Check the changed screens in the browser. Only then update the inventory's reviewed version, tag, commit, and date, and submit the update for review. Keep unrelated fork branding and documentation on their existing branch.
 

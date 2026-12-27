@@ -130,6 +130,8 @@ function technical(text) {
   );
 }
 function staticMessages(node) {
+  if (["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression"].includes(node?.type))
+    return staticMessages(node.expression);
   if (node?.type === "Literal" && typeof node.value === "string") return [node.value];
   if (node?.type === "TemplateLiteral" && node.expressions.length === 0) return [node.quasis[0].value.cooked];
   if (node?.type === "LogicalExpression" && node.operator === "&&") return staticMessages(node.right);
@@ -192,23 +194,26 @@ function inspect(node, source, file, ancestors = []) {
   ) {
     checkMessage(globalLabels.get(node.value.property.name), file, "display-constant", line());
   }
-  const inMarkup = ancestors.some((parent) => parent.type === "Fragment");
-  const inCode = ancestors.some(
-    (parent) => parent.type === "StyleDirective" || ["code", "pre", "script", "style"].includes(parent.name),
-  );
-  if (node.type === "Text" && inMarkup && !inCode && !ancestors.some((parent) => parent.type === "Attribute")) {
-    const value = normalize(node.data);
-    if (!technical(value) && !["Polski", "English"].includes(value))
-      findings.push({ kind: "unwrapped-text", text: value, file, line: line() });
+  // Match exact confirmation phrases before inspecting their individual text and expression parts.
+  if (node.type === "Attribute" && node.name === "placeholder" && Array.isArray(node.value) && node.value.length > 1) {
+    const phrase = source.slice(node.value[0].start, node.value.at(-1).end);
+    if (Object.hasOwn(exceptions, phrase)) return;
   }
-  if (
-    node.type === "Attribute" &&
-    visibleAttributes.has(node.name) &&
-    Array.isArray(node.value) &&
-    node.value.every((item) => item.type === "Text")
-  ) {
-    const value = normalize(node.value.map((item) => item.data).join(""));
-    if (!technical(value)) findings.push({ kind: "unwrapped-attribute", text: value, file, line: line() });
+  if (node.type === "Text" || node.type === "ExpressionTag") {
+    const parent = ancestors.at(-1);
+    const isText = parent?.type === "Fragment";
+    const isAttribute = parent?.type === "Attribute" && visibleAttributes.has(parent.name);
+    const inCode = ancestors.some(
+      (ancestor) => ancestor.type === "StyleDirective" || ["code", "pre", "script", "style"].includes(ancestor.name),
+    );
+    if ((isText || isAttribute) && !inCode) {
+      const values = node.type === "Text" ? [node.data] : staticMessages(node.expression);
+      for (const raw of values) {
+        const text = normalize(raw);
+        if (technical(text) || (isText && ["Polski", "English"].includes(text))) continue;
+        findings.push({ kind: isText ? "unwrapped-text" : "unwrapped-attribute", text, file, line: line() });
+      }
+    }
   }
   for (const [key, value] of Object.entries(node)) {
     if (["loc", "metadata", "parent", "name_loc"].includes(key)) continue;
@@ -233,6 +238,7 @@ for (const [text, origins] of Object.entries(baseline.messages)) {
 }
 for (const [locale, catalogue] of Object.entries(catalogues)) {
   for (const key of new Set([...Object.keys(english), ...Object.keys(catalogue)])) {
+    const reference = locale === "en" ? key : english[key];
     if (
       typeof english[key] !== "string" ||
       !english[key].trim() ||
@@ -240,7 +246,7 @@ for (const [locale, catalogue] of Object.entries(catalogues)) {
       !catalogue[key].trim()
     )
       findings.push({ kind: "empty-or-missing-translation", locale, text: key });
-    else if (JSON.stringify(tokens(english[key])) !== JSON.stringify(tokens(catalogue[key])))
+    else if (JSON.stringify(tokens(reference)) !== JSON.stringify(tokens(catalogue[key])))
       findings.push({ kind: "placeholder-mismatch", locale, text: key });
     else if (locale !== "en" && english[key] === catalogue[key] && !reviewedIdentical(locale, key))
       findings.push({ kind: "unreviewed-identical-translation", locale, text: key });

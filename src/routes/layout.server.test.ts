@@ -70,7 +70,7 @@ describe("root error boundary language", () => {
       adminErrors: { lang: "cs-CZ", text: { Forbidden: "Přístup odepřen" } },
     });
     expect((await localeFor("/status/manage/missing", null, "xx")).result).toMatchObject({ adminLocale: "cs" });
-    expect((await localeFor("/status/account/missing", null, undefined, "fr")).result).toMatchObject({
+    expect((await localeFor("/status/account/missing", null, undefined, "qaa")).result).toMatchObject({
       adminLocale: "en",
     });
     expect((await localeFor("/public/manage", null, "pl")).result).toMatchObject({
