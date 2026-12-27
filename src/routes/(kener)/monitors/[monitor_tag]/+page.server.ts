@@ -69,7 +69,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
     minLatency: lastStatus && lastStatus.latency ? lastStatus.latency : 0,
   };
 
-  const monitorValueDisplay = ResolveMonitorValueDisplay(monitor.monitor_type, monitor.type_data);
+  const monitorValueDisplay = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
 
   //get status summary
   let extendedTags: string[] = [];

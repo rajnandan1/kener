@@ -17,7 +17,7 @@
   import MinuteGrid from "$lib/components/MinuteGrid.svelte";
   import clientResolver from "$lib/client/resolver.js";
   import { FormatMonitorValue, ParseLatency } from "$lib/clientTools";
-  import type { MonitorValueDisplay } from "$lib/server/types/monitor";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
 
   import * as Chart from "$lib/components/ui/chart/index.js";
   import type { IncidentForMonitorListWithComments, MaintenanceEventsMonitorList } from "$lib/server/types/db";
@@ -351,7 +351,7 @@
                           </span>
                           <div class="flex items-center gap-2">
                             <span class="text-foreground font-mono font-medium tabular-nums">
-                              {display
+                              {display?.unit !== undefined
                                 ? FormatMonitorValue(Number(value), display)
                                 : ParseLatency(Math.round(Number(value)))}
                             </span>

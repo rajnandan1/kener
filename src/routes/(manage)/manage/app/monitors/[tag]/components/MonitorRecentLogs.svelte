@@ -12,7 +12,7 @@
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   import { FormatMonitorValue } from "$lib/clientTools";
-  import type { MonitorValueDisplay } from "$lib/server/types/monitor";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
 
   interface Props {
     monitor_tag: string;
@@ -139,7 +139,9 @@
                 <Table.Cell>
                   {#if log.latency !== null}
                     <span class="text-sm"
-                      >{display ? FormatMonitorValue(log.latency, display) : `${log.latency} ms`}</span
+                      >{display?.unit !== undefined
+                        ? FormatMonitorValue(log.latency, display)
+                        : `${log.latency} ms`}</span
                     >
                   {:else}
                     <span class="text-muted-foreground text-sm">—</span>

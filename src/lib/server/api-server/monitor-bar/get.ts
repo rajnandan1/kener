@@ -3,8 +3,7 @@ import type { APIServerRequest } from "$lib/server/types/api-server";
 import db from "$lib/server/db/db";
 import { GetMinuteStartNowTimestampUTC } from "$lib/server/tool";
 import type { StatusType } from "$lib/types/status";
-import type { MonitorValueDisplay } from "$lib/server/types/monitor";
-import type { TimestampStatusCount } from "$lib/server/types/db";
+import type { MonitorValueDisplay, TimestampStatusCount } from "$lib/server/types/db";
 import { buildMonitorBarResponse, getDayStarts, parseIntParam } from "./shared";
 import GC from "$lib/global-constants";
 

@@ -5,7 +5,7 @@
   import * as Chart from "$lib/components/ui/chart/index.js";
   import { t } from "$lib/stores/i18n";
   import { FormatMonitorValue } from "$lib/clientTools";
-  import type { MonitorValueDisplay } from "$lib/server/types/monitor";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
   import { formatDate } from "$lib/stores/datetime";
   import { page } from "$app/state";
 

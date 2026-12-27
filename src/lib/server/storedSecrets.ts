@@ -31,7 +31,7 @@ export interface Labels {
   readonly [field: string]: FieldLabel | Labels;
 }
 export type RecordLabels = Labels | "plain" | undefined;
-type LabelsOf<T> = { readonly [K in keyof Required<T>]: FieldLabel | Labels };
+type LabelsOf<T> = { readonly [K in keyof Required<T>]: FieldLabel };
 
 /** v3 saved these fields too. No code reads them now, but a record that v3 saved still has them. */
 interface V3TriggerMeta {
@@ -137,8 +137,6 @@ export const MONITOR_LABELS = {
     timeout: "plain",
   },
   PROMETHEUS: {
-    // Field by field: /api/v4 saves any field under display, and an unlabeled one stays masked
-    display: { unit: "plain", decimals: "plain", label: "plain" },
     url: URL_WITH_SECRET,
     proxy: URL_WITH_SECRET,
     headers: "secret",

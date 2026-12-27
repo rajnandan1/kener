@@ -8,7 +8,8 @@
   import Loader from "@lucide/svelte/icons/loader";
   import PlayIcon from "@lucide/svelte/icons/play";
   import type { MonitorRecord } from "$lib/server/types/db.js";
-  import type { GroupMonitorTypeData, MonitoringResult, MonitorValueDisplay } from "$lib/server/types/monitor.js";
+  import type { GroupMonitorTypeData, MonitoringResult } from "$lib/server/types/monitor.js";
+  import type { MonitorValueDisplay } from "$lib/server/types/db.js";
   import type { DockerConnectionDefaults } from "$lib/types/docker.js";
   import { MONITOR_TYPES, type MonitorType } from "$lib/types/monitor.js";
   import { toast } from "svelte-sonner";
@@ -479,10 +480,12 @@
                 </div>
                 <div class="rounded-lg border p-4 text-center">
                   <div class="text-muted-foreground text-xs uppercase">
-                    {testResult.display ? (testResult.display.label ?? "Value") : "Latency (milliseconds)"}
+                    {testResult.display?.unit === undefined
+                      ? `${testResult.display?.label ?? "Latency"} (milliseconds)`
+                      : (testResult.display.label ?? "Value")}
                   </div>
                   <div class="mt-1 truncate text-2xl font-bold">
-                    {testResult.display
+                    {testResult.display?.unit !== undefined
                       ? FormatMonitorValue(testResult.latency ?? NaN, testResult.display)
                       : testResult.latency}
                   </div>

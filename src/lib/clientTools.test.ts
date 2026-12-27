@@ -114,42 +114,51 @@ describe("OwnValue", () => {
 });
 
 describe("ResolveMonitorValueDisplay", () => {
-  const resolve = (display: unknown) => ResolveMonitorValueDisplay("PROMETHEUS", { display });
+  const resolve = (value_display: unknown) => ResolveMonitorValueDisplay({ value_display });
 
   it("copies the three fields only, trimmed, from an object or a JSON string", () => {
-    const typeData = { url: "http://prom", display: { unit: " °C ", decimals: 1, label: " Inlet ", hide: true } };
+    const settings = {
+      uptime_formula_numerator: "up",
+      value_display: { unit: " °C ", decimals: 1, label: " Inlet ", hide: true },
+    };
     const expected = { unit: "°C", decimals: 1, label: "Inlet" };
-    expect(ResolveMonitorValueDisplay("PROMETHEUS", typeData)).toEqual(expected);
-    expect(ResolveMonitorValueDisplay("PROMETHEUS", JSON.stringify(typeData))).toEqual(expected);
+    expect(ResolveMonitorValueDisplay(settings)).toEqual(expected);
+    expect(ResolveMonitorValueDisplay(JSON.stringify(settings))).toEqual(expected);
+  });
+
+  it("keeps an empty unit and a label alone", () => {
+    expect(resolve({ unit: "" })).toEqual({ unit: "" });
+    expect(resolve({ label: "Response time" })).toEqual({ label: "Response time" });
   });
 
   it("drops each invalid field and keeps the valid ones", () => {
-    expect(resolve({ unit: "x".repeat(17), decimals: 7, label: "Queue" })).toEqual({ label: "Queue" });
+    expect(resolve({ unit: "x".repeat(17), label: "Queue" })).toEqual({ label: "Queue" });
     expect(resolve({ unit: "x".repeat(16), decimals: -1, label: "x".repeat(65) })).toEqual({ unit: "x".repeat(16) });
-    expect(resolve({ unit: 5, decimals: 0, label: "  " })).toEqual({ decimals: 0 });
-    expect(resolve({ unit: "%", decimals: 1.5, label: {} })).toEqual({ unit: "%" });
+    expect(resolve({ unit: 5, label: "  " })).toBeNull();
+    expect(resolve({ unit: "%", decimals: 7, label: {} })).toEqual({ unit: "%" });
+    expect(resolve({ unit: "%", decimals: 1.5 })).toEqual({ unit: "%" });
     expect(resolve({ unit: "%", decimals: "1" })).toEqual({ unit: "%" });
   });
 
-  it.each([undefined, null, [], {}, "°C", 7, { unit: "" }])("returns null for display %j", (display) => {
-    expect(resolve(display)).toBeNull();
+  it("drops decimals without a unit, because the value is then a time", () => {
+    expect(resolve({ decimals: 2 })).toBeNull();
+    expect(resolve({ decimals: 2, label: "Response time" })).toEqual({ label: "Response time" });
   });
 
-  it.each([undefined, null, [], 7, "not json", "null"])("returns null for type_data %j", (typeData) => {
-    expect(ResolveMonitorValueDisplay("PROMETHEUS", typeData)).toBeNull();
+  it.each([undefined, null, [], {}, "°C", 7])("returns null for value_display %j", (value_display) => {
+    expect(resolve(value_display)).toBeNull();
   });
 
-  it("returns null for another monitor type", () => {
-    expect(ResolveMonitorValueDisplay("API", { display: { unit: "°C" } })).toBeNull();
-    expect(ResolveMonitorValueDisplay(null, { display: { unit: "°C" } })).toBeNull();
+  it.each([undefined, null, [], 7, "not json", "null"])("returns null for settings %j", (settings) => {
+    expect(ResolveMonitorValueDisplay(settings)).toBeNull();
   });
 });
 
 describe("FormatMonitorValue", () => {
-  it("formats a duration without display", () => {
-    expect(FormatMonitorValue(17.3, null)).toBe("17ms");
-    expect(FormatMonitorValue(1500, null)).toBe("1.50s");
-    expect(FormatMonitorValue(0, null)).toBe("");
+  it.each([null, { label: "Response time" }])("formats a duration without a unit, display %j", (display) => {
+    expect(FormatMonitorValue(17.3, display)).toBe("17ms");
+    expect(FormatMonitorValue(1500, display)).toBe("1.50s");
+    expect(FormatMonitorValue(0, display)).toBe("");
   });
 
   it.each([
@@ -174,8 +183,8 @@ describe("FormatMonitorValue", () => {
     expect(FormatMonitorValue(value, { unit: "°C", decimals })).toBe(text);
   });
 
-  it("puts one space before every unit, and none without a unit", () => {
+  it("puts one space before every unit, and none before an empty one", () => {
     expect(FormatMonitorValue(93, { unit: "%" })).toBe("93 %");
-    expect(FormatMonitorValue(93, { label: "Queue" })).toBe("93");
+    expect(FormatMonitorValue(93, { unit: "" })).toBe("93");
   });
 });

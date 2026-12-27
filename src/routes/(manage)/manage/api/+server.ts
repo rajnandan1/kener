@@ -423,7 +423,7 @@ export async function POST({ request, cookies }) {
       };
       const serviceClient = new Service(monitorReducedType);
       // The test runs the saved configuration, so its value display comes from there, not from the form
-      const display = ResolveMonitorValueDisplay(monitor.monitor_type, monitor.type_data);
+      const display = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
       resp = { ...(await serviceClient.execute()), display };
     } else if (action == "uploadImage") {
       resp = await uploadImage({ maxWidth: 256, maxHeight: 256, ...data });

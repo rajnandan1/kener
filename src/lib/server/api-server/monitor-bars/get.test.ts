@@ -81,13 +81,12 @@ describe("GET /dashboard-apis/monitor-bars value display", () => {
     tag,
     name: tag,
     monitor_type: "PROMETHEUS",
-    monitor_settings_json: null,
+    monitor_settings_json: display ? JSON.stringify({ value_display: display }) : null,
     type_data: JSON.stringify({
       url: "http://prom.internal",
       query: "secret_query",
       headers: [{ key: "Authorization", value: "Bearer secret-header" }],
       proxy: "http://user:pass@proxy.internal:3128",
-      display,
     }),
   });
 

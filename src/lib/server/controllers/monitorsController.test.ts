@@ -457,7 +457,13 @@ describe("uptime alerts compare the exact uptime, not the displayed one", () => 
 describe("latency badge of a monitor with a value display", () => {
   const badge = async (display: object | undefined, metric: string) => {
     mockedDb.getMonitors.mockResolvedValueOnce([
-      { tag: "temp", name: "Temp", monitor_type: "PROMETHEUS", type_data: JSON.stringify({ display }) },
+      {
+        tag: "temp",
+        name: "Temp",
+        monitor_type: "API",
+        type_data: "{}",
+        monitor_settings_json: JSON.stringify({ value_display: display }),
+      },
     ] as never);
     vi.mocked(db.getStatusCountsByInterval).mockResolvedValueOnce([
       {

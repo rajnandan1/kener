@@ -121,18 +121,7 @@ export interface PrometheusThreshold {
   value: number;
 }
 
-/**
- * How to show a monitor's stored value when it is not a duration. /api/v4 stores type_data
- * unvalidated, so read it through ResolveMonitorValueDisplay only.
- */
-export interface MonitorValueDisplay {
-  unit?: string;
-  decimals?: number;
-  label?: string;
-}
-
 export interface PrometheusMonitorTypeData {
-  display?: MonitorValueDisplay;
   url: string; // Prometheus base URL, e.g. https://prom.example.com or https://host/prom
   query: string; // PromQL instant query
   down?: PrometheusThreshold; // matches when `metricValue <operator> value` -> DOWN

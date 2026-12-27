@@ -99,6 +99,15 @@ export interface MonitorSharingOptions {
   showShareBadgeMonitor: boolean;
   showShareEmbedMonitor: boolean;
 }
+/**
+ * How a monitor's stored value is named and formatted. Without `unit` the value is a time; with it, even
+ * "", it is a plain number. /api/v4 stores it unvalidated, so read it through ResolveMonitorValueDisplay only.
+ */
+export interface MonitorValueDisplay {
+  unit?: string;
+  decimals?: number;
+  label?: string;
+}
 export interface MonitorSettings {
   uptime_formula_numerator?: string;
   uptime_formula_denominator?: string;
@@ -107,6 +116,7 @@ export interface MonitorSettings {
     mobile: number;
   };
   sharing_options?: MonitorSharingOptions;
+  value_display?: MonitorValueDisplay;
 }
 
 export interface TimestampStatusCount {

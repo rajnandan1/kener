@@ -22,7 +22,7 @@
   import clientResolver from "$lib/client/resolver.js";
   import GC, { isMonitoringStatus } from "$lib/global-constants";
   import { FormatMonitorValue, ResolveMonitorValueDisplay } from "$lib/clientTools";
-  import type { MonitorValueDisplay } from "$lib/server/types/monitor";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
   import type { MonitoringStatus } from "$lib/types/status.js";
 
   // Types
@@ -198,10 +198,10 @@
       });
       const result = await response.json();
       if (!result.error && Array.isArray(result)) {
-        monitors = result.map((m: { tag: string; name: string; monitor_type: string; type_data: string }) => ({
+        monitors = result.map((m: { tag: string; name: string; monitor_settings_json: string | null }) => ({
           tag: m.tag,
           name: m.name,
-          display: ResolveMonitorValueDisplay(m.monitor_type, m.type_data)
+          display: ResolveMonitorValueDisplay(m.monitor_settings_json)
         }));
       }
     } catch (error) {
@@ -409,7 +409,10 @@
               <Table.Cell>
                 {#if row.latency !== null}
                   {@const display = displayByTag.get(row.monitor_tag)}
-                  <span class="text-sm">{display ? FormatMonitorValue(row.latency, display) : `${row.latency} ms`}</span
+                  <span class="text-sm"
+                    >{display?.unit !== undefined
+                      ? FormatMonitorValue(row.latency, display)
+                      : `${row.latency} ms`}</span
                   >
                 {:else}
                   <span class="text-muted-foreground text-sm">—</span>

@@ -5,6 +5,8 @@ description: Ready-to-use API monitor eval functions for UP, DEGRADED, and DOWN 
 
 Use these snippets directly in an API monitor. Eval code runs in a [sandbox](/docs/v4/monitors/overview#eval-sandbox).
 
+The `latency` that an eval returns can be any number, such as a queue length. To show it with a unit and a name, set [Value display](/docs/v4/monitors/overview#value-display).
+
 ## JSONPlaceholder todos threshold eval {#todos-threshold-eval}
 
 API: `https://jsonplaceholder.typicode.com/todos`

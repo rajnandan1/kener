@@ -1,5 +1,5 @@
-import type { TimestampStatusCount } from "$lib/server/types/db";
-import type { GroupMemberDisplay, MonitorValueDisplay } from "$lib/server/types/monitor";
+import type { MonitorValueDisplay, TimestampStatusCount } from "$lib/server/types/db";
+import type { GroupMemberDisplay } from "$lib/server/types/monitor";
 import GC, { PAGE_STATUS_MESSAGES } from "$lib/global-constants";
 import type { StatusType } from "$lib/types/status";
 import type { EventDisplaySettings, EventListPlacement } from "$lib/types/site";
@@ -20,37 +20,43 @@ function ParseLatency(latencyMs: number): string {
 }
 
 /**
- * The value display of a monitor, or null when it shows its value as a duration. type_data also
- * holds the url, query, headers and proxy, so public responses get this result and nothing else.
- * Takes type_data as an object or as the JSON string on a MonitorRecord, in any shape.
+ * A monitor's value display, or null when it has none. Takes monitor_settings_json as an object or as the
+ * JSON string on a MonitorRecord, in any shape. It copies only the three display fields, so public
+ * responses can carry the result.
  */
-function ResolveMonitorValueDisplay(monitorType: unknown, typeData: unknown): MonitorValueDisplay | null {
-  if (monitorType !== "PROMETHEUS") return null;
-  let data = typeData;
-  if (typeof data === "string") {
+function ResolveMonitorValueDisplay(monitorSettings: unknown): MonitorValueDisplay | null {
+  let settings = monitorSettings;
+  if (typeof settings === "string") {
     try {
-      data = JSON.parse(data);
+      settings = JSON.parse(settings);
     } catch {
       return null;
     }
   }
-  const raw = (data as { display?: Record<string, unknown> } | null | undefined)?.display;
-  const unit = typeof raw?.unit === "string" ? raw.unit.trim() : "";
+  const raw = (settings as { value_display?: Record<string, unknown> } | null | undefined)?.value_display;
+  const unit = typeof raw?.unit === "string" ? raw.unit.trim() : undefined;
   const label = typeof raw?.label === "string" ? raw.label.trim() : "";
   const decimals = raw?.decimals;
 
   const display: MonitorValueDisplay = {};
-  if (unit && unit.length <= 16) display.unit = unit;
-  if (typeof decimals === "number" && Number.isInteger(decimals) && decimals >= 0 && decimals <= 6) {
+  if (unit !== undefined && unit.length <= 16) display.unit = unit;
+  // Decimals formats a number only, and without a unit the value is a time
+  if (
+    display.unit !== undefined &&
+    typeof decimals === "number" &&
+    Number.isInteger(decimals) &&
+    decimals >= 0 &&
+    decimals <= 6
+  ) {
     display.decimals = decimals;
   }
   if (label && label.length <= 64) display.label = label;
   return Object.keys(display).length > 0 ? display : null;
 }
 
-/** A monitor's value as text: a duration without `display`, else the number and its unit. */
+/** A monitor's value as text: a duration without `display.unit`, else the number and that unit. */
 function FormatMonitorValue(value: number, display: MonitorValueDisplay | null | undefined): string {
-  if (!display) return ParseLatency(value);
+  if (display?.unit === undefined) return ParseLatency(value);
   if (!Number.isFinite(value)) return "";
   // Without decimals: at most 2, and Number() drops the trailing zeros.
   let text = display.decimals === undefined ? String(Number(value.toFixed(2))) : value.toFixed(display.decimals);

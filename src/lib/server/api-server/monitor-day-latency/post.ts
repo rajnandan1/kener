@@ -164,7 +164,7 @@ export default async function post(req: APIServerRequest): Promise<Response> {
   //   minuteData.length,
   // );
 
-  const display = ResolveMonitorValueDisplay(monitor.monitor_type, monitor.type_data);
+  const display = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
   // By count, not by value: a stored 0 also means a failed check, so a day without readings shows nothing.
   const format = (value: number) => (totalCount > 0 ? FormatMonitorValue(value, display) : "");
 

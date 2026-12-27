@@ -128,11 +128,11 @@ describe("POST /dashboard-apis/monitor-day-latency value display", () => {
     query: "secret_query",
     headers: [{ key: "Authorization", value: "Bearer secret-header" }],
     proxy: "http://user:pass@proxy.internal:3128",
-    display: { unit: "°C", decimals: 1 },
   };
+  const settings = { value_display: { unit: "°C", decimals: 1 } };
   const day = async (latencies: number[]) => {
     vi.mocked(GetMonitorsParsed).mockResolvedValueOnce([
-      { tag: "api", monitor_type: "PROMETHEUS", type_data: typeData },
+      { tag: "api", monitor_type: "PROMETHEUS", type_data: typeData, monitor_settings_json: settings },
     ] as never);
     return call(latencies.map((latency, i) => ({ timestamp: START + i * 60, latency })));
   };

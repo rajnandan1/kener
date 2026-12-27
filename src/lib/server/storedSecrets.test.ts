@@ -754,13 +754,3 @@ describe("a Docker address read back", () => {
     expect(RestoreStoredSecrets(read, { daemon }, MONITOR_LABELS.DOCKER)).toEqual({ daemon });
   });
 });
-
-describe("a Prometheus value display read back", () => {
-  it("shows the display fields and masks any other field under display", () => {
-    const display = { unit: "°C", decimals: 1, label: "Water", token: "s3cret" };
-
-    expect(MaskStoredSecrets({ display }, MONITOR_LABELS.PROMETHEUS)).toEqual({
-      display: { unit: "°C", decimals: 1, label: "Water", token: expect.not.stringContaining("s3cret") },
-    });
-  });
-});

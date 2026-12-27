@@ -1,7 +1,7 @@
 // Types for request/response payloads.
 // Keep these decoupled from DB models (DTOs) so you can evolve DB without breaking the API.
 
-import type { MonitorRecordTyped } from "$lib/server/types/db";
+import type { MonitorRecordTyped, MonitorValueDisplay } from "$lib/server/types/db";
 import type { MonitorPublicView } from "$lib/types/monitor";
 import type GC from "$lib/global-constants";
 
@@ -72,6 +72,7 @@ export interface BadRequestResponse {
 export interface MonitorSettings {
   uptime_formula_numerator?: string;
   uptime_formula_denominator?: string;
+  value_display?: MonitorValueDisplay;
 }
 
 export interface MonitorTypeData {

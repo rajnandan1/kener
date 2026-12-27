@@ -10,7 +10,7 @@
   import { toast } from "svelte-sonner";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
-  import type { MonitorValueDisplay } from "$lib/server/types/monitor";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
 
   interface Props {
     monitorTag: string;
@@ -21,7 +21,7 @@
 
   // With a value display, the value has its own name and unit in place of latency and ms
   let name = $derived(display ? (display.label ?? "Value") : "Latency");
-  let unit = $derived(display ? (display.unit ? ` (${display.unit})` : "") : " (ms)");
+  let unit = $derived(display?.unit === undefined ? " (ms)" : display.unit ? ` (${display.unit})` : "");
 
   let modifyingData = $state(false);
   let modifyDataError = $state<string | null>(null);

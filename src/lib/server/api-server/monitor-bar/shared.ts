@@ -122,7 +122,7 @@ export const buildMonitorBarResponseFromRawData = (
 ): MonitorBarResponse => {
   const isSsl = monitor.monitor_type === "SSL";
   const monitorSettings = parseMonitorSettings(monitor.monitor_settings_json);
-  const display = ResolveMonitorValueDisplay(monitor.monitor_type, monitor.type_data);
+  const display = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
   const uptimeCalculationResult = UptimeCalculator(
     rawUptimeData,
     monitorSettings.uptime_formula_numerator,

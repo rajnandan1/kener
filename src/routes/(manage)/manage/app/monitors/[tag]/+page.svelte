@@ -31,6 +31,7 @@
   import MonitorRecentLogs from "./components/MonitorRecentLogs.svelte";
   import StatusHistoryDaysCard from "./components/StatusHistoryDaysCard.svelte";
   import MonitorSharingOptionsCard from "./components/MonitorSharingOptionsCard.svelte";
+  import ValueDisplayCard from "./components/ValueDisplayCard.svelte";
   import GC from "$lib/global-constants.js";
 
   let { params, data }: PageProps = $props();
@@ -85,7 +86,7 @@
   let typeData = $state<Record<string, unknown>>({});
 
   // Get pages this monitor is on
-  const valueDisplay = $derived(ResolveMonitorValueDisplay(monitor.monitor_type, typeData));
+  const valueDisplay = $derived(ResolveMonitorValueDisplay(monitor.monitor_settings_json));
   const monitorPages = $derived(allPages.filter((p) => p.monitors?.some((m) => m.monitor_tag === monitor.tag)));
 
   async function fetchMonitor() {
@@ -363,7 +364,7 @@
           <Accordion.Trigger>Uptime Calculation</Accordion.Trigger>
           <Accordion.Content class="flex flex-col gap-4 text-balance">
             <!-- Uptime Calculation Card -->
-            <UptimeSettingsCard {monitor} {typeData} bind:uptimeSettings />
+            <UptimeSettingsCard bind:monitor {typeData} bind:uptimeSettings />
           </Accordion.Content>
         </Accordion.Item>
       {/if}
@@ -374,6 +375,14 @@
             <!-- Status History Days Card -->
 
             <StatusHistoryDaysCard bind:monitor {typeData} bind:statusHistoryDays />
+          </Accordion.Content>
+        </Accordion.Item>
+      {/if}
+      {#if !isNew}
+        <Accordion.Item value="value-display">
+          <Accordion.Trigger>Value Display</Accordion.Trigger>
+          <Accordion.Content class="flex flex-col gap-4 text-balance">
+            <ValueDisplayCard bind:monitor {typeData} />
           </Accordion.Content>
         </Accordion.Item>
       {/if}

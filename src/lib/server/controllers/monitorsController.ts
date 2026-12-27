@@ -857,7 +857,7 @@ export const GetBadge = async (badgeType: BadgeType, params: BadgeParams): Promi
         stats,
         m.monitor_settings_json?.uptime_formula_numerator,
         m.monitor_settings_json?.uptime_formula_denominator,
-        ResolveMonitorValueDisplay(m.monitor_type, m.type_data),
+        ResolveMonitorValueDisplay(m.monitor_settings_json),
       );
     }
 

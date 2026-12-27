@@ -54,34 +54,10 @@ The charted per-check number is always the **metric value**, not the HTTP round-
 | `timeout`             | `number`  | `10000`  | Request timeout in ms                                                                                                                                          |
 | `allowSelfSignedCert` | `boolean` | `false`  | Skip TLS certificate verification                                                                                                                              |
 | `proxy`               | `string`  | —        | Optional forward proxy, e.g. `http://user:$PROXY_PASS@proxy.internal:3128`; overrides the [environment proxy](/docs/v4/setup/environment-variables#http-proxy) |
-| `display`             | `object`  | —        | Optional unit, decimals and label for the value; see [Value display](#value-display)                                                                           |
+
+To show the value with a unit and a name, such as `17.3 °C`, set [Value display](/docs/v4/monitors/overview#value-display).
 
 `operator` is one of `>`, `>=`, `<`, `<=`, `==`, `!=`.
-
-## Value display {#value-display}
-
-Kener shows the recorded value as a latency (`ms`, `s`, ...). If your query returns something else, such as a temperature, set `display` in **Unit**, **Decimals** and **Label** on the monitor form, or in `type_data`:
-
-```json
-{
-    "display": { "unit": "°C", "decimals": 1, "label": "Water temperature" }
-}
-```
-
-| Key        | Notes                                                                                                      |
-| :--------- | :--------------------------------------------------------------------------------------------------------- |
-| `unit`     | Up to 16 characters, shown after the value and a space (`17.3 °C`, `93 %`)                                 |
-| `decimals` | Whole number from `0` to `6`. Without it, up to 2 decimals. MySQL and PostgreSQL may keep less (see below) |
-| `label`    | Up to 64 characters, used where the texts say "latency". Without it, "Value"                               |
-
-Each key is optional, and an invalid one is ignored. The status page, embeds, latency badge and monitoring data tables use `display`. It changes only how the value is shown: status, thresholds, alerts and stored data do not change.
-
-Limits:
-
-- The public charts leave out each point of `0` or less, and the day popup also leaves such readings out of its average, minimum and maximum.
-- A failed check or an empty result is stored as `0` and counts as `0` in the daily average. A day with such a `0` does not count toward the overall minimum, and a day whose average is `0` or less does not count toward the overall average.
-- A [group monitor](/docs/v4/monitors/group) that includes this monitor still shows `ms`.
-- A `PATCH` merges `type_data` one level deep, so send `"display": null` to remove it.
 
 ## Example {#example}
 

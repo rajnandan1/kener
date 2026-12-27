@@ -5,7 +5,7 @@
   import { CollapseStatusCounts, FormatMonitorValue, GetStatusColor, GetStatusSummary } from "$lib/clientTools";
   import MonitorDayDetail from "$lib/components/MonitorDayDetail.svelte";
   import type { TimestampStatusCount } from "$lib/server/types/db";
-  import type { MonitorValueDisplay } from "$lib/server/types/monitor";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
   import { t } from "$lib/stores/i18n";
   import { formatDate } from "$lib/stores/datetime";
   import { selectedTimezone } from "$lib/stores/timezone";

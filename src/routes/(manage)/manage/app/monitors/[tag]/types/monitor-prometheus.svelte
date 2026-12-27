@@ -31,14 +31,6 @@
     data.degraded = on ? { operator: ">", value: 0 } : undefined;
   }
 
-  // An empty input removes its field, and display goes when no field is left.
-  function setDisplay(key: "unit" | "decimals" | "label", value: string) {
-    const next = { ...data.display, [key]: key === "decimals" && value !== "" ? Number(value) : value };
-    if (value === "") delete next[key];
-    if (Object.keys(next).length > 0) data.display = next;
-    else delete data.display;
-  }
-
   function addHeader() {
     data.headers = [...(data.headers || []), { key: "", value: "" }];
   }
@@ -142,49 +134,6 @@
       {data.degraded.value} (checked after DOWN).
     </p>
   {/if}
-
-  <!-- Value display -->
-  <div class="flex flex-col gap-2">
-    <div class="grid gap-4 sm:grid-cols-3">
-      <div class="flex flex-col gap-2">
-        <Label for="prom-display-unit">Unit</Label>
-        <Input
-          id="prom-display-unit"
-          value={data.display?.unit ?? ""}
-          oninput={(e) => setDisplay("unit", e.currentTarget.value)}
-          maxlength={16}
-          placeholder="°C"
-        />
-      </div>
-      <div class="flex flex-col gap-2">
-        <Label for="prom-display-decimals">Decimals</Label>
-        <Input
-          id="prom-display-decimals"
-          type="number"
-          min="0"
-          max="6"
-          step="1"
-          value={data.display?.decimals ?? ""}
-          oninput={(e) => setDisplay("decimals", e.currentTarget.value)}
-          placeholder="Up to 2"
-        />
-      </div>
-      <div class="flex flex-col gap-2">
-        <Label for="prom-display-label">Label</Label>
-        <Input
-          id="prom-display-label"
-          value={data.display?.label ?? ""}
-          oninput={(e) => setDisplay("label", e.currentTarget.value)}
-          maxlength={64}
-          placeholder="Water temperature"
-        />
-      </div>
-    </div>
-    <p class="text-muted-foreground text-xs">
-      Optional. Set any of these when the query does not return milliseconds. The status page then shows the value with
-      this unit (not as a latency) and uses the label as its name. Decimals is a whole number from 0 to 6.
-    </p>
-  </div>
 
   <!-- No-data status -->
   <div class="flex flex-col gap-2">

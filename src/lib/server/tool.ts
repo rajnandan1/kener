@@ -3,7 +3,7 @@ import knexOb from "../../../knexfile.js";
 import crypto from "crypto";
 import GC from "../global-constants.js";
 import { FormatMonitorValue } from "$lib/clientTools.js";
-import type { MonitorValueDisplay } from "./types/monitor.js";
+import type { MonitorValueDisplay } from "./types/db.js";
 import dotenv from "dotenv";
 import type { TimestampStatusCount, UptimeCalculatorResult } from "./db/dbimpl.js";
 dotenv.config();

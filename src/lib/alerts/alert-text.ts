@@ -35,7 +35,7 @@ export function getAlertText({
       case GC.STATUS:
         return "Alert when monitor status equals this value";
       case GC.LATENCY:
-        return "Alert when latency exceeds this value, in milliseconds. For a Prometheus monitor, the threshold is in the unit of the metric.";
+        return "Alert when latency exceeds this value, in milliseconds, or in the unit of the monitor's value display";
       case GC.UPTIME:
         return "Alert when uptime falls below this percentage";
       default:
