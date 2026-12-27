@@ -112,6 +112,28 @@ describe("panel translation audit", () => {
     );
     expect(report.findings).toHaveLength(3);
   });
+  it("follows extensionless TypeScript and JavaScript re-exports, directory indexes and mapped .js imports", () => {
+    const root = fixture();
+    const files = {
+      "src/routes/(manage)/fixture.svelte":
+        '<script>import { Control } from "$lib/panel-controls";</script><Control />',
+      "src/lib/panel-controls.ts": 'export { Control } from "./actions";',
+      "src/lib/actions.js": 'export { Control } from "./controls";',
+      "src/lib/controls/index.ts": 'export { Control } from "./shared.js";',
+      "src/lib/controls/shared.ts": 'export { default as Control } from "./Control.svelte";',
+      "src/lib/controls/Control.svelte": '<button>{"Missing UI text"}</button>',
+    };
+    for (const [file, source] of Object.entries(files)) {
+      const full = path.join(root, file);
+      mkdirSync(path.dirname(full), { recursive: true });
+      writeFileSync(full, source);
+    }
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual([
+      { kind: "unwrapped-text", text: "Missing UI text", file: "src/lib/controls/Control.svelte", line: 1 },
+    ]);
+  });
   it("reports static display expressions in markup and visible attributes only", () => {
     const root = fixture();
     const file = "src/routes/(manage)/fixture.svelte";

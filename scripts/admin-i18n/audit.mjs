@@ -76,9 +76,14 @@ function resolve(from, specifier) {
       ? path.resolve(path.dirname(from), specifier)
       : null;
   if (!target) return null;
-  return [target, target.replace(/\.js$/, ".ts"), target + "/index.ts", target + "/index.js"].find(
-    (candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile(),
-  );
+  return [
+    target,
+    target.replace(/\.js$/, ".ts"),
+    target + ".js",
+    target + ".ts",
+    target + "/index.ts",
+    target + "/index.js",
+  ].find((candidate) => fs.existsSync(candidate) && fs.statSync(candidate).isFile());
 }
 const queue = ["src/routes/(manage)", "src/routes/(account)"]
   .flatMap((directory) => walk(path.join(root, directory)))

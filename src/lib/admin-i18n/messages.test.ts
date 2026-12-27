@@ -282,12 +282,37 @@ describe("administrative language catalogues", () => {
       expect(formatMonitorLog(note + " | external", t)).toBe(note + " | external");
     }
   });
-  it("localizes real alert descriptions without changing technical conditions", () => {
-    for (const type of ["STATUS", "LATENCY", "UPTIME"]) {
+  it.each(["DOWN", "DEGRADED", "UP"])("uses the panel label for %s in generated status conditions", (status) => {
+    const source = getAlertText({
+      kind: "description",
+      alert_for: "STATUS",
+      alert_value: status,
+      failure_threshold: 3,
+      success_threshold: 2,
+    });
+    expect(translateAdmin("en", source)).toBe(source);
+    for (const locale of ["pl", "cs"] as const) {
+      const label = translateAdmin(locale, status);
+      const result = translateAdmin(locale, source);
+      expect(label).not.toBe(status);
+      expect(result).toContain(label);
+      expect(result).not.toContain(status);
+      expect(result.match(/\d+/g)).toEqual(["3", "2"]);
+    }
+  });
+  it("keeps unrelated status text and diagnostic values intact", () => {
+    const unknown = getAlertText({ kind: "description", alert_for: "STATUS", alert_value: "Save" });
+    for (const locale of ["pl", "cs"] as const) {
+      expect(translateAdmin(locale, unknown)).toBe(unknown);
+      expect(translateAdmin(locale, "Host example.test:443 is DOWN")).toContain("DOWN");
+    }
+  });
+  it("localizes real numeric alert descriptions without changing technical conditions", () => {
+    for (const type of ["LATENCY", "UPTIME"]) {
       const source = getAlertText({
         kind: "description",
         alert_for: type,
-        alert_value: type === "STATUS" ? "DOWN" : 15,
+        alert_value: 15,
         failure_threshold: 3,
         success_threshold: 2,
       });
@@ -295,7 +320,6 @@ describe("administrative language catalogues", () => {
       expect(result).toContain("Warunek alertu:");
       expect(result).toContain("3");
       expect(result).toContain("2");
-      if (type === "STATUS") expect(result).toContain("DOWN");
       expect(translateAdmin("en", source)).toBe(source);
     }
   });

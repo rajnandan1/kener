@@ -10,7 +10,10 @@ const lookup = [transport, record, host];
 // The preview also runs while a numeric field is being edited, before Kener validates it.
 const numericInput = "[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?";
 const percentage = "(?:" + numericInput + ")?";
+export const statusAlertDescription =
+  "Alert when {thresholdValue} consecutive checks result in {value}. Resolve after {resolveThreshold} successful check(s).";
 export const diagnosticFields = new Map<keyof typeof english, readonly string[]>([
+  [statusAlertDescription, [numericInput, "DOWN|DEGRADED|UP", numericInput]],
   ["Use at least {value0} characters from A-Z a-z 0-9 . _ ~ -", ["\\d+"]],
   [
     "Send these values again: {value0}. A masked value is kept only while its destination stays as saved.",
@@ -36,7 +39,6 @@ export const expandedMessages: readonly (keyof typeof english)[] = [
   ...diagnosticFields.keys(),
   "A user with email {value0} already exists",
   "Alert when latency exceeds {value}ms for {thresholdValue} consecutive checks. Resolve after {resolveThreshold} check(s) below threshold.",
-  "Alert when {thresholdValue} consecutive checks result in {value}. Resolve after {resolveThreshold} successful check(s).",
   "Cannot transition event from {value0} to {value1}",
   "Comment with id {value0} does not exist",
   'Container "{value0}" not found on {value1}',

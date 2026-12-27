@@ -56,6 +56,7 @@ beforeEach(() => {
           result =
             body.data?.tag === "missing" ? [] : [{ id: 1, tag: "safe-tag", name: monitorName, status: "ACTIVE" }];
           break;
+        case "createMonitorAlertConfig":
         case "createMaintenance":
           // Capture the request without navigating away from the test.
           result = { error: "Test response" };
@@ -66,6 +67,22 @@ beforeEach(() => {
           break;
         case "getSiteDataByKey":
           result = {};
+          break;
+        case "getAlertConfigsPaginated":
+          result = {
+            configs: [
+              {
+                id: 1,
+                alert_for: "STATUS",
+                alert_value: "DOWN",
+                failure_threshold: 3,
+                success_threshold: 1,
+                severity: "WARNING",
+                is_active: "YES",
+              },
+            ],
+            total: 1,
+          };
           break;
         case "getAllAlertsPaginated":
           result = { alerts: alertLog ? [alertLog] : [], total: alertLog ? 1 : 0 };
@@ -152,6 +169,35 @@ describe("administrative language review regressions", () => {
       expect(requests.find(({ action }) => action === "createMaintenance")?.data).toMatchObject({ timezone: null });
     },
   );
+
+  it("uses the same translated status in the alert list and tooltip", async () => {
+    const screen = await render(Harness, { view: "alert-list" });
+    const text = "Warunek alertu: stan NIEDOSTĘPNY.";
+    const description = screen.getByText(text, { exact: false });
+    await expect.element(description).toBeVisible();
+    await description.hover();
+    await vi.waitFor(() => expect(document.querySelector("[data-tooltip-content]")?.textContent).toContain(text));
+  });
+
+  it("updates the status preview across languages and submits the original condition", async () => {
+    const screen = await render(Harness, { view: "alert-editor" });
+    const preview = screen.getByText("Warunek alertu:", { exact: false });
+    await expect.element(preview).toHaveTextContent("stan NIEDOSTĘPNY.");
+    await screen.getByLabelText("Wartość stanu", { exact: true }).click();
+    await page.getByRole("option", { name: "OGRANICZONA SPRAWNOŚĆ", exact: true }).click();
+    await expect.element(preview).toHaveTextContent("stan OGRANICZONA SPRAWNOŚĆ.");
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), "cs");
+    await expect.element(screen.getByText("skončí stavem OMEZENÝ PROVOZ.", { exact: false })).toBeVisible();
+    await screen.getByText("Vyberte monitory…", { exact: true }).click();
+    await page.getByRole("option", { name: monitorName, exact: true }).click();
+    await userEvent.keyboard("{Escape}");
+    await screen.getByRole("button", { name: "Vytvořit upozornění", exact: true }).click();
+    expect(requests.find(({ action }) => action === "createMonitorAlertConfig")?.data).toMatchObject({
+      alert_for: "STATUS",
+      alert_value: "DEGRADED",
+      monitor_tags: ["safe-tag"],
+    });
+  });
 
   it.each([
     ["pl", "Nie masz uprawnień do wyświetlania kanałów powiadomień."],
