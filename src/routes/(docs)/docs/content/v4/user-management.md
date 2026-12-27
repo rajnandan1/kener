@@ -157,10 +157,21 @@ If the link is invalid, expired, or already used, or the user is deactivated, th
 - An [OpenID Connect](/docs/v4/oidc) user has no password in Kener, so nobody can set one for that account.
 - **Forgot Password** sends a link only to an active user who signs in with a password. It sends nothing to a deactivated user, an [OpenID Connect](/docs/v4/oidc) user, or a user with a pending invitation, and the page does not say which case applies.
 
+To sign out in all browsers without a password change, use [Log out everywhere](#log-out).
+
+## Log out {#log-out}
+
+The user menu at the bottom of the dashboard sidebar has two choices, for local and [OpenID Connect](/docs/v4/oidc) users:
+
+- **Log out** signs you out in the current browser only.
+- **Log out everywhere** signs you out in every browser and on every device, this one included. Use it if you stayed signed in on a computer that you no longer use, or if someone else could have a copy of your session.
+
+API keys are not sessions, so **Log out everywhere** does not change them.
+
 ## Common tasks {#common-tasks}
 
 - **Change user roles**: open user settings sheet, toggle roles, and click **Update Roles**. Users can be assigned multiple roles simultaneously.
-- **Deactivate user**: toggle account inactive in user settings sheet. Existing sessions and a pending invitation stop working.
+- **Deactivate user**: toggle account inactive in user settings sheet. Existing sessions and a pending invitation stop working. If you activate the user again, the user must sign in again.
 - **Re-invite user**: resend invitation if user has not set password yet. Activate a deactivated user first.
 
 ## UI behavior notes {#ui-behavior-notes}

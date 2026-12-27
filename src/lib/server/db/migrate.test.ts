@@ -106,6 +106,21 @@ describe("migrations on SQLite", () => {
     expect(await foreignKeys()).toBe(1);
   });
 
+  // A rollback runs with foreign keys on
+  it("keep each linked row when session_version is removed and added again", async () => {
+    await migrateToLatest(db);
+    await fill();
+    const before = await readAll();
+    const name = "20261227120000_add_user_session_version.ts";
+
+    await db.migrate.down({ name });
+    expect(await db.schema.hasColumn("users", "session_version")).toBe(false);
+    await expectRowsKept(before, [name]);
+    await db.migrate.up({ name });
+
+    expect(await db("users").pluck("session_version")).toEqual([0]);
+  });
+
   it("turn foreign keys on again after an error", async () => {
     await expect(withForeignKeysOff(db, () => db.raw("not sql"))).rejects.toThrow();
     expect(await foreignKeys()).toBe(1);

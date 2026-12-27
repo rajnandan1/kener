@@ -156,7 +156,7 @@ beforeEach(async () => {
   });
   const admin = (await db.getUserByEmail(ADMIN_EMAIL))!;
   await knex("users_roles").insert({ users_id: admin.id, roles_id: "admin" });
-  const token = await GenerateSessionToken(admin, "x");
+  const token = await GenerateSessionToken(admin, "x", 0);
   adminCookies = { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
 
   const copying = JSON.stringify({ overrideWithLastKnownStatus: true });

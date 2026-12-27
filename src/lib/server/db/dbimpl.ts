@@ -124,6 +124,7 @@ class DbImpl {
   updateUserName!: UsersRepository["updateUserName"];
   updateUserRoles!: UsersRepository["updateUserRoles"];
   updateUserIsActive!: UsersRepository["updateUserIsActive"];
+  endUserSessions!: UsersRepository["endUserSessions"];
   replaceUserPassword!: UsersRepository["replaceUserPassword"];
   updateIsVerified!: UsersRepository["updateIsVerified"];
   updateUserProfile!: UsersRepository["updateUserProfile"];
@@ -504,6 +505,7 @@ class DbImpl {
     this.updateUserName = this.users.updateUserName.bind(this.users);
     this.updateUserRoles = this.users.updateUserRoles.bind(this.users);
     this.updateUserIsActive = this.users.updateUserIsActive.bind(this.users);
+    this.endUserSessions = this.users.endUserSessions.bind(this.users);
     this.replaceUserPassword = this.users.replaceUserPassword.bind(this.users);
     this.updateIsVerified = this.users.updateIsVerified.bind(this.users);
     this.createNewApiKey = this.users.createNewApiKey.bind(this.users);

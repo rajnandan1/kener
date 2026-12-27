@@ -61,6 +61,7 @@ describe.each(deployments)("cookies deleted on $name", ({ origin, base, path, se
       const deleted: Record<string, unknown> = {};
       const event = {
         url: new URL(`${origin}${base}${search}`),
+        request: new Request(origin, { method: "POST", body: new URLSearchParams() }),
         cookies: {
           get: () => undefined,
           delete: (name: string, { path, secure = true }: { path: string; secure?: boolean }) => {

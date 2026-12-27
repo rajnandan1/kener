@@ -209,6 +209,17 @@
             </form>
           {/snippet}
         </DropdownMenu.Item>
+        <DropdownMenu.Item>
+          {#snippet child({ props })}
+            <form method="POST" action={clientResolver(resolve, "/account/logout")} class="w-full">
+              <input type="hidden" name="everywhere" value="1" />
+              <Button {...props} type="submit" variant="ghost" class="w-full justify-start">
+                <LogoutIcon />
+                Log out everywhere
+              </Button>
+            </form>
+          {/snippet}
+        </DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Root>
   </Sidebar.MenuItem>

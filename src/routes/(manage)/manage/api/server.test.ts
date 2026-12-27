@@ -127,7 +127,7 @@ async function signIn(session: Session, user: Awaited<ReturnType<typeof addUser>
 // A password change ends the sessions of the user, so each request signs in again.
 async function sessionCookies(session: Session): Promise<Cookies> {
   const user = (await db.getUserById(ids[session]))!;
-  const token = await GenerateSessionToken(user, (await db.getUserPasswordHashById(user.id))!.password_hash);
+  const token = await GenerateSessionToken(user, (await db.getUserPasswordHashById(user.id))!.password_hash, 0);
   return { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
 }
 

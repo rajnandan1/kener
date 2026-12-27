@@ -219,7 +219,7 @@ beforeAll(async () => {
     await knex("users").insert({ email, name: role, password_hash: "x", is_active: 1, is_verified: 1 });
     const user = (await db.getUserByEmail(email))!;
     await knex("users_roles").insert({ users_id: user.id, roles_id: role });
-    const token = await GenerateSessionToken(user, "x");
+    const token = await GenerateSessionToken(user, "x", 0);
     cookies[role] = { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
   }
   const monitor = { status: "ACTIVE", is_hidden: "NO", default_status: "UP", cron: "* * * * *" };

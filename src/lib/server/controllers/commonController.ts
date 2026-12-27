@@ -146,8 +146,9 @@ export const ForgotPasswordJWT = async (data: object): Promise<string> => {
 export const PasswordTag = (passwordHash: string): string =>
   crypto.createHmac("sha512", GetSecretKey()).update(`password:${passwordHash}`).digest("hex");
 
-export const GenerateSessionToken = (user: object, passwordHash: string): Promise<string> =>
-  GenerateToken({ ...user, type: "session", passwordTag: PasswordTag(passwordHash) });
+/** `sessionVersion` is users.session_version. The session ends when the stored value moves past it. */
+export const GenerateSessionToken = (user: object, passwordHash: string, sessionVersion: number): Promise<string> =>
+  GenerateToken({ ...user, type: "session", passwordTag: PasswordTag(passwordHash), sessionVersion });
 
 export const GenerateToken = async (data: object): Promise<string> => {
   try {

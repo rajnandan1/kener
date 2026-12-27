@@ -30,6 +30,7 @@ import { seed as seedRoles } from "../../../../seeds/roles";
 import { seed as seedSiteData } from "../../../../seeds/site_data";
 import { POST as manageApi } from "../../(manage)/manage/api/+server";
 import { actions as signin } from "./signin/+page.server";
+import { actions as logout } from "./logout/+page.server";
 import { load as loadInvitation } from "./invitation/+page.server";
 import { POST as acceptInvitation } from "./invitation/api/accept-invitation/+server";
 import { load as loadVerify } from "./verify/+page.server";
@@ -457,6 +458,157 @@ describe("a password change ends the other sessions", () => {
     const { loggedInUser } = await GetLayoutServerData(jar as never, new Request("http://localhost/"));
     expect(loggedInUser).toMatchObject({ email: ADMIN });
     expect(loggedInUser).not.toHaveProperty("password_hash");
+  });
+});
+
+describe("ending sessions", () => {
+  const signedIn = async (jar: Jar) => (await manage(jar, "getUsers")).status === 200;
+  const copy = (jar: Jar) => {
+    const other = browser();
+    other.values.set("kener-user", jar.get("kener-user")!);
+    return other;
+  };
+  const logOut = async (jar: Jar, fields: Record<string, string> = {}) => {
+    const request = new Request("http://localhost/account/logout", {
+      method: "POST",
+      body: new URLSearchParams(fields),
+    });
+    await expect(logout.default({ request, cookies: jar } as never)).rejects.toMatchObject({
+      status: 302,
+      location: "/account/signin",
+    });
+    expect(jar.get("kener-user")).toBeUndefined();
+  };
+  /** A session as v4.3.7 signed it: the password tag, and no session version. */
+  const oldSession = async (email: string) => {
+    const user = (await db.getUserByEmail(email))!;
+    const { password_hash } = await row(email);
+    const jar = browser();
+    jar.values.set(
+      "kener-user",
+      await tokens.GenerateToken({ ...user, type: "session", passwordTag: tokens.PasswordTag(password_hash) }),
+    );
+    return jar;
+  };
+
+  it("ends the sessions from before a deactivation for good", async () => {
+    await addUser();
+    const before = (await signIn(USER, PASSWORD)).jar;
+    const old = await oldSession(USER);
+    expect([await signedIn(before), await signedIn(old)]).toEqual([true, true]);
+
+    await setActive(USER, 0);
+    await setActive(USER, 1);
+
+    expect([await signedIn(before), await signedIn(old)]).toEqual([false, false]);
+    expect(await signedIn((await signIn(USER, PASSWORD)).jar)).toBe(true);
+    expect(await signedIn(admin)).toBe(true);
+  });
+
+  it("ends one browser with Log out, and every browser and copy with Log out everywhere", async () => {
+    await addUser();
+    const first = (await signIn(USER, PASSWORD)).jar;
+    const second = (await signIn(USER, PASSWORD)).jar;
+    const copied = copy(first);
+
+    await logOut(first);
+    expect([await signedIn(second), await signedIn(copied)]).toEqual([true, true]);
+
+    await logOut(copy(second), { everywhere: "1" });
+    expect([await signedIn(second), await signedIn(copied)]).toEqual([false, false]);
+    expect(await signedIn(admin)).toBe(true);
+    expect(await signedIn((await signIn(USER, PASSWORD)).jar)).toBe(true);
+  });
+
+  it("changes nothing with Log out everywhere from a session that has ended", async () => {
+    await addUser();
+    const ended = (await signIn(USER, PASSWORD)).jar;
+    await logOut(copy(ended), { everywhere: "1" });
+    expect(await signedIn(copy(ended))).toBe(false);
+    const current = (await signIn(USER, PASSWORD)).jar;
+
+    await logOut(ended, { everywhere: "1" });
+    await logOut(browser(), { everywhere: "1" });
+
+    expect(await signedIn(current)).toBe(true);
+  });
+
+  it("works for an SSO user", async () => {
+    const jar = browser();
+    jar.values.set("kener-user", (await GenerateOidcSession(await addSsoUser())).token);
+    const copied = copy(jar);
+
+    await logOut(jar, { everywhere: "1" });
+
+    expect(await signedIn(copied)).toBe(false);
+    const again = browser();
+    again.values.set("kener-user", (await GenerateOidcSession((await db.getUserByEmail("sso@example.com"))!)).token);
+    expect(await signedIn(again)).toBe(true);
+  });
+
+  it("keeps the changer signed in after a password change once the version has moved", async () => {
+    await addUser();
+    const first = (await signIn(USER, PASSWORD)).jar;
+    const copied = copy(first);
+    await logOut(first, { everywhere: "1" });
+    expect(await signedIn(copied)).toBe(false);
+    const { jar } = await signIn(USER, PASSWORD);
+
+    await manage(jar, "updatePassword", { newPassword: NEW_PASSWORD, newPlainPassword: NEW_PASSWORD });
+
+    expect(await signedIn(jar)).toBe(true);
+  });
+
+  it.each(["text/plain", "multipart/form-data", "multipart/form-data; boundary=x"])(
+    "logs out this browser when the %s body cannot be read",
+    async (type) => {
+      const jar = copy(admin);
+      const request = new Request("http://localhost/account/logout", {
+        method: "POST",
+        headers: { "content-type": type },
+        body: "broken",
+      });
+
+      await expect(logout.default({ request, cookies: jar } as never)).rejects.toMatchObject({ status: 302 });
+
+      expect(jar.get("kener-user")).toBeUndefined();
+      expect(await signedIn(admin)).toBe(true);
+    },
+  );
+
+  it("gives a password change no newer session than the one that made the request", async () => {
+    await addUser();
+    const { jar } = await signIn(USER, PASSWORD);
+    const before = jar.get("kener-user");
+    const { id } = await row(USER);
+    const permissions = db.getUserPermissionIds;
+    // A "Log out everywhere" that completes right after the session check of the password change
+    const spy = vi.spyOn(db, "getUserPermissionIds").mockImplementationOnce(async (userId) => {
+      await db.endUserSessions(id);
+      return permissions(userId);
+    });
+    onTestFinished(() => spy.mockRestore());
+
+    const { status } = await manage(jar, "updatePassword", {
+      newPassword: NEW_PASSWORD,
+      newPlainPassword: NEW_PASSWORD,
+    });
+
+    expect(status).toBe(200);
+    expect(jar.get("kener-user")).not.toBe(before);
+    expect(await signedIn(jar)).toBe(false);
+  });
+
+  it("keeps the session version out of user records and page data", async () => {
+    await addUser();
+    const { jar } = await signIn(USER, PASSWORD);
+    await logOut(copy(jar), { everywhere: "1" });
+    expect(Number((await row(USER)).session_version)).toBe(1);
+
+    const { loggedInUser } = await GetLayoutServerData(admin as never, new Request("http://localhost/"));
+    const { body } = await manage(admin, "getUsers");
+
+    expect(JSON.stringify([loggedInUser, body, await db.getUserByEmail(USER)])).not.toMatch(/session_?version/i);
   });
 });
 

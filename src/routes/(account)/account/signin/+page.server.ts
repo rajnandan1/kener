@@ -116,7 +116,7 @@ export const actions: Actions = {
       });
     }
 
-    const token = await GenerateSessionToken(userDB, passwordStored.password_hash);
+    const token = await GenerateSessionToken(userDB, passwordStored.password_hash, passwordStored.session_version);
     const cookieConfig = CookieConfig();
     cookies.set(cookieConfig.name, token, {
       path: cookieConfig.path,
@@ -159,7 +159,7 @@ export const actions: Actions = {
       return fail(500, { error: "Failed to create user", values: { name, email } });
     }
 
-    const token = await GenerateSessionToken(userDB, passwordStored.password_hash);
+    const token = await GenerateSessionToken(userDB, passwordStored.password_hash, passwordStored.session_version);
     const cookieConfig = CookieConfig();
     cookies.set(cookieConfig.name, token, {
       path: cookieConfig.path,

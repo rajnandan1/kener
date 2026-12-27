@@ -330,8 +330,12 @@ export const GetLoggedInSession = async (cookies: Cookies): Promise<UserRecordPu
   if (!userDB.is_active) {
     return null;
   }
-  const passwordData = await db.getUserPasswordHashById(userDB.id);
-  if (!passwordData || tokenUser.passwordTag !== PasswordTag(passwordData.password_hash)) {
+  const stored = await db.getUserPasswordHashById(userDB.id);
+  if (!stored || tokenUser.passwordTag !== PasswordTag(stored.password_hash)) {
+    return null;
+  }
+  // A token from before this column has no version and counts as 0, the default of the column
+  if ((tokenUser.sessionVersion ?? 0) !== stored.session_version) {
     return null;
   }
   return userDB;

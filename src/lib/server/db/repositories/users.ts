@@ -68,8 +68,9 @@ export class UsersRepository extends BaseRepository {
     return await this.enrichWithRoleIds(row);
   }
 
-  async getUserPasswordHashById(id: number): Promise<{ password_hash: string } | undefined> {
-    return await this.knex("users").select("password_hash").where("id", id).first();
+  /** What a session token is checked against. Neither value may reach a client, page data or a log. */
+  async getUserPasswordHashById(id: number): Promise<{ password_hash: string; session_version: number } | undefined> {
+    return await this.knex("users").select("password_hash", "session_version").where("id", id).first();
   }
 
   async getUserPasswordHashesByIds(ids: number[]): Promise<{ id: number; password_hash: string }[]> {
@@ -190,11 +191,21 @@ export class UsersRepository extends BaseRepository {
     });
   }
 
+  /** Also ends every session of the user, so that activating the user again does not bring an old one back. */
   async updateUserIsActive(id: number, is_active: number): Promise<number> {
-    return await this.knex("users").where({ id }).update({
-      is_active,
-      updated_at: this.knex.fn.now(),
-    });
+    return await this.knex("users")
+      .where({ id })
+      .update({
+        is_active,
+        session_version: this.knex.raw("session_version + 1"),
+        updated_at: this.knex.fn.now(),
+      });
+  }
+
+  async endUserSessions(id: number): Promise<number> {
+    return await this.knex("users")
+      .where({ id })
+      .update({ session_version: this.knex.raw("session_version + 1"), updated_at: this.knex.fn.now() });
   }
 
   /** Changes the password only while the stored hash is still the one the caller read. Returns 0 otherwise. */

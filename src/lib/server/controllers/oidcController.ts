@@ -321,8 +321,8 @@ export async function GenerateOidcSession(user: UserRecordPublic): Promise<{
   token: string;
   cookieConfig: ReturnType<typeof CookieConfig>;
 }> {
-  const passwordData = await db.getUserPasswordHashById(user.id);
-  const token = await GenerateSessionToken(user, passwordData?.password_hash ?? "");
+  const stored = await db.getUserPasswordHashById(user.id);
+  const token = await GenerateSessionToken(user, stored?.password_hash ?? "", stored?.session_version ?? 0);
   const cookieConfig = CookieConfig();
   return { token, cookieConfig };
 }

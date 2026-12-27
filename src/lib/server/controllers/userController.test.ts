@@ -3,7 +3,7 @@ import type { Cookies } from "@sveltejs/kit";
 
 const db = vi.hoisted(() => ({
   getUserByEmail: vi.fn(),
-  getUserPasswordHashById: vi.fn(async () => ({ password_hash: "stored-hash" })),
+  getUserPasswordHashById: vi.fn(async () => ({ password_hash: "stored-hash", session_version: 0 })),
   insertUser: vi.fn(async () => [1]),
   getRoleById: vi.fn(),
   getRolePermissions: vi.fn(async () => []),
@@ -40,7 +40,7 @@ describe("GetLoggedInSession", () => {
   });
 
   it("accepts a token from sign-in", async () => {
-    expect(await GetLoggedInSession(cookies(await GenerateSessionToken(owner, "stored-hash")))).toEqual(owner);
+    expect(await GetLoggedInSession(cookies(await GenerateSessionToken(owner, "stored-hash", 0)))).toEqual(owner);
   });
 
   it.each([
@@ -52,7 +52,7 @@ describe("GetLoggedInSession", () => {
     ["a password reset token", () => GenerateToken({ email, generatedAt: Date.now() })],
     ["an invitation token", () => GenerateToken({ email, validTill: Date.now() + 60_000 })],
     ["a token without a type", () => GenerateToken(owner)],
-    ["a session token from before the password change", () => GenerateSessionToken(owner, "older-hash")],
+    ["a session token from before the password change", () => GenerateSessionToken(owner, "older-hash", 0)],
     ["a session token without a password tag", () => GenerateToken({ ...owner, type: "session" })],
   ])("rejects %s for the same email", async (_case, mint) => {
     expect(await GetLoggedInSession(cookies(await mint()))).toBeNull();

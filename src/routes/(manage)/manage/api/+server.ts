@@ -37,6 +37,7 @@ import {
   UpdatePassword,
   CookieConfig,
   GenerateSessionToken,
+  VerifyToken,
   SendInvitationEmail,
   SendVerificationEmail,
   ResendInvitationEmail,
@@ -193,9 +194,11 @@ export async function POST({ request, cookies }) {
     } else if (action == "updatePassword") {
       data.userID = userDB.id;
       const passwordHash = await UpdatePassword(data);
-      // The change ends every session of this user, so this browser gets a new one.
+      // The change ends every session of this user, so this browser gets a new one. It keeps the version of the session
+      // that made the request, so a "Log out everywhere" after the session check ends the new one too.
       const { name, ...options } = CookieConfig();
-      cookies.set(name, await GenerateSessionToken(userDB, passwordHash), options);
+      const sessionVersion = (await VerifyToken(cookies.get(name)!))?.sessionVersion ?? 0;
+      cookies.set(name, await GenerateSessionToken(userDB, passwordHash, sessionVersion), options);
       resp = { success: true };
     } else if (action == "createNewUser") {
       await SendInvitationEmail(caller, data.email, data.role_ids, data.name);
