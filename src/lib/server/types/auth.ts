@@ -12,5 +12,6 @@ export interface TokenPayload extends JwtPayload {
   email: string;
   name: string;
   role: string;
-  type?: string;
+  type?: "session" | "subscriber" | "invitation" | "email_verification" | "password_reset";
+  passwordTag?: string;
 }

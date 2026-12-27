@@ -22,6 +22,10 @@
  * alerts.read        → getMonitorAlertConfig, getMonitorAlertConfigById, getMonitorAlertConfigsByMonitorTag, getAlertConfigsPaginated, getAllAlertsPaginated
  * alerts.write       → createMonitorAlertConfig, updateMonitorAlertConfig, deleteMonitorAlertConfig, toggleMonitorAlertConfigStatus, deleteMonitorAlertV2, updateMonitorAlertV2Status
  *
+ * Checked inside the action, on top of the permission above:
+ * incidents.write    → deleteMonitorAlertV2 with deleteIncident
+ * triggers.read      → without it, the alert configuration answers give only the id and name of each trigger
+ *
  * api_keys.read      → getAPIKeys
  * api_keys.write     → createNewApiKey, updateApiKeyStatus
  * api_keys.delete    → deleteApiKey (admin-only today)

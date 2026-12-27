@@ -120,10 +120,16 @@ export class UsersRepository extends BaseRepository {
   }
 
   async updateUserPassword(data: { id: number; password_hash: string }): Promise<number> {
-    return await this.knex("users").where({ id: data.id }).update({
-      password_hash: data.password_hash,
-      updated_at: this.knex.fn.now(),
-    });
+    return await this.writePassword({ id: data.id }, data.password_hash);
+  }
+
+  /** Knex puts the values of a failed query into its error, so that error, which holds the hash, stops here. */
+  private async writePassword(where: { id: number; password_hash?: string }, password_hash: string): Promise<number> {
+    try {
+      return await this.knex("users").where(where).update({ password_hash, updated_at: this.knex.fn.now() });
+    } catch {
+      throw new Error("The password could not be saved because of a database error");
+    }
   }
 
   async getAllUsers(): Promise<UserRecordPublic[]> {
@@ -191,11 +197,9 @@ export class UsersRepository extends BaseRepository {
     });
   }
 
-  async updateUserPasswordById(data: { id: number; password_hash: string }): Promise<number> {
-    return await this.knex("users").where({ id: data.id }).update({
-      password_hash: data.password_hash,
-      updated_at: this.knex.fn.now(),
-    });
+  /** Changes the password only while the stored hash is still the one the caller read. Returns 0 otherwise. */
+  async replaceUserPassword(data: { id: number; old_password_hash: string; password_hash: string }): Promise<number> {
+    return await this.writePassword({ id: data.id, password_hash: data.old_password_hash }, data.password_hash);
   }
 
   async updateIsVerified(id: number, is_verified: number): Promise<number> {

@@ -139,7 +139,15 @@ export const ForgotPasswordJWT = async (data: object): Promise<string> => {
     throw err;
   }
 };
-export const GenerateSessionToken = (user: object): Promise<string> => GenerateToken({ ...user, type: "session" });
+/**
+ * A keyed hash of the stored password hash. Session and password reset tokens carry it, so every password
+ * change refuses the tokens issued before it. SSO accounts store an empty hash, so their tag stays the same.
+ */
+export const PasswordTag = (passwordHash: string): string =>
+  crypto.createHmac("sha512", GetSecretKey()).update(`password:${passwordHash}`).digest("hex");
+
+export const GenerateSessionToken = (user: object, passwordHash: string): Promise<string> =>
+  GenerateToken({ ...user, type: "session", passwordTag: PasswordTag(passwordHash) });
 
 export const GenerateToken = async (data: object): Promise<string> => {
   try {

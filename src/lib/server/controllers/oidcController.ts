@@ -245,7 +245,6 @@ export async function FindOrCreateOidcUser(
       role_ids: roleIds,
       auth_provider: GC.AUTH_PROVIDER_OIDC,
       oidc_sub: oidcData.sub,
-      is_active: 1,
       is_verified: 1,
     });
 
@@ -322,7 +321,8 @@ export async function GenerateOidcSession(user: UserRecordPublic): Promise<{
   token: string;
   cookieConfig: ReturnType<typeof CookieConfig>;
 }> {
-  const token = await GenerateSessionToken(user);
+  const passwordData = await db.getUserPasswordHashById(user.id);
+  const token = await GenerateSessionToken(user, passwordData?.password_hash ?? "");
   const cookieConfig = CookieConfig();
   return { token, cookieConfig };
 }

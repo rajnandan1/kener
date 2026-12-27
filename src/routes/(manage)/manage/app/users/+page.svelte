@@ -606,7 +606,11 @@
             <Card.Root>
               <Card.Content class="">
                 <p class="mb-3 text-sm">
-                  This user hasn't set their password yet. Resend the invitation email to {toEditUser.email}.
+                  {#if toEditUser.is_active}
+                    This user hasn't set their password yet. Resend the invitation email to {toEditUser.email}.
+                  {:else}
+                    This user is deactivated, so their invitation does not work. Activate the user before you resend it.
+                  {/if}
                 </p>
                 {#if !canSendEmail}
                   <Alert.Root variant="destructive" class="mb-4">
@@ -615,7 +619,7 @@
                 {/if}
                 <Button
                   variant="secondary"
-                  disabled={toEditUser.actions.resendingInvitation || !canSendEmail}
+                  disabled={toEditUser.actions.resendingInvitation || !canSendEmail || !toEditUser.is_active}
                   onclick={async () => {
                     toEditUser!.actions.resendingInvitation = true;
                     manualSuccess = "";
@@ -681,7 +685,8 @@
             <Card.Root class="border-destructive">
               <Card.Content class="p-4">
                 <p class="mb-3 text-sm">
-                  Deactivate User. The user will not be able to login. Existing session will get invalidated.
+                  Deactivate User. The user will not be able to login. Existing session will get invalidated, and a
+                  pending invitation will stop working.
                 </p>
                 <Button
                   variant="destructive"

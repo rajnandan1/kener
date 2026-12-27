@@ -1,16 +1,16 @@
 import {
+  CanUseAccountLinks,
+  GetUserPasswordHashById,
   HashPassword,
-  GenerateToken,
-  VerifyToken,
-  GetAllSiteData,
+  PasswordTag,
   ValidatePassword,
+  VerifyToken,
 } from "$lib/server/controllers/controller.js";
 import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import db from "$lib/server/db/db.js";
-import { GetGeneralEmailTemplateById } from "$lib/server/controllers/generalTemplateController";
-import { siteDataToVariables } from "$lib/server/notification/notification_utils";
-import sendEmail from "$lib/server/notification/email_notification.js";
+
+const LINK_STOPPED = "This password reset link no longer works. Please request a new one.";
 
 export const POST: RequestHandler = async ({ request }) => {
   const body = await request.json();
@@ -20,7 +20,7 @@ export const POST: RequestHandler = async ({ request }) => {
     return json({ error: "Token is required" }, { status: 400 });
   }
   let data = await VerifyToken(receivedToken);
-  if (!data) {
+  if (!data || data.type !== "password_reset") {
     return json({ error: "Invalid or expired token" }, { status: 400 });
   }
   let email = data.email;
@@ -42,6 +42,11 @@ export const POST: RequestHandler = async ({ request }) => {
     let errorMessage = "User does not exist";
     return json({ error: errorMessage }, { status: 401 });
   }
+  // The tag matches only while the account still has the password it had when the link was sent.
+  const oldPasswordHash = (await GetUserPasswordHashById(userDB.id))?.password_hash;
+  if (!oldPasswordHash || !CanUseAccountLinks(userDB) || data.passwordTag !== PasswordTag(oldPasswordHash)) {
+    return json({ error: LINK_STOPPED }, { status: 400 });
+  }
   // Validate password strength
   if (!ValidatePassword(newPassword)) {
     return json(
@@ -52,10 +57,20 @@ export const POST: RequestHandler = async ({ request }) => {
     );
   }
   let password_hash = await HashPassword(newPassword);
-  await db.updateUserPassword({
-    id: userDB.id,
-    password_hash: password_hash,
-  });
+  let changed: number;
+  try {
+    changed = await db.replaceUserPassword({
+      id: userDB.id,
+      old_password_hash: oldPasswordHash,
+      password_hash: password_hash,
+    });
+  } catch (error) {
+    console.error(error);
+    return json({ error: "The password could not be saved. Please try again." }, { status: 500 });
+  }
+  if (!changed) {
+    return json({ error: LINK_STOPPED }, { status: 400 });
+  }
   //also update updateIsVerified
   await db.updateIsVerified(userDB.id, 1);
   return json({ success: true });

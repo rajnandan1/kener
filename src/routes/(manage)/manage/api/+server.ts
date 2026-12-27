@@ -35,6 +35,8 @@ import {
   GetLoggedInSession,
   UpdateUserData,
   UpdatePassword,
+  CookieConfig,
+  GenerateSessionToken,
   SendInvitationEmail,
   SendVerificationEmail,
   ResendInvitationEmail,
@@ -52,7 +54,7 @@ import {
   MaskSiteDataSecret,
   MaskMonitorRecordSecrets,
   MaskTriggerSecrets,
-  MaskAlertConfigTriggerSecrets,
+  AlertConfigForCaller,
   GetMonitoringDataPaginated,
 } from "$lib/server/controllers/controller.js";
 
@@ -190,7 +192,11 @@ export async function POST({ request, cookies }) {
       resp = await GetUserByIDDashboard(data.id);
     } else if (action == "updatePassword") {
       data.userID = userDB.id;
-      resp = await UpdatePassword(data);
+      const passwordHash = await UpdatePassword(data);
+      // The change ends every session of this user, so this browser gets a new one.
+      const { name, ...options } = CookieConfig();
+      cookies.set(name, await GenerateSessionToken(userDB, passwordHash), options);
+      resp = { success: true };
     } else if (action == "createNewUser") {
       await SendInvitationEmail(caller, data.email, data.role_ids, data.name);
       resp = await GetUserByEmail(data.email);
@@ -494,17 +500,19 @@ export async function POST({ request, cookies }) {
     }
     // ============ Monitor Alert Config Actions ============
     else if (action == "createMonitorAlertConfig") {
-      resp = MaskAlertConfigTriggerSecrets(await CreateMonitorAlertConfig(data));
+      resp = AlertConfigForCaller(await CreateMonitorAlertConfig(data), userPermissions);
     } else if (action == "updateMonitorAlertConfig") {
-      resp = MaskAlertConfigTriggerSecrets(await UpdateMonitorAlertConfig(data));
+      resp = AlertConfigForCaller(await UpdateMonitorAlertConfig(data), userPermissions);
     } else if (action == "getMonitorAlertConfig" || action == "getMonitorAlertConfigById") {
       const config = await GetMonitorAlertConfigById(data.id);
       if (!config) {
         throw new Error("Monitor alert config not found");
       }
-      resp = MaskAlertConfigTriggerSecrets(config);
+      resp = AlertConfigForCaller(config, userPermissions);
     } else if (action == "getMonitorAlertConfigsByMonitorTag") {
-      resp = (await GetMonitorAlertConfigsByMonitorTag(data.monitor_tag)).map(MaskAlertConfigTriggerSecrets);
+      resp = (await GetMonitorAlertConfigsByMonitorTag(data.monitor_tag)).map((config) =>
+        AlertConfigForCaller(config, userPermissions),
+      );
     } else if (action == "deleteMonitorAlertConfig") {
       await DeleteMonitorAlertConfig(data.id);
       resp = { success: true };
@@ -523,14 +531,24 @@ export async function POST({ request, cookies }) {
         limit,
         Object.keys(filter).length > 0 ? filter : undefined,
       );
-      resp = { ...result, configs: result.configs.map(MaskAlertConfigTriggerSecrets) };
+      resp = { ...result, configs: result.configs.map((config) => AlertConfigForCaller(config, userPermissions)) };
     } else if (action == "deleteMonitorAlertV2") {
-      const deleteIncident = data.deleteIncident === true;
-      // If deleteIncident is true, delete the incident first
-      if (deleteIncident && data.incident_id) {
-        await db.deleteIncident(data.incident_id);
+      let alertId = data.id;
+      if (data.deleteIncident === true) {
+        if (!userPermissions.has("incidents.write")) {
+          return json({ error: "You do not have permission to perform this action" }, { status: 403 });
+        }
+        // The incident is the one linked to this alert, never one from the request
+        const alert = await db.getMonitorAlertV2ById(data.id);
+        // MySQL also finds alert 41 for the id "41abc", so delete exactly the alert whose incident goes
+        alertId = alert?.id ?? data.id;
+        const incidentId = alert?.incident_id;
+        // An incident that is already gone does not stop the delete of the alert
+        if (incidentId && (await db.getIncidentById(incidentId))) {
+          await DeleteIncident(incidentId);
+        }
       }
-      resp = await DeleteMonitorAlertV2(data.id);
+      resp = await DeleteMonitorAlertV2(alertId);
     } else if (action == "updateMonitorAlertV2Status") {
       resp = await UpdateMonitorAlertV2Status(data.id, data.status);
     }
