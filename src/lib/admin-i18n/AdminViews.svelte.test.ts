@@ -98,8 +98,17 @@ beforeEach(() => {
                 severity: "WARNING",
                 is_active: "YES",
               },
+              {
+                id: 2,
+                alert_for: "LATENCY",
+                alert_value: " 250 ",
+                failure_threshold: 3,
+                success_threshold: 1,
+                severity: "WARNING",
+                is_active: "YES",
+              },
             ],
-            total: 1,
+            total: 2,
           };
           break;
         case "getAllAlertsPaginated":
@@ -217,6 +226,43 @@ describe("administrative language review regressions", () => {
     await description.hover();
     await vi.waitFor(() => expect(document.querySelector("[data-tooltip-content]")?.textContent).toContain(text));
   });
+
+  it.each([
+    ["pl", "Warunek alertu: opóźnienie powyżej 250"],
+    ["cs", "Upozornit, pokud odezva překročí 250"],
+  ])("localizes saved latency values with surrounding whitespace in %s", async (locale, prefix) => {
+    const screen = await render(Harness, { view: "alert-list" });
+    await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), locale);
+    const description = screen.getByText(prefix, { exact: false });
+    await expect.element(description).toBeVisible();
+    await description.hover();
+    await vi.waitFor(() => expect(document.querySelector("[data-tooltip-content]")?.textContent).toContain(prefix));
+  });
+
+  it.each([
+    ["pl", "Typ alertu", "Opóźnienie", "Próg błędów", "Próg poprawnych kontroli", "Warunek alertu: opóźnienie"],
+    ["cs", "Typ upozornění", "ODEZVA", "Práh selhání", "Práh úspěchu", "Upozornit, pokud odezva"],
+  ])(
+    "keeps the latency preview localized while clearing either count in %s",
+    async (locale, type, latency, failures, successes, prefix) => {
+      const screen = await render(Harness, { view: "alert-editor" });
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), locale);
+      await screen.getByLabelText(type, { exact: true }).click();
+      await page.getByRole("option", { name: latency, exact: true }).click();
+      const description = screen.getByText(prefix, { exact: false });
+      for (const [label, value] of [
+        [failures, "7"],
+        [successes, "9"],
+      ]) {
+        const input = screen.getByLabelText(label, { exact: true });
+        await input.fill("");
+        await expect.element(description).toHaveTextContent("1000");
+        await expect.element(description).not.toHaveTextContent("NaN");
+        await input.fill(value);
+        await expect.element(description).toHaveTextContent(value);
+      }
+    },
+  );
 
   it("updates the status preview across languages and submits the original condition", async () => {
     const screen = await render(Harness, { view: "alert-editor" });

@@ -58,9 +58,10 @@ function record(text, file, kind, line) {
   text = normalize(text);
   if (/[A-Za-z]/.test(text)) occurrences.push({ text, file, kind, line });
 }
-function checkMessage(text, file, kind, line) {
+function checkMessage(text, file, kind, line, generatedValues = []) {
   record(text, file, kind, line);
-  const exists = kind === "translation-call" ? exactKeys.has(normalize(text)) : known.has(canonical(text));
+  // Only interpolated server strings get synthetic placeholder names from the extractor.
+  const exists = generatedValues.length ? known.has(canonical(text)) : exactKeys.has(normalize(text));
   if (!exists) findings.push({ kind: "missing-message", text, file, line });
 }
 function walk(directory) {
@@ -90,17 +91,11 @@ const queue = ["src/routes/(manage)", "src/routes/(account)"]
   .filter((file) => file.endsWith(".svelte"));
 queue.push(path.join(root, "src/routes/+error.svelte"));
 const visited = new Set();
-const components = [];
-while (queue.length) {
-  const file = queue.pop();
-  if (visited.has(file) || /\.(?:test|spec|harness)\./.test(file)) continue;
-  visited.add(file);
-  const source = fs.readFileSync(file, "utf8");
-  if (file.endsWith(".svelte")) components.push(file);
-  for (const match of source.matchAll(/(?:import|export)\s[\s\S]*?\sfrom\s*["']([^"']+)["']/g)) {
-    const dependency = resolve(file, match[1]);
-    if (dependency?.startsWith(path.join(root, "src/"))) queue.push(dependency);
-  }
+let componentsScanned = 0;
+let modulesScanned = 0;
+function follow(from, specifier) {
+  const dependency = resolve(from, specifier);
+  if (dependency?.startsWith(path.join(root, "src/")) && /\.(svelte|[jt]s)$/.test(dependency)) queue.push(dependency);
 }
 const uiProperties = new Set([
   "label",
@@ -238,16 +233,98 @@ function inspect(node, source, file, ancestors = []) {
     if (value && typeof value === "object") inspect(value, source, file, [...ancestors, node]);
   }
 }
-for (const absolute of components) {
+// Native language names are rendered verbatim. The private cron validator has no panel callers.
+function nonDisplayProperty(file, key, node) {
+  if (file === "src/lib/admin-i18n/languages.ts" && key === "label")
+    return ts.findAncestor(node, ts.isVariableDeclaration)?.name.getText() === "adminLanguages";
+  if (file === "src/lib/clientTools.ts" && key === "message")
+    return ts.findAncestor(node, ts.isFunctionDeclaration)?.name?.text === "ValidateCronExpression";
+  return false;
+}
+function inspectModule(absolute, source, file) {
+  const ast = ts.createSourceFile(absolute, source, ts.ScriptTarget.Latest, true);
+  const diagnostic = ast.parseDiagnostics?.[0];
+  if (diagnostic) {
+    findings.push({
+      kind: "parse-error",
+      file,
+      message: ts.flattenDiagnosticMessageText(diagnostic.messageText, "\n"),
+    });
+    return;
+  }
+  for (const statement of ast.statements) {
+    if (!ts.isImportDeclaration(statement) && !ts.isExportDeclaration(statement)) continue;
+    if (!statement.moduleSpecifier || statement.isTypeOnly || statement.importClause?.isTypeOnly) continue;
+    const bindings = statement.importClause?.namedBindings ?? statement.exportClause;
+    if (
+      !statement.importClause?.name &&
+      bindings?.elements?.length &&
+      bindings.elements.every((item) => item.isTypeOnly)
+    )
+      continue;
+    follow(absolute, statement.moduleSpecifier.text);
+  }
+  function inspectProperty(node) {
+    const key = ts.isComputedPropertyName(node.name) ? node.name.expression : node.name;
+    if (ts.isComputedPropertyName(node.name) && !ts.isStringLiteralLike(key)) return;
+    if (!uiProperties.has(key.text) || nonDisplayProperty(file, key.text, node)) return;
+    const line = ast.getLineAndCharacterOfPosition(node.getStart(ast)).line + 1;
+    let value = node.initializer;
+    while (
+      ts.isParenthesizedExpression(value) ||
+      ts.isAsExpression(value) ||
+      ts.isSatisfiesExpression(value) ||
+      ts.isTypeAssertionExpression(value) ||
+      ts.isNonNullExpression(value)
+    )
+      value = value.expression;
+    if (ts.isStringLiteralLike(value) && !technical(value.text))
+      checkMessage(value.text, file, "display-property", line);
+    if (
+      ts.isPropertyAccessExpression(value) &&
+      ts.isIdentifier(value.expression) &&
+      value.expression.text === "GC" &&
+      globalLabels.has(value.name.text)
+    )
+      checkMessage(globalLabels.get(value.name.text), file, "display-constant", line);
+  }
+  function visit(node) {
+    if (ts.isPropertyAssignment(node)) inspectProperty(node);
+    ts.forEachChild(node, visit);
+  }
+  visit(ast);
+}
+while (queue.length) {
+  const absolute = queue.pop();
+  if (visited.has(absolute) || /\.(?:test|spec|harness)\.|\.d\.ts$/.test(absolute)) continue;
+  visited.add(absolute);
   const file = path.relative(root, absolute).replaceAll("\\", "/");
   const source = fs.readFileSync(absolute, "utf8");
   try {
-    inspect(parse(source, { modern: true }), source, file);
+    if (!file.endsWith(".svelte")) {
+      modulesScanned++;
+      inspectModule(absolute, source, file);
+      continue;
+    }
+    componentsScanned++;
+    const component = parse(source, { modern: true });
+    inspect(component, source, file);
+    for (const script of [component.module, component.instance]) {
+      for (const statement of script?.content.body ?? []) {
+        if (!statement.source || statement.importKind === "type" || statement.exportKind === "type") continue;
+        if (
+          statement.specifiers?.length &&
+          statement.specifiers.every((item) => (item.importKind ?? item.exportKind) === "type")
+        )
+          continue;
+        follow(absolute, statement.source.value);
+      }
+    }
   } catch (error) {
     findings.push({ kind: "parse-error", file, message: error.message });
   }
 }
-for (const row of extractServerStrings(root)) checkMessage(row.text, row.file, row.category, row.line);
+for (const row of extractServerStrings(root)) checkMessage(row.text, row.file, row.category, row.line, row.values);
 for (const [text, origins] of Object.entries(baseline.messages)) {
   if (!known.has(canonical(text))) findings.push({ kind: "missing-baseline-message", text, origins });
   for (const origin of origins)
@@ -279,7 +356,8 @@ const report = {
   upstream: baseline.upstream,
   summary: {
     catalogueMessages: Object.keys(english).length,
-    componentsScanned: components.length,
+    componentsScanned,
+    modulesScanned,
     sourceOccurrences: occurrences.length,
     findings: uniqueFindings.length,
     warnings: warnings.length,

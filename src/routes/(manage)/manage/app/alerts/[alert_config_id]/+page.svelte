@@ -97,8 +97,8 @@
       kind: "description",
       alert_for: form.alert_for,
       alert_value: form.alert_value,
-      failure_threshold: Number(form.failure_threshold),
-      success_threshold: Number(form.success_threshold)
+      failure_threshold: form.failure_threshold,
+      success_threshold: form.success_threshold
     })
   );
 

@@ -1,7 +1,7 @@
 import type { AdminTranslator } from "./context";
 import { formatDistanceToNow } from "date-fns";
 import { getAdminLanguage } from "./languages";
-import { adminLocaleTag, type AdminLocale } from "./messages";
+import { adminLocaleTag, maxDiagnosticLength, type AdminLocale } from "./messages";
 
 /** Display-only duration formatting; source timestamps and stored values remain unchanged. */
 export function formatAdminDuration(seconds: number, locale: AdminLocale, useDays = false): string {
@@ -41,6 +41,7 @@ export function formatAdminDate(date: Date, locale: AdminLocale, timeZone?: stri
 
 // Only peel off the notes Kener appends to a check. Other separators belong to the monitor's own diagnostic.
 export function formatMonitorLog(message: string, t: AdminTranslator): string {
+  if (message.length > maxDiagnosticLength) return message;
   const confirmation = /(?:^| \| )(Down|Degraded) confirmed after (\d+) consecutive checks$/.exec(message);
   const parts: string[] = [];
   if (confirmation) {

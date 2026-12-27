@@ -134,6 +134,81 @@ describe("panel translation audit", () => {
       { kind: "unwrapped-text", text: "Missing UI text", file: "src/lib/controls/Control.svelte", line: 1 },
     ]);
   });
+  it.each(["ts", "js"])("checks static display properties in imported .%s modules at their definition", (extension) => {
+    const root = fixture();
+    const file = "src/lib/controls." + extension;
+    writeFileSync(
+      path.join(root, "src/routes/(manage)/fixture.svelte"),
+      '<script>import { control } from "$lib/panel-controls";</script><p>{$adminT(control.label, { days: 1 })}</p>',
+    );
+    writeFileSync(path.join(root, "src/lib/panel-controls.ts"), 'export { control } from "./controls.js";');
+    const writeControl = (label: string) =>
+      writeFileSync(
+        path.join(root, file),
+        [
+          "export const control = {",
+          '  id: "internal",',
+          "  tooltip: getTooltip(),",
+          '  placeholder: "https://example.com",',
+          '  "label": ' + JSON.stringify(label) + (extension === "ts" ? " as const" : ""),
+          "};",
+        ].join("\n"),
+      );
+    writeControl("Missing label");
+    const missing = audit(root, true);
+    expect(missing.status).toBe(1);
+    expect(missing.report.findings).toEqual([{ kind: "missing-message", text: "Missing label", file, line: 5 }]);
+    writeControl("{days} Days");
+    const translated = audit(root);
+    expect(translated.status).toBe(0);
+    expect(translated.report.findings).toEqual([]);
+  });
+  it("requires exact placeholder names on imported labels and keeps non-UI exceptions local", () => {
+    const root = fixture();
+    const file = "src/lib/clientTools.ts";
+    writeFileSync(
+      path.join(root, "src/routes/(manage)/fixture.svelte"),
+      '<script>import { control } from "$lib/clientTools";</script><p>{$adminT(control.message, { days: 1 })}</p>',
+    );
+    writeFileSync(
+      path.join(root, file),
+      [
+        'function ValidateCronExpression() { return { message: "Unused diagnostic" }; }',
+        'export const control = { message: "{count} Days" };',
+      ].join("\n"),
+    );
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual([{ kind: "missing-message", text: "{count} Days", file, line: 2 }]);
+  });
+  it("checks reachable panel labels without treating types or native language names as UI messages", () => {
+    const root = fixture();
+    const file = "src/lib/admin-i18n/languages.ts";
+    writeFileSync(
+      path.join(root, "src/routes/(manage)/fixture.svelte"),
+      [
+        '<script lang="ts">',
+        'import type { Config } from "$lib/config";',
+        'import { adminLanguages, control } from "$lib/admin-i18n/languages";',
+        "</script>",
+        "<p>{$adminT(control.label)}</p>",
+      ].join("\n"),
+    );
+    writeFileSync(
+      path.join(root, "src/lib/config.ts"),
+      'export interface Config {}\nexport const other = { title: "Not used" };',
+    );
+    writeFileSync(
+      path.join(root, file),
+      [
+        'export const adminLanguages = [{ code: "cs", label: "Čeština" }] as const;',
+        "export const control = { label: `Čeština` };",
+      ].join("\n"),
+    );
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual([{ kind: "missing-message", text: "Čeština", file, line: 2 }]);
+  });
   it("rejects raw toast messages even when the text already has a catalogue entry", () => {
     const root = fixture();
     const file = "src/routes/(manage)/fixture.svelte";

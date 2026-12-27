@@ -9,7 +9,8 @@ const host = "[^\\s;]+";
 const lookup = [transport, record, host];
 // The preview also runs while a numeric field is being edited, before Kener validates it.
 const numericInput = "[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?";
-const optionalNumericInput = "(?:" + numericInput + ")?";
+// Saved values can retain whitespace accepted by Number(). The template already matches leading spaces.
+const optionalNumericInput = "(?:" + numericInput + "\\s*)?";
 export const statusAlertDescription =
   "Alert when {thresholdValue} consecutive checks result in {value}. Resolve after {resolveThreshold} successful check(s).";
 export const diagnosticFields = new Map<keyof typeof english, readonly string[]>([

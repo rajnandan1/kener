@@ -9,7 +9,7 @@ export type { AdminMessageValues } from "./interpolate";
 
 const fallbackMessages: Record<string, string> = english;
 const normalize = (message: string): string => message.replace(/\s+/g, " ").trim();
-const maxDiagnosticLength = 2048;
+export const maxDiagnosticLength = 2048;
 const patterns = [...expandedMessages]
   .sort((a, b) => b.length - a.length)
   .map((message) => {
@@ -81,7 +81,8 @@ function translateSingle(locale: AdminLocale, message: string, values: AdminMess
       const extracted: AdminMessageValues = {};
       // Repeated fields in Kener's uptime description must agree. Keep unrelated text intact.
       for (const [index, name] of pattern.names.entries()) {
-        const value = match[index + 1];
+        // Only alert descriptions use {value}. Padding on a stored threshold is not part of the number.
+        const value = name === "value" ? match[index + 1].trim() : match[index + 1];
         if (Object.hasOwn(extracted, name) && extracted[name] !== value) return message;
         extracted[name] = value;
       }

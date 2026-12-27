@@ -239,6 +239,7 @@ describe("administrative language catalogues", () => {
     const translatedPrefix = translateAdmin(locale, "Eval error: {value0}", { value0: "" });
     expect(translatedPrefix).not.toBe(prefix);
     expect(t(atLimit)).toBe(translatedPrefix + atLimit.slice(prefix.length));
+    expect(t(oversized)).toBe(oversized);
     expect(formatMonitorLog(oversized, t)).toBe(oversized);
     const compound = "Request timed out | " + atLimit;
     expect(t(compound)).toBe(compound);
@@ -263,6 +264,21 @@ describe("administrative language catalogues", () => {
     }
     const unrelated = description("external");
     expect(translateAdmin(locale, unrelated)).toBe(unrelated);
+  });
+  it.each(["pl", "cs"] as const)("formats padded numeric thresholds without altering %s alert data", (locale) => {
+    for (const alert_for of ["LATENCY", "UPTIME"]) {
+      const description = (alert_value: string) =>
+        getAlertText({ kind: "description", alert_for, alert_value, failure_threshold: 3, success_threshold: 2 });
+      const expected = translateAdmin(locale, description("25.5"));
+      expect(expected).not.toBe(description("25.5"));
+      for (const padded of [" 25.5 ", "\t25.5\t", "25.5\u00a0"]) {
+        const source = description(padded);
+        expect(translateAdmin(locale, source)).toBe(expected);
+        expect(translateAdmin("en", source)).toBe(source);
+      }
+      const invalid = description("25.5 external");
+      expect(translateAdmin(locale, invalid)).toBe(invalid);
+    }
   });
   it("preserves missing interpolation tokens for diagnosis instead of hiding data", () => {
     expect(translateAdmin("pl", "Welcome, {name}!")).toContain("{name}");
@@ -295,6 +311,26 @@ describe("administrative language catalogues", () => {
     expect(translateAdmin(locale, tiny)).toContain("1e-7%");
     const inconsistent = uptime.replace("99.5%", "90%");
     expect(translateAdmin(locale, inconsistent)).toBe(inconsistent);
+  });
+  it.each(["pl", "cs", "en"] as const)("checks the full %s log length before translating monitor notes", (locale) => {
+    const t = vi.fn((text: string, values?: Record<string, string | number>) => translateAdmin(locale, text, values));
+    const held = "Status held during grace period";
+    const confirmed = "Down confirmed after 3 consecutive checks";
+    const translated = t("{severity} confirmed after {count} consecutive checks", { severity: t("Down"), count: 3 });
+    for (const [note, expected] of [
+      [held, t(held)],
+      [confirmed, translated],
+      [held + " | " + confirmed, t(held) + " | " + translated],
+    ]) {
+      const suffix = " | " + note;
+      const prefix = "Eval error: remote  log 🛑\n".padEnd(2048 - suffix.length, "x");
+      const atLimit = prefix + suffix;
+      expect(formatMonitorLog(atLimit, t)).toBe(t(prefix) + " | " + expected);
+      t.mockClear();
+      const oversized = prefix + "x" + suffix;
+      expect(formatMonitorLog(oversized, t)).toBe(oversized);
+      expect(t).not.toHaveBeenCalled();
+    }
   });
   it.each(["pl", "cs"] as const)("translates monitor rules and only the known log suffixes in %s", (locale) => {
     const t = (text: string, data?: Record<string, string | number>) => translateAdmin(locale, text, data);
