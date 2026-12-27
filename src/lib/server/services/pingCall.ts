@@ -3,6 +3,7 @@ import GC from "../../global-constants.js";
 import { DefaultPingEval } from "../../anywhere.js";
 import { RunMonitorEval } from "./evalSandbox.js";
 import type { PingMonitor, MonitoringResult } from "../types/monitor.js";
+import { ResolveMonitorValueDisplay } from "../../clientTools.js";
 
 class PingCall {
   monitor: PingMonitor;
@@ -38,10 +39,14 @@ class PingCall {
 
     try {
       const { status, latency } = await RunMonitorEval(pingEval, [arrayOfPings]);
+      // The default eval averages to 0 when no host replies, and that is not a round-trip time.
+      // With a unit, the eval measures something else, such as a count of replies, and 0 is its reading.
+      const keepsZero =
+        arrayOfPings.some((ping) => ping.alive) ||
+        ResolveMonitorValueDisplay(this.monitor.monitor_settings_json)?.unit !== undefined;
       return {
         status,
-        // The default eval averages to 0 when no host replies, which is not a measurement.
-        latency: arrayOfPings.some((ping) => ping.alive) ? (latency ?? null) : latency || null,
+        latency: keepsZero ? (latency ?? null) : latency || null,
         type: GC.REALTIME,
         error_message: errorMessages.length > 0 ? errorMessages.join("; ") : undefined,
       };

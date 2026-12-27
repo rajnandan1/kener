@@ -88,7 +88,9 @@ export default async function get(req: APIServerRequest): Promise<Response> {
     let maxLatency: number | null = null;
 
     if (validLatencies.length > 0) {
-      avgLatency = Math.round(validLatencies.reduce((sum, l) => sum + l, 0) / validLatencies.length);
+      const mean = validLatencies.reduce((sum, l) => sum + l, 0) / validLatencies.length;
+      // A time is in whole milliseconds. A value with a unit keeps its fraction.
+      avgLatency = display?.unit === undefined ? Math.round(mean) : mean;
       minLatency = Math.min(...validLatencies);
       maxLatency = Math.max(...validLatencies);
     }

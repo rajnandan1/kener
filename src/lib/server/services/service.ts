@@ -49,6 +49,8 @@ export interface MonitorWithType {
   monitor_type: string;
   type_data: unknown;
   cron?: string;
+  /** Parsed by the scheduler and the monitor test. Read it through ResolveMonitorValueDisplay. */
+  monitor_settings_json?: unknown;
 }
 
 class Service {

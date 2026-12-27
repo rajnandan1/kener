@@ -420,6 +420,7 @@ export async function POST({ request, cookies }) {
         monitor_type: monitor.monitor_type,
         type_data: monitor.type_data,
         cron: monitor.cron ? monitor.cron : undefined,
+        monitor_settings_json: monitor.monitor_settings_json,
       };
       const serviceClient = new Service(monitorReducedType);
       // The test runs the saved configuration, so its value display comes from there, not from the form
