@@ -123,7 +123,7 @@ class SSLCall {
     if (!Number.isFinite(degradedRemainingHours) || !Number.isFinite(downRemainingHours)) {
       return {
         status: GC.DOWN,
-        latency: 0,
+        latency: null,
         type: GC.ERROR,
         error_message: "SSL monitor has invalid degraded/down hour thresholds",
       };
@@ -132,7 +132,7 @@ class SSLCall {
     if (!Number.isFinite(port) || port < 1 || port > 65535) {
       return {
         status: GC.DOWN,
-        latency: 0,
+        latency: null,
         type: GC.ERROR,
         error_message: `Invalid SSL port: ${this.monitor.type_data.port}`,
       };
@@ -157,7 +157,7 @@ class SSLCall {
         return {
           ...certificate,
           status: GC.DOWN,
-          latency: 0,
+          latency: handshakeMs,
           type: GC.ERROR,
           error_message: [`SSL certificate for ${domain} is not trusted: ${authorizationError}.`, issuerLine]
             .filter(Boolean)
@@ -187,7 +187,7 @@ class SSLCall {
       console.log(`Error checking SSL for ${domain}:`, errorMessage);
       return {
         status: GC.DOWN,
-        latency: 0,
+        latency: null,
         type: error instanceof SSLTimeoutError ? GC.TIMEOUT : GC.ERROR,
         error_message: errorMessage,
       };

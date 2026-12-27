@@ -55,6 +55,19 @@ afterAll(async () => {
 });
 
 describe("NoneCall with the last known status", () => {
+  it.each([0, -4.5, null])("copies the stored value %s as it is", async (latency) => {
+    await knex("monitoring_data").insert({
+      monitor_tag: TAG,
+      timestamp: at(0),
+      status: "UP",
+      type: "MANUAL",
+      latency,
+    });
+    const monitor = { tag: TAG, monitor_type: "NONE" as const, type_data: { overrideWithLastKnownStatus: true } };
+
+    expect(await new NoneCall(monitor).execute(at(1))).toMatchObject({ latency });
+  });
+
   it.each(["INCIDENT", "MAINTENANCE"])("gives the manual status again after %s rows", async (type) => {
     await insertRows([
       [0, "DOWN", "MANUAL"],

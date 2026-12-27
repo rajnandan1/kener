@@ -4,7 +4,7 @@ import { CanSeeHiddenMonitors, GetLoggedInSession } from "$lib/server/controller
 import db from "$lib/server/db/db";
 import { GetMonitorsParsed } from "../../controllers/monitorsController";
 import { ParseDayRange } from "../dayRange";
-import { FormatMonitorValue, ResolveMonitorValueDisplay } from "$lib/clientTools";
+import { FormatMonitorValue, IsReading, ResolveMonitorValueDisplay } from "$lib/clientTools";
 import GC from "$lib/global-constants";
 
 interface DayDetailRequest {
@@ -120,16 +120,17 @@ export default async function post(req: APIServerRequest): Promise<Response> {
 
   // Get raw monitoring data for the day
   const rawData = await db.getMonitoringData(monitor.tag, startOfDayTodayAtTz, nowAtTz);
+  const display = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
   let totalLatencySum = 0;
   let totalCount = 0;
-  let maxLatency = 0;
+  let maxLatency = -Infinity;
   let minLatency = Infinity;
 
-  // Filter to only points with valid latency and calculate stats
+  // Keep the readings and calculate their stats
   const validData: MinuteData[] = [];
   for (const d of rawData) {
-    const currentLatency = d.latency || 0;
-    if (currentLatency > 0) {
+    const currentLatency = d.latency;
+    if (IsReading(currentLatency, display)) {
       validData.push({
         timestamp: d.timestamp,
         latency: currentLatency,
@@ -143,11 +144,6 @@ export default async function post(req: APIServerRequest): Promise<Response> {
         minLatency = currentLatency;
       }
     }
-  }
-
-  // Handle case where no valid latency data exists
-  if (minLatency === Infinity) {
-    minLatency = 0;
   }
 
   // Downsample using LTTB algorithm - target ~100 points for smooth chart
@@ -164,8 +160,7 @@ export default async function post(req: APIServerRequest): Promise<Response> {
   //   minuteData.length,
   // );
 
-  const display = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
-  // By count, not by value: a stored 0 also means a failed check, so a day without readings shows nothing.
+  // A day without readings shows nothing.
   const format = (value: number) => (totalCount > 0 ? FormatMonitorValue(value, display) : "");
 
   return json({

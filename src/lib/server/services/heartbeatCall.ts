@@ -35,7 +35,7 @@ class HeartbeatCall {
     if (lastHeartbeatMs == null) {
       return {
         status: GC.NO_DATA,
-        latency: 0,
+        latency: null,
         type: GC.REALTIME,
         error_message: "No heartbeat received yet",
       };

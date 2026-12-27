@@ -130,15 +130,15 @@ describe("POST /dashboard-apis/monitor-day-latency value display", () => {
     proxy: "http://user:pass@proxy.internal:3128",
   };
   const settings = { value_display: { unit: "°C", decimals: 1 } };
-  const day = async (latencies: number[]) => {
+  const day = async (latencies: (number | null)[], monitorSettings: unknown = settings) => {
     vi.mocked(GetMonitorsParsed).mockResolvedValueOnce([
-      { tag: "api", monitor_type: "PROMETHEUS", type_data: typeData, monitor_settings_json: settings },
+      { tag: "api", monitor_type: "PROMETHEUS", type_data: typeData, monitor_settings_json: monitorSettings },
     ] as never);
-    return call(latencies.map((latency, i) => ({ timestamp: START + i * 60, latency })));
+    return call(latencies.map((latency, i) => ({ timestamp: START + i * 60, latency: latency as number })));
   };
 
   it("formats the values with the unit and sends no type_data", async () => {
-    const body = await day([16, 0, 18]);
+    const body = await day([16, null, 18]);
 
     expect(body).toMatchObject({ avgLatency: "17.0 °C", minLatency: "16.0 °C", maxLatency: "18.0 °C" });
     for (const secret of ["prom.internal", "secret_query", "secret-header", "proxy.internal"]) {
@@ -146,7 +146,22 @@ describe("POST /dashboard-apis/monitor-day-latency value display", () => {
     }
   });
 
-  it("shows nothing, not 0, for a day with no reading above 0", async () => {
-    expect(await day([0, 0])).toMatchObject({ avgLatency: "", minLatency: "", maxLatency: "" });
+  it("shows nothing, not 0, for a day with no reading", async () => {
+    expect(await day([null, null])).toMatchObject({ minutes: [], avgLatency: "", minLatency: "", maxLatency: "" });
+  });
+
+  it("shows readings of 0 and below with a unit", async () => {
+    expect(await day([0, 0])).toMatchObject({ avgLatency: "0.0 °C", minLatency: "0.0 °C", maxLatency: "0.0 °C" });
+    expect(await day([-4.5, -10])).toMatchObject({
+      avgLatency: "-7.3 °C",
+      minLatency: "-10.0 °C",
+      maxLatency: "-4.5 °C",
+    });
+  });
+
+  it("hides 0 without a unit", async () => {
+    const body = await day([0, 0], {});
+
+    expect(body).toMatchObject({ minutes: [], avgLatency: "", minLatency: "", maxLatency: "" });
   });
 });

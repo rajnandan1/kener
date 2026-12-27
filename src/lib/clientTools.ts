@@ -68,6 +68,21 @@ function FormatMonitorValue(value: number, display: MonitorValueDisplay | null |
 }
 
 /**
+ * Whether a public view shows a stored value. With `display.unit` every number is a reading. Without it the value is
+ * a time, and 0 or less stays hidden. null is a check without a reading.
+ */
+function IsReading(value: number | null | undefined, display: MonitorValueDisplay | null | undefined): value is number {
+  return typeof value === "number" && (display?.unit !== undefined || value > 0);
+}
+
+/** A chart's y range: it includes 0 and every value. Only zeros still give a range. */
+function ValueDomain(values: number[]): [number, number] {
+  const min = Math.min(0, ...values);
+  const max = Math.max(0, ...values);
+  return [min, max > min ? max : 1];
+}
+
+/**
  * The value stored under `key` in `record`, or `undefined` when `record` has
  * no own property of that name. A plain `record[key]` returns inherited members
  * such as `Object.prototype.constructor` for a tag named `constructor`.
@@ -511,6 +526,8 @@ export {
   ParseLatency,
   ResolveMonitorValueDisplay,
   FormatMonitorValue,
+  IsReading,
+  ValueDomain,
   ResolveGroupMemberDisplay,
   ResolveSslExpiresAtMs,
   GetSslSecurityState,

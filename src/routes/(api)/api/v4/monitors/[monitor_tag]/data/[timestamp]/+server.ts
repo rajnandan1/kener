@@ -56,7 +56,8 @@ export const GET: RequestHandler = async ({ params, locals }) => {
       monitor_tag: data.monitor_tag,
       timestamp: data.timestamp,
       status: data.status,
-      latency: data.latency,
+      // The response has a number: a check without a reading is 0 here.
+      latency: data.latency ?? 0,
       type: data.type,
     },
   };
@@ -132,7 +133,7 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
       monitor_tag: monitorTag,
       timestamp: timestamp,
       status: updatedData?.status ?? status,
-      latency: updatedData?.latency ?? latency,
+      latency: updatedData ? (updatedData.latency ?? 0) : latency,
       type: updatedData?.type ?? GC.MANUAL,
     },
   };

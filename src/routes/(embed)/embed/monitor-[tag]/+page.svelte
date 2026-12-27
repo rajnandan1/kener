@@ -77,7 +77,7 @@
     <!-- Stats row -->
     <div class="flex items-center justify-between text-xs font-semibold">
       <span class="text-foreground">{displayUptime}% {$t("Uptime")}</span>
-      {#if displayAvgLatency !== "--"}
+      {#if !!displayAvgLatency && displayAvgLatency !== "--"}
         <span
           class={display ? "min-w-0 flex-1 truncate pl-2 text-right" : ""}
           title={display ? (display.label ?? $t("Value")) : undefined}

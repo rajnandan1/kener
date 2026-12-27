@@ -36,8 +36,18 @@ describe("SqlCall", () => {
   ])("is DOWN for the stored dbType %j and makes no connection", async (dbType) => {
     const result = await run(dbType, "./database/kener.sqlite.db");
 
-    expect(result).toEqual({ status: "DOWN", latency: 0, type: "ERROR", error_message: SQL_DB_TYPE_RULE });
+    expect(result).toEqual({ status: "DOWN", latency: null, type: "ERROR", error_message: SQL_DB_TYPE_RULE });
     expect(knex).not.toHaveBeenCalled();
+  });
+
+  it("keeps the elapsed time of a timeout", async () => {
+    // A query that never answers.
+    knex.mockImplementationOnce(() => ({ raw: () => new Promise<never[]>(() => {}), destroy: async () => {} }));
+    const monitor = { tag: "sql", type_data: { dbType: "pg", connectionString: "x", query: "SELECT 1", timeout: 20 } };
+    const result = await new SqlCall(monitor as unknown as SqlMonitor).execute();
+
+    expect(result).toMatchObject({ status: "DOWN", type: "TIMEOUT" });
+    expect(result.latency).toBeGreaterThan(0);
   });
 
   it.each(["pg", "mysql2"])("runs the query with the %s driver", async (dbType) => {

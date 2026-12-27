@@ -23,7 +23,7 @@ class NoneCall {
       ) {
         return {
           status: lastKnownStatus.status,
-          latency: lastKnownStatus.latency || 0,
+          latency: lastKnownStatus.latency,
           type: lastKnownStatus.type,
         };
       }

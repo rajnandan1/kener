@@ -6,7 +6,8 @@ import type { DockerMonitorTypeData } from "$lib/types/docker.js";
 
 export interface MonitoringResult {
   status: string;
-  latency: number;
+  /** null when the check got no reading. */
+  latency: number | null;
   type: string;
   error_message?: string;
   raw_status?: string;

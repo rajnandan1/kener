@@ -181,8 +181,8 @@ class PrometheusCall {
       return this.noData();
     }
 
-    // Charted measurement: finite values only, else 0 (status still follows thresholds).
-    const latency = Number.isFinite(metricValue) ? metricValue : 0;
+    // Charted measurement: finite values only, else no value (status still follows thresholds).
+    const latency = Number.isFinite(metricValue) ? metricValue : null;
 
     // 3. down beats 4. degraded.
     if (data.down && matchesThreshold(metricValue, data.down)) {
@@ -204,9 +204,9 @@ class PrometheusCall {
     return map[value || "DOWN"] ?? GC.DOWN;
   }
 
-  /** Empty-result / NaN outcome: configurable status, charted as 0. */
+  /** Empty-result / NaN outcome: configurable status, no value. */
   private noData(): MonitoringResult {
-    return { status: this.configuredStatus(this.monitor.type_data.noDataStatus), latency: 0, type: GC.REALTIME };
+    return { status: this.configuredStatus(this.monitor.type_data.noDataStatus), latency: null, type: GC.REALTIME };
   }
 
   /**
@@ -220,7 +220,7 @@ class PrometheusCall {
     if (error_message.length > 200) {
       error_message = error_message.substring(0, 200) + "...";
     }
-    return { status: this.configuredStatus(this.monitor.type_data?.errorStatus), latency: 0, type, error_message };
+    return { status: this.configuredStatus(this.monitor.type_data?.errorStatus), latency: null, type, error_message };
   }
 }
 

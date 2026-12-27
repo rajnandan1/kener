@@ -18,7 +18,7 @@ class SqlCall {
     let client = this.monitor.type_data.dbType;
     // A monitor that an older version saved can still have a refused type: a save that keeps the type is accepted.
     if (!IsSqlDbType(client)) {
-      return { status: GC.DOWN, latency: 0, type: GC.ERROR, error_message: SQL_DB_TYPE_RULE };
+      return { status: GC.DOWN, latency: null, type: GC.ERROR, error_message: SQL_DB_TYPE_RULE };
     }
     let connection = this.monitor.type_data.connectionString;
     for (let i = 0; i < this.envSecrets.length; i++) {

@@ -40,7 +40,7 @@ describe("StatusBarCalendar", () => {
     // which is 90% down => "Major System Outage" (>= 75% threshold).
     const data = [
       day({ countOfUp: 100 }),
-      day({ countOfDown: 90, countOfUp: 10, avgLatency: 250 }),
+      day({ countOfDown: 90, countOfUp: 10, avgLatency: 250, latencyCount: 100 }),
       day({ countOfUp: 90, countOfDegraded: 10 }),
     ];
     const screen = await render(StatusBarCalendar, { data, monitorTag: "test-monitor", disableClick: true });
@@ -51,6 +51,42 @@ describe("StatusBarCalendar", () => {
     // page.data.dateAndTimeFormat.dateOnly is mocked as "yyyy-MM-dd" in vitest-setup-client.ts
     await expect.element(screen.getByText("2026-01-15", { exact: false })).toBeInTheDocument();
     await expect.element(screen.getByText("250ms")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["0 items", { unit: "items" }, 0],
+    ["-4.5 °C", { unit: "°C" }, -4.5],
+  ])("shows %s in the tooltip", async (text, display, avgLatency) => {
+    const data = day({ countOfUp: 100, avgLatency, latencyCount: 100 });
+    const screen = await render(StatusBarCalendar, {
+      data: [data, data, data],
+      monitorTag: "test-monitor",
+      disableClick: true,
+      display,
+    });
+
+    await screen.getByLabelText("Status calendar showing 3-day uptime data").hover();
+
+    await expect.element(screen.getByText(text)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a time of 0 without a unit", null, { latencyCount: 100 }],
+    ["a day without readings", { unit: "items" }, { latencyCount: 0 }],
+  ])("shows no value for %s", async (_name, display, reading) => {
+    const data = day({ countOfUp: 100, ...reading });
+    const screen = await render(StatusBarCalendar, {
+      data: [data, data, data],
+      monitorTag: "test-monitor",
+      disableClick: true,
+      display,
+    });
+
+    await screen.getByLabelText("Status calendar showing 3-day uptime data").hover();
+
+    await expect.element(screen.getByText("2026-01-15", { exact: false })).toBeInTheDocument();
+    // The separator before the value
+    await expect.element(screen.getByText("|")).not.toBeInTheDocument();
   });
 
   it("shows the tooltip for separated bars too", async () => {

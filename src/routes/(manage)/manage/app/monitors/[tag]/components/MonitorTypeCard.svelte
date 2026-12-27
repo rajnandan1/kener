@@ -485,9 +485,11 @@
                       : (testResult.display.label ?? "Value")}
                   </div>
                   <div class="mt-1 truncate text-2xl font-bold">
-                    {testResult.display?.unit !== undefined
-                      ? FormatMonitorValue(testResult.latency ?? NaN, testResult.display)
-                      : testResult.latency}
+                    {testResult.latency == null
+                      ? "-"
+                      : testResult.display?.unit !== undefined
+                        ? FormatMonitorValue(testResult.latency, testResult.display)
+                        : testResult.latency}
                   </div>
                 </div>
               </div>

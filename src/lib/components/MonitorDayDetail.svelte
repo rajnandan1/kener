@@ -16,7 +16,7 @@
   import MaintenanceItem from "$lib/components/MaintenanceItem.svelte";
   import MinuteGrid from "$lib/components/MinuteGrid.svelte";
   import clientResolver from "$lib/client/resolver.js";
-  import { FormatMonitorValue, ParseLatency } from "$lib/clientTools";
+  import { FormatMonitorValue, IsReading, ParseLatency, ValueDomain } from "$lib/clientTools";
   import type { MonitorValueDisplay } from "$lib/server/types/db";
 
   import * as Chart from "$lib/components/ui/chart/index.js";
@@ -78,7 +78,7 @@
   let chartData = $derived.by(() => {
     if (!dayLatencyData?.minutes) return [];
     return dayLatencyData.minutes
-      .filter((d) => d.latency > 0)
+      .filter((d) => IsReading(d.latency, display))
       .map((d) => ({
         date: new Date(d.timestamp * 1000),
         latency: d.latency
@@ -301,7 +301,7 @@
                 x="date"
                 xScale={scaleTime()}
                 y="latency"
-                yDomain={[0, null]}
+                yDomain={ValueDomain(chartData.map((d) => d.latency))}
                 yNice
                 axis="x"
                 grid={false}

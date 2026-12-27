@@ -39,12 +39,12 @@ class GroupCall {
     const members = this.monitor.type_data.monitors;
 
     // Collect each member's latest status + latency
-    const statusMap = new Map<string, { status: string; latency: number }>();
+    const statusMap = new Map<string, { status: string; latency: number | null }>();
 
     for (const member of members) {
       const lastObj = (await GetLastMonitoringValue(member.tag, () => GetLatestMonitoringData(member.tag))) as {
         status: string;
-        latency: number;
+        latency: number | null;
       } | null;
       if (lastObj) {
         statusMap.set(member.tag, lastObj);
@@ -52,9 +52,10 @@ class GroupCall {
     }
 
     // --- Latency calculation ---
-    const latencyValues = [...statusMap.values()].map((v) => v.latency);
+    // A member without a reading does not count.
+    const latencyValues = [...statusMap.values()].map((v) => v.latency).filter((v): v is number => Number.isFinite(v));
     const latencyCalculationType = this.monitor.type_data.latencyCalculation || "AVG";
-    let latency = 0;
+    let latency: number | null = null;
     if (latencyValues.length > 0) {
       if (latencyCalculationType === "AVG") {
         latency = latencyValues.reduce((a, b) => a + b, 0) / latencyValues.length;

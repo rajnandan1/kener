@@ -2,7 +2,7 @@ import { AllRecordTypes, ValidateIpAddress, IsValidNameServer } from "../clientT
 import knexOb from "../../../knexfile.js";
 import crypto from "crypto";
 import GC from "../global-constants.js";
-import { FormatMonitorValue } from "$lib/clientTools.js";
+import { FormatMonitorValue, IsReading } from "$lib/clientTools.js";
 import type { MonitorValueDisplay } from "./types/db.js";
 import dotenv from "dotenv";
 import type { TimestampStatusCount, UptimeCalculatorResult } from "./db/dbimpl.js";
@@ -531,16 +531,18 @@ function UptimeCalculator(
     down += element.countOfDown;
     maintenance += element.countOfMaintenance;
 
-    if (element.avgLatency > 0) {
-      latencySum += element.avgLatency * element.latencyCount;
-      latencyCount += element.latencyCount;
-    }
-
-    if (!!element.maxLatency && element.maxLatency > maxLatency) {
-      maxLatency = element.maxLatency;
-    }
-    if (!!element.minLatency && element.minLatency < minLatency) {
-      minLatency = element.minLatency;
+    // latencyCount is the number of readings: without one, the three values are placeholders.
+    if (element.latencyCount > 0) {
+      if (IsReading(element.avgLatency, display)) {
+        latencySum += element.avgLatency * element.latencyCount;
+        latencyCount += element.latencyCount;
+      }
+      if (IsReading(element.maxLatency, display) && element.maxLatency > maxLatency) {
+        maxLatency = element.maxLatency;
+      }
+      if (IsReading(element.minLatency, display) && element.minLatency < minLatency) {
+        minLatency = element.minLatency;
+      }
     }
   }
 
