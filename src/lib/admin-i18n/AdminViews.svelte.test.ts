@@ -68,6 +68,24 @@ beforeEach(() => {
         case "getSiteDataByKey":
           result = {};
           break;
+        case "getIncidents":
+          result = {
+            incidents: [
+              {
+                id: 1,
+                title: "Save",
+                start_date_time: 1768478400,
+                end_date_time: 1768482000,
+                state: "INVESTIGATING",
+                monitors: [
+                  { tag: "DOWN", impact_type: "DOWN", monitor_impact: "UP" },
+                  { monitor_tag: "Delete", impact_type: "", monitor_impact: "DEGRADED" },
+                ],
+              },
+            ],
+            total: 1,
+          };
+          break;
         case "getAlertConfigsPaginated":
           result = {
             configs: [
@@ -167,6 +185,27 @@ describe("administrative language review regressions", () => {
       await userEvent.fill(document.querySelector<HTMLInputElement>("#title")!, "Test");
       await screen.getByRole("button", { name: save, exact: true }).click();
       expect(requests.find(({ action }) => action === "createMaintenance")?.data).toMatchObject({ timezone: null });
+    },
+  );
+
+  it.each([
+    ["pl", "Liczba monitorów: 2", "NIEDOSTĘPNY", "OGRANICZONA SPRAWNOŚĆ"],
+    ["cs", "Počet monitorů: 2", "NEDOSTUPNÉ", "OMEZENÝ PROVOZ"],
+  ])(
+    "translates incident monitor impact and fallback in %s without changing user data",
+    async (locale, label, impact, fallback) => {
+      const screen = await render(Harness, { view: "incident-list" });
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), locale);
+      await expect.element(screen.getByText("Save", { exact: true })).toBeVisible();
+      await screen.getByText(label, { exact: true }).hover();
+      await vi.waitFor(() => {
+        const rows = Array.from(
+          document.querySelector("[data-tooltip-content]")?.querySelectorAll(".text-sm") ?? [],
+          (row) => row.textContent?.replace(/\s+/g, " ").trim(),
+        );
+        expect(rows).toEqual([`DOWN (${impact})`, `Delete (${fallback})`]);
+      });
+      expect(requests.filter(({ action }) => action === "getIncidents")).toHaveLength(1);
     },
   );
 

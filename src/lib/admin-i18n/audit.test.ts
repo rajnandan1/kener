@@ -134,6 +134,46 @@ describe("panel translation audit", () => {
       { kind: "unwrapped-text", text: "Missing UI text", file: "src/lib/controls/Control.svelte", line: 1 },
     ]);
   });
+  it("rejects raw toast messages even when the text already has a catalogue entry", () => {
+    const root = fixture();
+    const file = "src/routes/(manage)/fixture.svelte";
+    writeFileSync(
+      path.join(root, file),
+      [
+        "<script>",
+        'toast.error("{days} Days");',
+        'toast.success(result.message ?? "Saved changes");',
+        "toast(`Missing notice`);",
+        "</script>",
+      ].join("\n"),
+    );
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual([
+      { kind: "unwrapped-toast", text: "{days} Days", file, line: 2 },
+      { kind: "unwrapped-toast", text: "Saved changes", file, line: 3 },
+      { kind: "unwrapped-toast", text: "Missing notice", file, line: 4 },
+    ]);
+  });
+  it("accepts translated and dynamic toast messages and ignores non-message arguments", () => {
+    const root = fixture();
+    writeFileSync(
+      path.join(root, "src/routes/(manage)/fixture.svelte"),
+      [
+        "<script>",
+        'toast.error($adminT("{days} Days", { days: 30 }), { id: "request" });',
+        'toast.success(result.message ?? $adminT("{days} Days", { days: 30 }));',
+        "toast.info(message);",
+        'toast.dismiss("request");',
+        'toast[method]("unknown");',
+        'console.error("Internal error");',
+        "</script>",
+      ].join("\n"),
+    );
+    const { status, report } = audit(root);
+    expect(status).toBe(0);
+    expect(report.findings).toEqual([]);
+  });
   it("reports static display expressions in markup and visible attributes only", () => {
     const root = fixture();
     const file = "src/routes/(manage)/fixture.svelte";

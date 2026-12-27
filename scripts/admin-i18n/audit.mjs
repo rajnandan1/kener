@@ -148,6 +148,13 @@ function staticMessages(node) {
     return staticMessages(node.arguments[0]);
   return [];
 }
+const toastMessageMethods = new Set(["error", "success", "info", "warning", "loading", "message"]);
+function displaysToastMessage(callee) {
+  if (callee.type === "Identifier") return callee.name === "toast";
+  if (callee.type !== "MemberExpression" || callee.object.type !== "Identifier" || callee.object.name !== "toast")
+    return false;
+  return toastMessageMethods.has(callee.computed ? callee.property.value : callee.property.name);
+}
 function parameterNames(node) {
   if (!node) return new Set();
   if (node?.type !== "ObjectExpression") return null;
@@ -170,6 +177,12 @@ function inspect(node, source, file, ancestors = []) {
   }
   const line = () => source.slice(0, node.start).split("\n").length;
   const literal = (item) => item?.type === "Literal" && typeof item.value === "string";
+  if (node.type === "CallExpression" && displaysToastMessage(node.callee)) {
+    for (const raw of staticMessages(node.arguments[0])) {
+      const text = normalize(raw);
+      if (!technical(text)) findings.push({ kind: "unwrapped-toast", text, file, line: line() });
+    }
+  }
   if (node.type === "CallExpression" && node.callee?.type === "Identifier" && node.callee.name === "$adminT") {
     const parameters = parameterNames(node.arguments[1]);
     for (const text of new Set(staticMessages(node.arguments[0]))) {

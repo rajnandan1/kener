@@ -7,6 +7,7 @@
   import Monitor from "../../routes/(manage)/manage/app/monitors/[tag]/+page.svelte";
   import Maintenance from "../../routes/(manage)/manage/app/maintenances/[id]/+page.svelte";
   import AlertList from "../../routes/(manage)/manage/app/alerts/+page.svelte";
+  import IncidentList from "../../routes/(manage)/manage/app/incidents/+page.svelte";
   import AlertEditor from "../../routes/(manage)/manage/app/alerts/[alert_config_id]/+page.svelte";
   import Badges from "../../routes/(manage)/manage/app/badges/+page.svelte";
   import AlertLogs from "../../routes/(manage)/manage/app/alerts/logs/[alert_config_id]/+page.svelte";
@@ -24,6 +25,7 @@
       | "forgot"
       | "internationalization"
       | "alert-list"
+      | "incident-list"
       | "alert-logs"
       | "oidc"
       | "danger"
@@ -61,6 +63,10 @@
 {:else if view === "alert-list"}
   <Tooltip.Provider>
     <AlertList />
+  </Tooltip.Provider>
+{:else if view === "incident-list"}
+  <Tooltip.Provider>
+    <IncidentList />
   </Tooltip.Provider>
 {:else if view === "alert-editor"}
   <Tooltip.Provider>

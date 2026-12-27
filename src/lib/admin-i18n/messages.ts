@@ -9,6 +9,7 @@ export type { AdminMessageValues } from "./interpolate";
 
 const fallbackMessages: Record<string, string> = english;
 const normalize = (message: string): string => message.replace(/\s+/g, " ").trim();
+const maxDiagnosticLength = 2048;
 const patterns = [...expandedMessages]
   .sort((a, b) => b.length - a.length)
   .map((message) => {
@@ -56,6 +57,8 @@ function translateCompoundDiagnostic(locale: AdminLocale, message: string): stri
 /** Pure formatting; values are rendered as text by Svelte, never interpreted as HTML. */
 export function translateAdmin(locale: AdminLocale, message: string, values: AdminMessageValues = {}): string {
   if (typeof message !== "string" || !message) return message;
+  // Bound pattern matching on raw monitor output without truncating the displayed diagnostic.
+  if (locale !== "en" && message.length > maxDiagnosticLength && Object.keys(values).length === 0) return message;
   if (locale !== "en" && (message.includes("; ") || message.includes(" | Eval ")) && Object.keys(values).length === 0) {
     return translateCompoundDiagnostic(locale, message) ?? translateSingle(locale, message);
   }

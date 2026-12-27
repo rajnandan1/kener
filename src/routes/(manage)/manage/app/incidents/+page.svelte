@@ -226,7 +226,7 @@
                           <div class="text-sm">
                             <span class="font-medium">{monitor.tag || monitor.monitor_tag}</span>
                             <span class="text-muted-foreground ml-1"
-                              >({monitor.impact_type || $adminT(String(monitor.monitor_impact ?? ""))})</span
+                              >({$adminT(String((monitor.impact_type || monitor.monitor_impact) ?? ""))})</span
                             >
                           </div>
                         {/each}

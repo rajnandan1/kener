@@ -230,6 +230,40 @@ describe("administrative language catalogues", () => {
     );
     expect(translateAdmin("en", `Eval error: ${diagnostic}`)).toBe(`Eval error: ${diagnostic}`);
   });
+  it.each(["pl", "cs"] as const)("limits diagnostic matching without truncating %s monitor logs", (locale) => {
+    const t = (text: string) => translateAdmin(locale, text);
+    const prefix = "Eval error: ";
+    const atLimit = prefix.padEnd(2048, "x");
+    const oversized = atLimit + "y";
+    const detail = oversized.repeat(2);
+    const translatedPrefix = translateAdmin(locale, "Eval error: {value0}", { value0: "" });
+    expect(translatedPrefix).not.toBe(prefix);
+    expect(t(atLimit)).toBe(translatedPrefix + atLimit.slice(prefix.length));
+    expect(formatMonitorLog(oversized, t)).toBe(oversized);
+    const compound = "Request timed out | " + atLimit;
+    expect(t(compound)).toBe(compound);
+    expect(translateAdmin("en", compound)).toBe(compound);
+    expect(translateAdmin(locale, "Eval error: {value0}", { value0: detail })).toBe(translatedPrefix + detail);
+  });
+  it.each(["pl", "cs"] as const)("matches only numeric fields in %s latency alert descriptions", (locale) => {
+    const description = (value: string | number) =>
+      getAlertText({
+        kind: "description",
+        alert_for: "LATENCY",
+        alert_value: value,
+        failure_threshold: 3,
+        success_threshold: 2,
+      });
+    for (const value of ["", 250, 1.5, 1e-7]) {
+      const source = description(value);
+      const translated = translateAdmin(locale, source);
+      expect(translated).not.toBe(source);
+      expect(translated.match(/\d+(?:\.\d+)?(?:e-\d+)?/g)).toEqual([String(value), "3", "2"].filter(Boolean));
+      expect(translateAdmin("en", source)).toBe(source);
+    }
+    const unrelated = description("external");
+    expect(translateAdmin(locale, unrelated)).toBe(unrelated);
+  });
   it("preserves missing interpolation tokens for diagnosis instead of hiding data", () => {
     expect(translateAdmin("pl", "Welcome, {name}!")).toContain("{name}");
   });
