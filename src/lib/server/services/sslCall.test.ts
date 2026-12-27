@@ -103,7 +103,9 @@ describe("SSLCall.execute", () => {
   it("returns DOWN with the expiry for an untrusted certificate", async () => {
     connectedSocket(400, "DEPTH_ZERO_SELF_SIGNED_CERT");
     const r = await new SSLCall(makeMonitor()).execute();
-    expect(r).toMatchObject({ status: "DOWN", type: "ERROR", latency: null, issuer_cn: "R3", cert_trusted: false });
+    expect(r).toMatchObject({ status: "DOWN", type: "ERROR", issuer_cn: "R3", cert_trusted: false });
+    // The handshake ran, so its time is a reading.
+    expect(r.latency).toBeGreaterThanOrEqual(0);
     expect(r.expiry_at).toBeTruthy();
     expect(r.error_message).toMatch(/is not trusted: DEPTH_ZERO_SELF_SIGNED_CERT\./);
   });

@@ -24,6 +24,20 @@ describe("ApiCall.execute", () => {
   });
 });
 
+describe("the value of an API check", () => {
+  it("keeps the elapsed time of a timeout", async () => {
+    mockedAxios.mockImplementation(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      throw Object.assign(new Error("timeout of 10ms exceeded"), { code: "ECONNABORTED" });
+    });
+    const monitor = { tag: "api-slow", type_data: { url: "https://example.com", method: "GET", timeout: 10 } };
+    const r = await new ApiCall(monitor as ApiMonitor).execute();
+
+    expect(r).toMatchObject({ status: "DOWN", type: "TIMEOUT" });
+    expect(r.latency).toBeGreaterThan(0);
+  });
+});
+
 describe("ApiCall proxy", () => {
   const withEnv = (key: string, value: string) => {
     const prev = process.env[key];

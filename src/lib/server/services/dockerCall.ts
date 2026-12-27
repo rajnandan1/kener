@@ -43,7 +43,8 @@ class DockerCall {
         // The Engine answers `/_ping` with a bare "OK". Anything else is a proxy,
         // a login page, or a redirect standing in front of the daemon, not the daemon.
         if (String(data).trim() !== "OK") {
-          return this.failure("Docker daemon returned an unexpected /_ping response");
+          // The call was timed, so its latency is a reading.
+          return { ...this.failure("Docker daemon returned an unexpected /_ping response"), latency };
         }
         return { status: GC.UP, latency, type: GC.REALTIME };
       }

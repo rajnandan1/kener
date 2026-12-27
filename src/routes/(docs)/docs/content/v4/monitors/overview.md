@@ -56,7 +56,7 @@ UP + MAINTENANCE + DEGRADED + DOWN
 
 ## Value display {#value-display}
 
-Every monitor records one value for each check, and Kener shows it as a time (`ms`, `s`, `m`, or `h`). When the value has another meaning or unit, set **Value Display** on the monitor page, or `value_display` in `monitor_settings_json`. It works for every monitor type.
+Each check records at most one value, and Kener shows it as a time (`ms`, `s`, `m`, or `h`). When the value has another meaning or unit, set **Value Display** on the monitor page, or `value_display` in `monitor_settings_json`. It works for every monitor type.
 
 | Key        | Form field                                  | Notes                                                                                       |
 | :--------- | :------------------------------------------ | :------------------------------------------------------------------------------------------ |

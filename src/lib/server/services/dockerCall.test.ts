@@ -151,6 +151,7 @@ describe("daemon checks", () => {
     await expect(run({ checkType: "daemon" })).resolves.toMatchObject({
       status: "DOWN",
       type: "ERROR",
+      latency: 2,
       error_message: "Docker daemon returned an unexpected /_ping response",
     });
   });

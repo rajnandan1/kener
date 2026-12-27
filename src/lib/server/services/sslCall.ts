@@ -157,7 +157,7 @@ class SSLCall {
         return {
           ...certificate,
           status: GC.DOWN,
-          latency: null,
+          latency: handshakeMs,
           type: GC.ERROR,
           error_message: [`SSL certificate for ${domain} is not trusted: ${authorizationError}.`, issuerLine]
             .filter(Boolean)
