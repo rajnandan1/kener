@@ -340,6 +340,8 @@ export function WithValidHeartbeatSecret<T extends Pick<MonitorInput, "monitor_t
 export const CreateUpdateMonitor = async (monitor: MonitorInput): Promise<number | number[]> => {
   let monitorData = { ...monitor };
   const stored = monitorData.id ? (await db.getMonitors({ id: monitorData.id }))[0] : undefined;
+  // An update leaves out undefined columns, so the checks below must see the type that the row keeps.
+  if (stored && monitorData.monitor_type === undefined) monitorData.monitor_type = stored.monitor_type;
   const storedTypeData = parseTypeData(stored?.type_data);
   const typeData = monitorData.type_data ? parseTypeData(monitorData.type_data) : null;
   if (stored && monitorData.type_data === undefined) monitorData.type_data = stored.type_data;

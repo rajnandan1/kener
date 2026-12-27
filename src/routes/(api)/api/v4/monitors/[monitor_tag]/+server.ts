@@ -1,5 +1,6 @@
 import { json, type RequestHandler } from "@sveltejs/kit";
 import db from "$lib/server/db/db";
+import { SqlDbTypeError } from "$lib/server/db/repositories/monitors";
 import {
   GetMonitorsParsed,
   DeleteMonitorCompletelyUsingTag,
@@ -144,7 +145,13 @@ export const PATCH: RequestHandler = async ({ locals, request }) => {
     return json(errorResponse, { status: 400 });
   }
 
-  await UpdateMonitor(monitorToSave);
+  try {
+    await UpdateMonitor(monitorToSave);
+  } catch (e) {
+    if (!(e instanceof SqlDbTypeError)) throw e;
+    const errorResponse: BadRequestResponse = { error: { code: "BAD_REQUEST", message: e.message } };
+    return json(errorResponse, { status: 400 });
+  }
 
   // Fetch the updated monitor
   const updatedMonitor = await GetMonitorsParsed({ tag: monitorTag }).then((monitors) => monitors[0]);

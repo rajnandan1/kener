@@ -1,5 +1,6 @@
 import Knex, { type Knex as KnexType } from "knex";
 import GC from "../../global-constants.js";
+import { IsSqlDbType, SQL_DB_TYPE_RULE } from "../../anywhere.js";
 import { GetRequiredSecrets, ReplaceAllOccurrences } from "../tool.js";
 import { performance } from "node:perf_hooks";
 import type { SqlMonitor, MonitoringResult } from "../types/monitor.js";
@@ -15,6 +16,10 @@ class SqlCall {
 
   async execute(): Promise<MonitoringResult> {
     let client = this.monitor.type_data.dbType;
+    // A monitor that an older version saved can still have a refused type: a save that keeps the type is accepted.
+    if (!IsSqlDbType(client)) {
+      return { status: GC.DOWN, latency: 0, type: GC.ERROR, error_message: SQL_DB_TYPE_RULE };
+    }
     let connection = this.monitor.type_data.connectionString;
     for (let i = 0; i < this.envSecrets.length; i++) {
       const secret = this.envSecrets[i];

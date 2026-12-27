@@ -120,6 +120,7 @@ const monitorTag = (type: string) => `secret-${type.toLowerCase()}`;
 const CHECKED_FIELDS: Record<string, Data> = {
   DOCKER: { connectionType: "tls" },
   HEARTBEAT: { disableDegraded: true },
+  SQL: { dbType: "pg" },
 };
 const MONITORS = Object.fromEntries(
   Object.entries(MONITOR_LABELS).map(([type, labels]) => [type, { ...sample(labels, type), ...CHECKED_FIELDS[type] }]),

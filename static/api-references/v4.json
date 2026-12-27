@@ -1860,6 +1860,10 @@
             "description": "`HEARTBEAT` only. The heartbeat secret: the last segment of `/ext/heartbeat/{tag}/{secret}`. Use at least 12 characters from `A-Z a-z 0-9 . _ ~ -`. A new or changed value that breaks this rule returns `400` with code `BAD_REQUEST`. A stored value sent back unchanged is accepted. If a `HEARTBEAT` monitor is saved without it, the server generates one (for example `focused-galois-sharp-chaum`). The `POST` response shows it. `GET` and `PATCH` responses mask it. A cloned heartbeat monitor gets a new secret.",
             "examples": ["my-job-hb-secret-01"]
           },
+          "dbType": {
+            "description": "`SQL` only, and required for it. `pg` for PostgreSQL, or `mysql2` for MySQL and MariaDB. A `POST` with any other value, or without it, returns `400` with code `BAD_REQUEST`. A `PATCH` does too, unless the monitor is already an `SQL` monitor with that same value: such a monitor stays `DOWN`, but you can still pause, hide, or rename it.",
+            "examples": ["pg"]
+          },
           "disableDegraded": {
             "type": "boolean",
             "description": "`HEARTBEAT` only. When `true`, a late heartbeat goes from `UP` straight to `DOWN`: only `downRemainingMinutes` counts. Off when missing. Any value other than the boolean `true` leaves it off."

@@ -1,5 +1,6 @@
 import { json, type RequestHandler } from "@sveltejs/kit";
 import db from "$lib/server/db/db";
+import { SqlDbTypeError } from "$lib/server/db/repositories/monitors";
 import { StoredSecretError } from "$lib/server/storedSecrets";
 import type {
   GetMonitorsListResponse,
@@ -135,7 +136,7 @@ export const POST: RequestHandler = async ({ request }) => {
   try {
     await CreateUpdateMonitor(monitorToInsert);
   } catch (e) {
-    if (!(e instanceof StoredSecretError)) throw e;
+    if (!(e instanceof StoredSecretError || e instanceof SqlDbTypeError)) throw e;
     const errorResponse: BadRequestResponse = { error: { code: "BAD_REQUEST", message: e.message } };
     return json(errorResponse, { status: 400 });
   }

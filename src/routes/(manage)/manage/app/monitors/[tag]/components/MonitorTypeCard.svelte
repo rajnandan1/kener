@@ -26,7 +26,8 @@
     DOCKER_CONNECTION_TYPES,
     DOCKER_CHECK_TYPES,
     IsValidProxyURL,
-    IsValidHeartbeatSecret
+    IsValidHeartbeatSecret,
+    IsSqlDbType
   } from "$lib/anywhere";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
@@ -231,6 +232,7 @@
 
       case "SQL": {
         const data = typeData as any;
+        if (!IsSqlDbType(data.dbType)) return false;
         if (!data.connectionString) return false;
         if (
           data.connectionString !== storedConnectionString &&
