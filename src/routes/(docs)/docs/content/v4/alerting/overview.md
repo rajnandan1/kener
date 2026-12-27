@@ -14,7 +14,7 @@ Monitor result -> Alert configuration evaluation -> Alert event -> Trigger deliv
 ## Alert types {#alert-types}
 
 - **STATUS**: evaluates monitor status (`DOWN` or `DEGRADED` targets)
-- **LATENCY**: evaluates latency threshold in milliseconds (or in the unit of the monitor's [value display](/docs/v4/monitors/overview#value-display))
+- **LATENCY**: evaluates a threshold against the recorded value: milliseconds for a time, or else the number itself (see [Value display](/docs/v4/monitors/overview#value-display))
 - **UPTIME**: evaluates uptime percentage threshold
 
 ## Trigger lifecycle {#trigger-lifecycle}

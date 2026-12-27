@@ -29,7 +29,7 @@ Each configuration needs:
 - **Failure threshold**: consecutive failing evaluations before `TRIGGERED`
 - **Success threshold**: consecutive passing evaluations before `RESOLVED`
 
-The `LATENCY` threshold is in milliseconds, or in the unit of the monitor's [value display](/docs/v4/monitors/overview#value-display).
+The `LATENCY` threshold is compared with the value that the check records: milliseconds for a time, or else the number itself, such as the temperature that a Prometheus query returns. [Value display](/docs/v4/monitors/overview#value-display) does not convert the value or the threshold.
 
 For `UPTIME`, the thresholds are the number of latest checks that the uptime is calculated from: the alert is `TRIGGERED` when the uptime of the last **failure threshold** checks is below the value, and `RESOLVED` when the uptime of the last **failure threshold** checks and of the last **success threshold** checks are both at or above it.
 

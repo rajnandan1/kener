@@ -146,3 +146,30 @@ describe("group pages with hidden members", () => {
     },
   );
 });
+
+describe("the latest value of a monitor with a value display", () => {
+  it("shows the unit and sends only the display fields", async () => {
+    await db.insertMonitor({
+      tag: "queue",
+      name: "queue",
+      status: "ACTIVE",
+      is_hidden: "NO",
+      monitor_type: "NONE",
+      type_data: null,
+      monitor_settings_json: JSON.stringify({ value_display: { unit: "items", note: "private" } }),
+    });
+    const timestamp = Math.floor(Date.now() / 60_000) * 60 - 60;
+    await knex("monitoring_data").insert({
+      monitor_tag: "queue",
+      timestamp,
+      status: "UP",
+      latency: 42,
+      type: "realtime",
+    });
+
+    expect(await loadGroup(false, "queue")).toMatchObject({
+      monitorLastLatency: "42 items",
+      monitorValueDisplay: { unit: "items" },
+    });
+  });
+});
