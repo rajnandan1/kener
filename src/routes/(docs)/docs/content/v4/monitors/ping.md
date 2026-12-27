@@ -31,7 +31,7 @@ Default logic:
 - **DOWN** otherwise
 - latency = average latency across hosts
 
-When no host replies and the eval returns `0` as `latency`, Kener stores no value. With a [`value_display.unit`](/docs/v4/monitors/overview#value-display), Kener stores that `0`.
+When no host replies and the eval returns `0` as `latency`, Kener stores no value. This also applies to a custom eval that counts replies.
 
 ## Custom eval contract {#custom-eval-contract}
 

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 
 const rows = vi.hoisted(() => ({ monitor: {} as object, data: [] as object[] }));
 vi.mock("$lib/server/db/db", () => ({
@@ -23,6 +23,15 @@ const lastMinute = async (values: (number | null)[], unit?: string) => {
 };
 
 describe("GET /dashboard-apis/monitor-latency-chart average", () => {
+  // The fixture and the handler must read the same minute.
+  beforeAll(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-01-01T12:00:30Z"));
+  });
+  afterAll(() => {
+    vi.useRealTimers();
+  });
+
   it("keeps the fraction of a value with a unit", async () => {
     expect(await lastMinute([-0.25, -0.25, null], "°C")).toBe(-0.25);
   });

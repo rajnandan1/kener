@@ -158,8 +158,6 @@ export interface Monitor<T = MonitorTypeData> {
   tag: string;
   type_data: T;
   cron?: string;
-  /** Parsed by the scheduler and the monitor test. Read it through ResolveMonitorValueDisplay. */
-  monitor_settings_json?: unknown;
 }
 
 export type NoneMonitor = Monitor<NoneMonitorTypeData>;
