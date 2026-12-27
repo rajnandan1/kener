@@ -27,6 +27,7 @@
     radius?: number;
     class?: string;
     disableClick?: boolean;
+    previewLabels?: { label: string; status: (message: string) => string; date: (timestamp: number) => string };
     // Overrides the site setting, e.g. for the preview in Manage → Customizations
     layout?: StatusBarLayout;
     barStyle?: StatusBarStyle;
@@ -39,6 +40,7 @@
     radius = 8,
     class: className = "",
     disableClick = false,
+    previewLabels,
     layout,
     barStyle
   }: Props = $props();
@@ -389,7 +391,7 @@
       onmousemove={handleMouseMove}
       onmouseleave={handleMouseLeave}
       onclick={handleBarClick}
-      aria-label="Status calendar showing {data.length}-day uptime data"
+      aria-label={previewLabels?.label ?? "Status calendar showing " + data.length + "-day uptime data"}
     ></canvas>
   </div>
 
@@ -399,10 +401,12 @@
       class="bg-popover text-popver-foreground pointer-events-none absolute z-20 w-max -translate-x-1/2 rounded-md border px-2 py-1 text-xs font-medium whitespace-nowrap"
       style={tooltipStyle}
     >
-      <span class={getStatusColor(hoveredBar.data)}>{$t(GetStatusSummary(hoveredBar.data))}</span>
+      <span class={getStatusColor(hoveredBar.data)}
+        >{(previewLabels?.status ?? $t)(GetStatusSummary(hoveredBar.data))}</span
+      >
       <span class="text-muted-foreground">@</span>
-      <!-- Manage pages have no dateAndTimeFormat, so the preview there falls back to the locale's date format -->
-      {$formatDate(hoveredBar.data.ts, page.data.dateAndTimeFormat?.dateOnly ?? "PP")}
+      {previewLabels?.date(hoveredBar.data.ts) ??
+        $formatDate(hoveredBar.data.ts, page.data.dateAndTimeFormat?.dateOnly ?? "PP")}
       {#if hoveredBar.data.avgLatency > 0}
         <span class="text-muted-foreground ml-1">|</span>
         <span class="ml-1">{ParseLatency(hoveredBar.data.avgLatency)}</span>

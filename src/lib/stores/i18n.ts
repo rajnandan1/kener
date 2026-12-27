@@ -22,6 +22,11 @@ function getLocaleFromModules(locale: string): Record<string, string> | null {
   return localeModules[key]?.mappings ?? null;
 }
 
+/** Read a public label for an embed without changing the visitor's language. */
+export function translateForLocale(locale: string, key: string, defaultLocale = "en"): string {
+  return getLocaleFromModules(locale)?.[key] || getLocaleFromModules(defaultLocale)?.[key] || key;
+}
+
 const LOCALE_STORAGE_KEY = "kener_preferred_locale";
 
 export interface LocaleInfo {

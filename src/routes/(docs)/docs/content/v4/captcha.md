@@ -12,19 +12,19 @@ When a provider is enabled, Kener renders its widget on the public subscribe for
 ## Supported providers {#supported-providers}
 
 | Provider             | Key                 |
-| --------------------- | -------------------- |
-| hCaptcha              | `captcha.hcaptcha`   |
-| Google reCAPTCHA      | `captcha.recaptcha`  |
-| Cloudflare Turnstile  | `captcha.turnstile`  |
+| -------------------- | ------------------- |
+| hCaptcha             | `captcha.hcaptcha`  |
+| Google reCAPTCHA     | `captcha.recaptcha` |
+| Cloudflare Turnstile | `captcha.turnstile` |
 
 ---
 
 ## hCaptcha {#hcaptcha}
 
-| Field      | Required | Example                                          |
-| ---------- | -------- | ------------------------------------------------- |
-| Site Key   | Yes      | `10000000-ffff-ffff-ffff-000000000001`             |
-| Secret Key | Yes      | `0x0000000000000000000000000000000000000`          |
+| Field      | Required | Example                                   |
+| ---------- | -------- | ----------------------------------------- |
+| Site Key   | Yes      | `10000000-ffff-ffff-ffff-000000000001`    |
+| Secret Key | Yes      | `0x0000000000000000000000000000000000000` |
 
 Create a site at [hCaptcha](https://dashboard.hcaptcha.com/sites/new) to get your **Site Key** and **Secret Key**.
 
@@ -32,8 +32,8 @@ Create a site at [hCaptcha](https://dashboard.hcaptcha.com/sites/new) to get you
 
 ## Google reCAPTCHA {#google-recaptcha}
 
-| Field      | Required | Example |
-| ---------- | -------- | ------- |
+| Field      | Required | Example  |
+| ---------- | -------- | -------- |
 | Site Key   | Yes      | `6Lc...` |
 | Secret Key | Yes      | `6Lc...` |
 
@@ -43,7 +43,7 @@ Register a site at the [reCAPTCHA admin console](https://www.google.com/recaptch
 
 ## Cloudflare Turnstile {#cloudflare-turnstile}
 
-| Field      | Required | Example        |
+| Field      | Required | Example         |
 | ---------- | -------- | --------------- |
 | Site Key   | Yes      | `0x4AAAAAAA...` |
 | Secret Key | Yes      | `0x4AAAAAAA...` |
@@ -57,8 +57,8 @@ Add a widget in the [Cloudflare dashboard](https://dash.cloudflare.com/?to=/:acc
 1. Go to **Manage → Captcha Providers**.
 2. Select the provider from the left panel.
 3. Fill in the **Site Key** and **Secret Key**.
-4. Set **Status** to **Enable**.
-5. Click **Save Changes**.
+4. Set **Status** to **Enabled**.
+5. Click **Save Changes for** the selected provider.
 
 A green dot next to the provider name indicates it is active on the public site.
 

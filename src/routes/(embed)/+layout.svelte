@@ -2,6 +2,7 @@
   import "../layout.css";
   import "../kener.css";
   import "../embed.css";
+  import "highlight.js/styles/github-dark.css";
   import { ModeWatcher } from "mode-watcher";
   import { Toaster } from "$lib/components/ui/sonner/index.js";
 

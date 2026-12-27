@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { getAdminI18n } from "$lib/admin-i18n/context";
+  const { t: adminT, locale: adminLocale } = getAdminI18n();
+
   import { onMount } from "svelte";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Label } from "$lib/components/ui/label/index.js";
@@ -8,7 +11,7 @@
   import * as Card from "$lib/components/ui/card/index.js";
   import * as Select from "$lib/components/ui/select/index.js";
   import CopyButton from "$lib/components/CopyButton.svelte";
-  import ColorPicker from "svelte-awesome-color-picker";
+  import ColorPicker from "$lib/components/manage/ColorPicker.svelte";
   import CopyIcon from "@lucide/svelte/icons/copy";
   import EyeIcon from "@lucide/svelte/icons/eye";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
@@ -17,11 +20,24 @@
   import type { SiteDataTransformed } from "$lib/server/controllers/siteDataController";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
-  import { availableLocalesList } from "$lib/stores/i18n";
+  import { availableLocalesList, translateForLocale } from "$lib/stores/i18n";
   // Monitors state
   let monitors = $state<MonitorRecord[]>([]);
+  let defaultLocale = $state("en");
   let activatedLocales = $state<{ code: string; name: string }[]>([]);
   let loading = $state(true);
+
+  const languageNames = $derived(new Intl.DisplayNames([$adminLocale], { type: "language" }));
+  function displayLanguage(code: string): string {
+    const language = activatedLocales.find((item) => item.code === code) ?? { code, name: code };
+    try {
+      const normalized = code === "dk" ? "da" : code;
+      const name = languageNames.of(normalized);
+      return name && name.toLowerCase() !== normalized.toLowerCase() ? name : language.name;
+    } catch {
+      return language.name;
+    }
+  }
 
   // Badge configuration
   let badgeConfig = $state({
@@ -36,6 +52,16 @@
     metric: "average" as "average" | "maximum" | "minimum",
     locale: ""
   });
+
+  // An empty selection follows the site. A named language always belongs in the URL,
+  // even when it happens to be the default today.
+  const followSite = "site-default";
+  const statusLocale = $derived(badgeConfig.locale || defaultLocale);
+  const defaultLabel = $derived(
+    $adminT("Site default ({language})", {
+      language: displayLanguage(defaultLocale)
+    })
+  );
 
   // Preview state
   let previewKey = $state(0);
@@ -89,36 +115,39 @@
     return queryString ? `${baseUrl}?${queryString}` : baseUrl;
   });
 
-  // Markdown snippet
-  const markdownSnippet = $derived.by(() => {
-    if (!badgeUrl) return "";
+  // Only status badges accept a locale. The other endpoints use fixed metric names.
+  const badgeAlt = $derived.by(() => {
     const monitor = monitors.find((m) => m.tag === badgeConfig.tag);
-    const altText = monitor ? `${monitor.name} ${badgeConfig.badgeType}` : badgeConfig.badgeType;
-    return `![${altText}](${badgeUrl})`;
+    const typeLabel =
+      badgeConfig.badgeType === "status"
+        ? translateForLocale(statusLocale, "Status", defaultLocale)
+        : badgeConfig.badgeType === "uptime"
+          ? "Uptime"
+          : "Latency";
+    const label = (badgeConfig.label || monitor?.name || "").trim();
+    return label ? `${label} ${typeLabel}` : typeLabel;
   });
-
-  // HTML snippet
-  const htmlSnippet = $derived.by(() => {
-    if (!badgeUrl) return "";
-    const monitor = monitors.find((m) => m.tag === badgeConfig.tag);
-    const altText = monitor ? `${monitor.name} ${badgeConfig.badgeType}` : badgeConfig.badgeType;
-    return `<img src="${badgeUrl}" alt="${altText}" />`;
-  });
+  // These are snippets to paste into other documents. Keep names literal in both syntaxes.
+  function escapeAttribute(value: string) {
+    return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  }
+  const markdownAlt = $derived(badgeAlt.replace(/[\\[\]*_`~<>&"]/g, (c) => `&#${c.charCodeAt(0)};`));
+  const markdownSnippet = $derived(badgeUrl ? `![${markdownAlt}](${badgeUrl})` : "");
+  const htmlSnippet = $derived(
+    badgeUrl ? `<img src="${escapeAttribute(badgeUrl)}" alt="${escapeAttribute(badgeAlt)}" />` : ""
+  );
 
   async function fetchMonitors() {
     try {
       const response = await fetch(clientResolver(resolve, "/manage/api"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "getMonitors", data: { status: "ACTIVE" } })
+        body: JSON.stringify({ action: "getMonitors", data: { status: "ACTIVE", is_hidden: "NO" } })
       });
       const result = await response.json();
-      if (!result.error) {
+      if (response.ok && Array.isArray(result)) {
         monitors = result;
-        // Set default tag to first monitor or "_" for all
-        if (monitors.length > 0) {
-          badgeConfig.tag = "_";
-        }
+        badgeConfig.tag = "_";
       }
     } catch {
       // Ignore errors
@@ -128,8 +157,19 @@
   let domain = $state("");
   let protocol = $state("");
 
-  function refreshPreview() {
-    previewKey++;
+  let refreshing = $state(false);
+  let localeError = $state(false);
+  async function refreshPreview() {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      if (badgeConfig.badgeType === "status") {
+        await fetchActivatedLocales();
+      }
+      previewKey++;
+    } finally {
+      refreshing = false;
+    }
   }
 
   async function fetchActivatedLocales() {
@@ -139,15 +179,18 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "getAllSiteData" })
       });
-      const result = await response.json();
-      if (!result.error && result.i18n?.locales) {
-        const selectedCodes = new Set(
-          result.i18n.locales.filter((l: { selected: boolean }) => l.selected).map((l: { code: string }) => l.code)
-        );
-        activatedLocales = availableLocalesList.filter((l) => selectedCodes.has(l.code));
+      const result: Partial<SiteDataTransformed> & { error?: string } = await response.json();
+      if (!response.ok || result.error) {
+        localeError = true;
+        return;
       }
+      const selectedCodes = new Set(result.i18n?.locales?.filter((item) => item.selected).map((item) => item.code));
+      defaultLocale = result.i18n?.defaultLocale || "en";
+      activatedLocales = availableLocalesList.filter((item) => selectedCodes.has(item.code));
+      if (!selectedCodes.has(badgeConfig.locale)) badgeConfig.locale = "";
+      localeError = false;
     } catch {
-      // Ignore errors
+      localeError = true;
     }
   }
 
@@ -169,16 +212,16 @@
     <div class="flex flex-col gap-6">
       <Card.Root>
         <Card.Header>
-          <Card.Title>Badge Generator</Card.Title>
+          <Card.Title>{$adminT("Badge Generator")}</Card.Title>
           <Card.Description>
-            Create a customizable badge to display the status, uptime, or latency of your monitors
+            {$adminT("Create a customizable badge to display the status, uptime, or latency of your monitors")}
           </Card.Description>
         </Card.Header>
         <Card.Content>
           <div class="grid grid-cols-2 gap-4">
             <div class="flex flex-col gap-4 border-r pr-4">
               <div class="flex flex-col gap-2">
-                <Label for="monitor-select">Monitor</Label>
+                <Label for="monitor-select">{$adminT("Monitor")}</Label>
                 <Select.Root
                   type="single"
                   value={badgeConfig.tag}
@@ -188,11 +231,11 @@
                 >
                   <Select.Trigger id="monitor-select" class="w-full">
                     {badgeConfig.tag === "_"
-                      ? "All Monitors"
-                      : monitors.find((m) => m.tag === badgeConfig.tag)?.name || "Select a monitor"}
+                      ? $adminT("All Monitors")
+                      : monitors.find((m) => m.tag === badgeConfig.tag)?.name || $adminT("Select a monitor")}
                   </Select.Trigger>
                   <Select.Content>
-                    <Select.Item value="_">All Monitors</Select.Item>
+                    <Select.Item value="_">{$adminT("All Monitors")}</Select.Item>
                     {#each monitors as monitor (monitor.tag)}
                       <Select.Item value={monitor.tag}>{monitor.name}</Select.Item>
                     {/each}
@@ -202,7 +245,7 @@
 
               <!-- Badge Type -->
               <div class="flex flex-col gap-2">
-                <Label for="badge-type">Badge Type</Label>
+                <Label for="badge-type">{$adminT("Badge Type")}</Label>
                 <Select.Root
                   type="single"
                   value={badgeConfig.badgeType}
@@ -210,22 +253,28 @@
                     if (v) badgeConfig.badgeType = v as "status" | "uptime" | "latency";
                   }}
                 >
-                  <Select.Trigger id="badge-type" class="w-full capitalize">
-                    {badgeConfig.badgeType}
+                  <Select.Trigger id="badge-type" class="w-full">
+                    {$adminT(
+                      badgeConfig.badgeType === "status"
+                        ? "Status"
+                        : badgeConfig.badgeType === "uptime"
+                          ? "Uptime"
+                          : "Latency"
+                    )}
                   </Select.Trigger>
                   <Select.Content>
-                    <Select.Item value="status">Status</Select.Item>
-                    <Select.Item value="uptime">Uptime</Select.Item>
-                    <Select.Item value="latency">Latency</Select.Item>
+                    <Select.Item value="status">{$adminT("Status")}</Select.Item>
+                    <Select.Item value="uptime">{$adminT("Uptime")}</Select.Item>
+                    <Select.Item value="latency">{$adminT("Latency")}</Select.Item>
                   </Select.Content>
                 </Select.Root>
                 <p class="text-muted-foreground text-xs">
                   {#if badgeConfig.badgeType === "status"}
-                    Shows current real-time status (UP, DOWN, DEGRADED)
+                    {$adminT("Shows current real-time status (UP, DOWN, DEGRADED)")}
                   {:else if badgeConfig.badgeType === "uptime"}
-                    Shows uptime percentage over a time period
+                    {$adminT("Shows uptime percentage over a time period")}
                   {:else}
-                    Shows latency over a time period
+                    {$adminT("Shows latency over a time period")}
                   {/if}
                 </p>
               </div>
@@ -233,31 +282,38 @@
               <!-- Locale (only for status badges) -->
               {#if badgeConfig.badgeType === "status" && activatedLocales.length > 0}
                 <div class="flex flex-col gap-2">
-                  <Label for="badge-locale">Language</Label>
+                  <Label for="badge-locale">{$adminT("Language")}</Label>
                   <Select.Root
                     type="single"
-                    value={badgeConfig.locale || "en"}
+                    value={badgeConfig.locale || followSite}
                     onValueChange={(v) => {
-                      if (v) badgeConfig.locale = v === "en" ? "" : v;
+                      if (v) badgeConfig.locale = v === followSite ? "" : v;
                     }}
                   >
                     <Select.Trigger id="badge-locale" class="w-full">
-                      {activatedLocales.find((l) => l.code === (badgeConfig.locale || "en"))?.name || "English"}
+                      {badgeConfig.locale ? displayLanguage(badgeConfig.locale) : defaultLabel}
                     </Select.Trigger>
                     <Select.Content>
+                      <Select.Item value={followSite}>{defaultLabel}</Select.Item>
                       {#each activatedLocales as locale (locale.code)}
-                        <Select.Item value={locale.code}>{locale.name}</Select.Item>
+                        <Select.Item value={locale.code}>{displayLanguage(locale.code)}</Select.Item>
                       {/each}
                     </Select.Content>
                   </Select.Root>
-                  <p class="text-muted-foreground text-xs">Status text will be shown in the selected language</p>
+                  <p class="text-muted-foreground text-xs">
+                    {$adminT("Choose a language to keep it in the badge URL, or follow the site default.")}
+                  </p>
                 </div>
+              {/if}
+
+              {#if badgeConfig.badgeType === "status" && localeError}
+                <p role="alert">{$adminT("Failed to load site data")}</p>
               {/if}
 
               <!-- Duration (only for uptime/latency) -->
               {#if badgeConfig.badgeType !== "status"}
                 <div class="flex flex-col gap-2">
-                  <Label for="duration">Time Period</Label>
+                  <Label for="duration">{$adminT("Time Period")}</Label>
                   <Select.Root
                     type="single"
                     value={badgeConfig.sinceLast.toString()}
@@ -266,11 +322,12 @@
                     }}
                   >
                     <Select.Trigger id="duration" class="w-full">
-                      {durationPresets.find((d) => d.value === badgeConfig.sinceLast)?.label || "Custom"}
+                      {$adminT(String(durationPresets.find((d) => d.value === badgeConfig.sinceLast)?.label ?? "")) ||
+                        $adminT("Custom")}
                     </Select.Trigger>
                     <Select.Content>
                       {#each durationPresets as preset (preset.value)}
-                        <Select.Item value={preset.value.toString()}>{preset.label}</Select.Item>
+                        <Select.Item value={preset.value.toString()}>{$adminT(String(preset.label ?? ""))}</Select.Item>
                       {/each}
                     </Select.Content>
                   </Select.Root>
@@ -279,8 +336,8 @@
                 <!-- Hide Duration Toggle -->
                 <div class="flex items-center justify-between">
                   <div class="space-y-0.5">
-                    <Label for="hide-duration">Hide Duration</Label>
-                    <p class="text-muted-foreground text-xs">Don't show the time period on the badge</p>
+                    <Label for="hide-duration">{$adminT("Hide Duration")}</Label>
+                    <p class="text-muted-foreground text-xs">{$adminT("Don't show the time period on the badge")}</p>
                   </div>
                   <Switch
                     id="hide-duration"
@@ -293,7 +350,7 @@
               <!-- Latency Metric (only for latency) -->
               {#if badgeConfig.badgeType === "latency"}
                 <div class="flex flex-col gap-2">
-                  <Label for="latency-metric">Latency Metric</Label>
+                  <Label for="latency-metric">{$adminT("Latency Metric")}</Label>
                   <Select.Root
                     type="single"
                     value={badgeConfig.metric}
@@ -301,26 +358,28 @@
                       if (v) badgeConfig.metric = v as "average" | "maximum" | "minimum";
                     }}
                   >
-                    <Select.Trigger id="latency-metric" class="w-full capitalize">
+                    <Select.Trigger id="latency-metric" class="w-full">
                       {badgeConfig.metric === "average"
-                        ? "Average"
+                        ? $adminT("Average")
                         : badgeConfig.metric === "maximum"
-                          ? "Maximum"
-                          : "Minimum"}
+                          ? $adminT("Maximum")
+                          : $adminT("Minimum")}
                     </Select.Trigger>
                     <Select.Content>
-                      <Select.Item value="average">Average</Select.Item>
-                      <Select.Item value="maximum">Maximum</Select.Item>
-                      <Select.Item value="minimum">Minimum</Select.Item>
+                      <Select.Item value="average">{$adminT("Average")}</Select.Item>
+                      <Select.Item value="maximum">{$adminT("Maximum")}</Select.Item>
+                      <Select.Item value="minimum">{$adminT("Minimum")}</Select.Item>
                     </Select.Content>
                   </Select.Root>
-                  <p class="text-muted-foreground text-xs">Select which latency metric to display on the badge</p>
+                  <p class="text-muted-foreground text-xs">
+                    {$adminT("Select which latency metric to display on the badge")}
+                  </p>
                 </div>
               {/if}
 
               <!-- Badge Style -->
               <div class="flex flex-col gap-2">
-                <Label for="badge-style">Style</Label>
+                <Label for="badge-style">{$adminT("Style")}</Label>
                 <Select.Root
                   type="single"
                   value={badgeConfig.style}
@@ -328,12 +387,12 @@
                     if (v) badgeConfig.style = v as BadgeStyle;
                   }}
                 >
-                  <Select.Trigger id="badge-style" class="w-full capitalize">
-                    {badgeConfig.style}
+                  <Select.Trigger id="badge-style" class="w-full">
+                    {$adminT(badgeConfig.style)}
                   </Select.Trigger>
                   <Select.Content>
                     {#each BADGE_STYLES as style (style)}
-                      <Select.Item value={style} class="capitalize">{style}</Select.Item>
+                      <Select.Item value={style} class="">{$adminT(style)}</Select.Item>
                     {/each}
                   </Select.Content>
                 </Select.Root>
@@ -341,14 +400,18 @@
 
               <!-- Custom Label -->
               <div class="flex flex-col gap-2">
-                <Label for="custom-label">Custom Label</Label>
-                <Input id="custom-label" bind:value={badgeConfig.label} placeholder="Leave empty to use monitor name" />
+                <Label for="custom-label">{$adminT("Custom Label")}</Label>
+                <Input
+                  id="custom-label"
+                  bind:value={badgeConfig.label}
+                  placeholder={$adminT("Leave empty to use monitor name")}
+                />
               </div>
 
               <!-- Colors -->
               <div class="grid grid-cols-2 gap-4">
                 <div class="flex flex-col gap-2">
-                  <Label>Label Color</Label>
+                  <Label>{$adminT("Label Color")}</Label>
                   <div class="flex items-center gap-2">
                     <ColorPicker
                       bind:hex={badgeConfig.labelColor}
@@ -360,7 +423,7 @@
                   </div>
                 </div>
                 <div class="flex flex-col gap-2">
-                  <Label>Badge Color</Label>
+                  <Label>{$adminT("Badge Color")}</Label>
                   <div class="flex items-center gap-2">
                     <ColorPicker bind:hex={badgeConfig.color} label="" --picker-width="150px" --picker-height="150px" />
                     <Input bind:value={badgeConfig.color} class="w-24 font-mono text-xs" />
@@ -372,25 +435,31 @@
               {#if badgeConfig.tag}
                 <div>
                   <p class="flex items-center justify-between">
-                    <span>Preview</span>
-                    <Button variant="ghost" size="icon-sm" onclick={refreshPreview} disabled={!badgeConfig.tag}>
+                    <span>{$adminT("Preview")}</span>
+                    <Button
+                      aria-label={$adminT("Refresh preview")}
+                      variant="ghost"
+                      size="icon-sm"
+                      onclick={refreshPreview}
+                      disabled={!badgeConfig.tag || refreshing}
+                    >
                       <RefreshCwIcon class="size-4" />
                     </Button>
                   </p>
-                  <p class="text-muted-foreground text-sm">See how your badge will look</p>
+                  <p class="text-muted-foreground text-sm">{$adminT("See how your badge will look")}</p>
                 </div>
                 <!-- Badge Preview -->
                 <div class="bg-muted/50 flex items-center justify-center rounded-lg border p-8">
                   {#key previewKey}
-                    <img src={badgeUrl} alt="Badge preview" class="max-w-full" />
+                    <img src={badgeUrl} alt={$adminT("Badge preview")} class="max-w-full" />
                   {/key}
                 </div>
 
                 <!-- URL -->
                 <div class="space-y-2">
-                  <Label>Badge URL</Label>
+                  <Label for="badge-url">{$adminT("Badge URL")}</Label>
                   <div class="flex gap-2">
-                    <Input value={badgeUrl} readonly class="font-mono text-xs" />
+                    <Input id="badge-url" value={badgeUrl} readonly class="font-mono text-xs" />
                     <CopyButton text={badgeUrl}>
                       <CopyIcon class="size-4" />
                     </CopyButton>
@@ -399,9 +468,9 @@
 
                 <!-- Markdown -->
                 <div class="space-y-2">
-                  <Label>Markdown</Label>
+                  <Label for="badge-markdown">{$adminT("Markdown")}</Label>
                   <div class="flex gap-2">
-                    <Input value={markdownSnippet} readonly class="font-mono text-xs" />
+                    <Input id="badge-markdown" value={markdownSnippet} readonly class="font-mono text-xs" />
                     <CopyButton text={markdownSnippet}>
                       <CopyIcon class="size-4" />
                     </CopyButton>
@@ -410,9 +479,9 @@
 
                 <!-- HTML -->
                 <div class="space-y-2">
-                  <Label>HTML</Label>
+                  <Label for="badge-html">{$adminT("HTML")}</Label>
                   <div class="flex gap-2">
-                    <Input value={htmlSnippet} readonly class="font-mono text-xs" />
+                    <Input id="badge-html" value={htmlSnippet} readonly class="font-mono text-xs" />
                     <CopyButton text={htmlSnippet}>
                       <CopyIcon class="size-4" />
                     </CopyButton>
@@ -420,7 +489,7 @@
                 </div>
               {:else}
                 <div class="text-muted-foreground flex items-center justify-center py-12 text-center">
-                  Select a monitor to preview the badge
+                  {$adminT("Select a monitor to preview the badge")}
                 </div>
               {/if}
             </div>

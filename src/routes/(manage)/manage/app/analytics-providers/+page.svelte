@@ -1,4 +1,7 @@
 <script lang="ts">
+  import { getAdminI18n } from "$lib/admin-i18n/context";
+  const { t: adminT } = getAdminI18n();
+
   import ProviderSettingsPanel from "$lib/components/manage/ProviderSettingsPanel.svelte";
   import type { ProviderDefinition } from "$lib/client/types/provider-settings.js";
 
@@ -182,7 +185,7 @@
   initialProviders={analyticsProviders}
   readOnly={!canEdit}
   description={canEdit
-    ? "Add your analytics ID/Key here. You can add multiple analytics providers."
-    : "Saving analytics settings requires settings.write and advanced.write."}
+    ? $adminT("Add your analytics ID/Key here. You can add multiple analytics providers.")
+    : $adminT("Saving analytics settings requires settings.write and advanced.write.")}
   learnMoreUrl="https://kener.ing/docs/v4/analytics"
 />

@@ -1,6 +1,7 @@
 <script lang="ts">
   import "../layout.css";
   import "../kener.css";
+  import "highlight.js/styles/github-dark.css";
   import { ModeWatcher } from "mode-watcher";
   import KenerNav from "$lib/components/KenerNav.svelte";
   import KenerFooter from "$lib/components/KenerFooter.svelte";
