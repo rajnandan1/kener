@@ -1,4 +1,4 @@
-import type { TimestampStatusCount } from "$lib/server/types/db";
+import type { MonitorValueDisplay, TimestampStatusCount } from "$lib/server/types/db";
 import type { GroupMemberDisplay } from "$lib/server/types/monitor";
 import GC, { PAGE_STATUS_MESSAGES } from "$lib/global-constants";
 import type { StatusType } from "$lib/types/status";
@@ -17,6 +17,54 @@ function ParseLatency(latencyMs: number): string {
   } else {
     return `${(latencyMs / 3600000).toFixed(2)}h`;
   }
+}
+
+/**
+ * A monitor's value display, or null when it has none. Takes monitor_settings_json as an object or as the
+ * JSON string on a MonitorRecord, in any shape. It copies only the three display fields, so public
+ * responses can carry the result.
+ */
+function ResolveMonitorValueDisplay(monitorSettings: unknown): MonitorValueDisplay | null {
+  let settings = monitorSettings;
+  if (typeof settings === "string") {
+    try {
+      settings = JSON.parse(settings);
+    } catch {
+      return null;
+    }
+  }
+  const raw = (settings as { value_display?: Record<string, unknown> } | null | undefined)?.value_display;
+  // A control character, such as U+0000, would make the SVG badge invalid XML
+  const text = (value: unknown) =>
+    typeof value === "string" && !/\p{Cc}/u.test(value.trim()) ? value.trim() : undefined;
+  const unit = text(raw?.unit);
+  const label = text(raw?.label) ?? "";
+  const decimals = raw?.decimals;
+
+  const display: MonitorValueDisplay = {};
+  if (unit !== undefined && unit.length <= 16) display.unit = unit;
+  // Decimals formats a number only, and without a unit the value is a time
+  if (
+    display.unit !== undefined &&
+    typeof decimals === "number" &&
+    Number.isInteger(decimals) &&
+    decimals >= 0 &&
+    decimals <= 6
+  ) {
+    display.decimals = decimals;
+  }
+  if (label && label.length <= 64) display.label = label;
+  return Object.keys(display).length > 0 ? display : null;
+}
+
+/** A monitor's value as text: a duration without `display.unit`, else the number and that unit. */
+function FormatMonitorValue(value: number, display: MonitorValueDisplay | null | undefined): string {
+  if (display?.unit === undefined) return ParseLatency(value);
+  if (!Number.isFinite(value)) return "";
+  // Without decimals: at most 2, and Number() drops the trailing zeros.
+  let text = display.decimals === undefined ? String(Number(value.toFixed(2))) : value.toFixed(display.decimals);
+  if (Number(text) === 0) text = text.replace("-", "");
+  return display.unit ? `${text} ${display.unit}` : text;
 }
 
 /**
@@ -461,6 +509,8 @@ export {
   GetStatusColor,
   GetStatusBgColor,
   ParseLatency,
+  ResolveMonitorValueDisplay,
+  FormatMonitorValue,
   ResolveGroupMemberDisplay,
   ResolveSslExpiresAtMs,
   GetSslSecurityState,

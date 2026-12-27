@@ -35,7 +35,7 @@ export function getAlertText({
       case GC.STATUS:
         return "Alert when monitor status equals this value";
       case GC.LATENCY:
-        return "Alert when latency exceeds this value (in milliseconds)";
+        return "Alert when the value that the check stores exceeds this number: milliseconds for a time, else the unit of the value";
       case GC.UPTIME:
         return "Alert when uptime falls below this percentage";
       default:

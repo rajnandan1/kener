@@ -9,6 +9,8 @@ import {
   ResolveEventListPlacement,
   ResolveGroupMemberDisplay,
   OwnValue,
+  ResolveMonitorValueDisplay,
+  FormatMonitorValue,
 } from "./clientTools";
 
 describe("IsValidDnsResolver", () => {
@@ -108,5 +110,87 @@ describe("OwnValue", () => {
   it("returns undefined for a missing record", () => {
     expect(OwnValue(undefined, "api")).toBeUndefined();
     expect(OwnValue(null, "api")).toBeUndefined();
+  });
+});
+
+describe("ResolveMonitorValueDisplay", () => {
+  const resolve = (value_display: unknown) => ResolveMonitorValueDisplay({ value_display });
+
+  it("copies the three fields only, trimmed, from an object or a JSON string", () => {
+    const settings = {
+      uptime_formula_numerator: "up",
+      value_display: { unit: " °C ", decimals: 1, label: " Inlet ", hide: true },
+    };
+    const expected = { unit: "°C", decimals: 1, label: "Inlet" };
+    expect(ResolveMonitorValueDisplay(settings)).toEqual(expected);
+    expect(ResolveMonitorValueDisplay(JSON.stringify(settings))).toEqual(expected);
+  });
+
+  it("keeps an empty unit and a label alone", () => {
+    expect(resolve({ unit: "" })).toEqual({ unit: "" });
+    expect(resolve({ label: "Response time" })).toEqual({ label: "Response time" });
+  });
+
+  it("drops each invalid field and keeps the valid ones", () => {
+    expect(resolve({ unit: "x".repeat(17), label: "Queue" })).toEqual({ label: "Queue" });
+    expect(resolve({ unit: "x".repeat(16), decimals: -1, label: "x".repeat(65) })).toEqual({ unit: "x".repeat(16) });
+    expect(resolve({ unit: 5, label: "  " })).toBeNull();
+    expect(resolve({ unit: "%", decimals: 7, label: {} })).toEqual({ unit: "%" });
+    expect(resolve({ unit: "%", decimals: 1.5 })).toEqual({ unit: "%" });
+    expect(resolve({ unit: "%", decimals: "1" })).toEqual({ unit: "%" });
+  });
+
+  it("drops a unit or label with a control character, which would break the badge SVG", () => {
+    expect(resolve({ unit: "m\u0000s", label: "Queue" })).toEqual({ label: "Queue" });
+    expect(resolve({ unit: "%", label: "Disk\u0007used" })).toEqual({ unit: "%" });
+    expect(resolve({ unit: "\u007f", label: "a\nb" })).toBeNull();
+  });
+
+  it("drops decimals without a unit, because the value is then a time", () => {
+    expect(resolve({ decimals: 2 })).toBeNull();
+    expect(resolve({ decimals: 2, label: "Response time" })).toEqual({ label: "Response time" });
+  });
+
+  it.each([undefined, null, [], {}, "°C", 7])("returns null for value_display %j", (value_display) => {
+    expect(resolve(value_display)).toBeNull();
+  });
+
+  it.each([undefined, null, [], 7, "not json", "null"])("returns null for settings %j", (settings) => {
+    expect(ResolveMonitorValueDisplay(settings)).toBeNull();
+  });
+});
+
+describe("FormatMonitorValue", () => {
+  it.each([null, { label: "Response time" }])("formats a duration without a unit, display %j", (display) => {
+    expect(FormatMonitorValue(17.3, display)).toBe("17ms");
+    expect(FormatMonitorValue(1500, display)).toBe("1.50s");
+    expect(FormatMonitorValue(0, display)).toBe("");
+  });
+
+  it.each([
+    [17.3, "17.3 °C"],
+    [1500, "1500 °C"],
+    [0, "0 °C"],
+    [-4.5, "-4.5 °C"],
+    [0.42, "0.42 °C"],
+    [17.129, "17.13 °C"],
+    [-0.001, "0 °C"],
+    [NaN, ""],
+  ])("shows %s with at most 2 decimals", (value, text) => {
+    expect(FormatMonitorValue(value, { unit: "°C" })).toBe(text);
+  });
+
+  it.each([
+    [17, 1, "17.0 °C"],
+    [-0.001, 0, "0 °C"],
+    [-0.001, 2, "0.00 °C"],
+    [-4.5, 3, "-4.500 °C"],
+  ])("shows %s with %i decimals", (value, decimals, text) => {
+    expect(FormatMonitorValue(value, { unit: "°C", decimals })).toBe(text);
+  });
+
+  it("puts one space before every unit, and none before an empty one", () => {
+    expect(FormatMonitorValue(93, { unit: "%" })).toBe("93 %");
+    expect(FormatMonitorValue(93, { unit: "" })).toBe("93");
   });
 });

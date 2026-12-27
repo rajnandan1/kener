@@ -1834,6 +1834,12 @@
           },
           "monitor_settings_json": {
             "type": "object",
+            "properties": {
+              "value_display": {
+                "description": "`value_display` names the value of the monitor and gives it a unit: an object with `label` (up to 64 characters), `unit` (up to 16 characters; without it the value is a time, and `\"\"` shows the number alone) and `decimals` (whole number from 0 to 6, used with `unit`). It changes only what is shown. The API does not validate it, and an invalid key is ignored. A `PATCH` merges `monitor_settings_json` one level deep, so send `\"value_display\": null` to remove it.",
+                "examples": [{ "unit": "°C", "decimals": 1, "label": "Water temperature" }]
+              }
+            },
             "additionalProperties": true
           },
           "external_url": {
@@ -1962,6 +1968,12 @@
           },
           "monitor_settings_json": {
             "type": "object",
+            "properties": {
+              "value_display": {
+                "description": "`value_display` names the value of the monitor and gives it a unit: an object with `label` (up to 64 characters), `unit` (up to 16 characters; without it the value is a time, and `\"\"` shows the number alone) and `decimals` (whole number from 0 to 6, used with `unit`). It changes only what is shown. The API does not validate it, and an invalid key is ignored. A `PATCH` merges `monitor_settings_json` one level deep, so send `\"value_display\": null` to remove it.",
+                "examples": [{ "unit": "°C", "decimals": 1, "label": "Water temperature" }]
+              }
+            },
             "additionalProperties": true
           },
           "external_url": {
@@ -2083,6 +2095,12 @@
             "oneOf": [
               {
                 "type": "object",
+                "properties": {
+                  "value_display": {
+                    "description": "`value_display` names the value of the monitor and gives it a unit: an object with `label` (up to 64 characters), `unit` (up to 16 characters; without it the value is a time, and `\"\"` shows the number alone) and `decimals` (whole number from 0 to 6, used with `unit`). It changes only what is shown. The API does not validate it, and an invalid key is ignored. A `PATCH` merges `monitor_settings_json` one level deep, so send `\"value_display\": null` to remove it.",
+                    "examples": [{ "unit": "°C", "decimals": 1, "label": "Water temperature" }]
+                  }
+                },
                 "additionalProperties": true
               },
               {

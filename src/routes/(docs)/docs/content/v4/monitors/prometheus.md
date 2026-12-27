@@ -55,6 +55,8 @@ The charted per-check number is always the **metric value**, not the HTTP round-
 | `allowSelfSignedCert` | `boolean` | `false`  | Skip TLS certificate verification                                                                                                                              |
 | `proxy`               | `string`  | —        | Optional forward proxy, e.g. `http://user:$PROXY_PASS@proxy.internal:3128`; overrides the [environment proxy](/docs/v4/setup/environment-variables#http-proxy) |
 
+To show the value with a unit and a name, such as `17.3 °C`, set [Value display](/docs/v4/monitors/overview#value-display).
+
 `operator` is one of `>`, `>=`, `<`, `<=`, `==`, `!=`.
 
 ## Example {#example}

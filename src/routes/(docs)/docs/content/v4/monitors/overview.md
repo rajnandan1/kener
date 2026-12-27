@@ -54,6 +54,66 @@ UP + MAINTENANCE + DEGRADED + DOWN
 - [Group Monitor](/docs/v4/monitors/group) — Weighted aggregate of member monitors
 - [Prometheus Monitor](/docs/v4/monitors/prometheus) — PromQL instant query with threshold-based status
 
+## Value display {#value-display}
+
+Every monitor records one value for each check, and Kener shows it as a time (`ms`, `s`, `m`, or `h`). When the value has another meaning or unit, set **Value Display** on the monitor page, or `value_display` in `monitor_settings_json`. It works for every monitor type.
+
+| Key        | Form field                                  | Notes                                                                                       |
+| :--------- | :------------------------------------------ | :------------------------------------------------------------------------------------------ |
+| `label`    | **Label**                                   | Up to 64 characters. Replaces "latency" in the texts of the monitor                         |
+| `unit`     | **Unit**, under **The value is not a time** | Up to 16 characters, shown after the value and a space. `""` shows the number alone         |
+| `decimals` | **Decimals**                                | Whole number from `0` to `6`. Without it, at most 2 decimals. Ignored when `unit` is absent |
+
+The presence of `unit` sets the format:
+
+- Without `unit`, the value is a time. A monitor with only a label shows, for example, "Response time" with `250ms`.
+- With `unit`, the value is a plain number with that unit. Without a `label`, the texts say "Value".
+
+Each key is optional, and Kener ignores an invalid one. The status page, embeds, latency badge, and manage tables use `value_display`. It changes only how the value is shown. Status, thresholds, alerts, and stored data do not change.
+
+### Prometheus example {#value-display-prometheus}
+
+A [Prometheus monitor](/docs/v4/monitors/prometheus) whose query returns a water temperature shows `17.3 °C` with:
+
+```json
+{
+    "monitor_settings_json": {
+        "value_display": { "unit": "°C", "decimals": 1, "label": "Water temperature" }
+    }
+}
+```
+
+### API eval example {#value-display-api}
+
+An [API monitor](/docs/v4/monitors/api) can return any number as `latency`. This eval records the length of a queue:
+
+```javascript
+async function (statusCode, responseTime, responseRaw) {
+    if (statusCode !== 200) {
+        return { status: "DOWN", latency: 0 }
+    }
+    const { queue_length } = JSON.parse(responseRaw)
+    return { status: queue_length > 100 ? "DEGRADED" : "UP", latency: queue_length }
+}
+```
+
+To show `42 items`, set:
+
+```json
+{
+    "monitor_settings_json": {
+        "value_display": { "unit": "items", "decimals": 0, "label": "Queue length" }
+    }
+}
+```
+
+### Limits {#value-display-limits}
+
+- The public charts leave out each point of `0` or less. The day popup also leaves such readings out of its average, minimum, and maximum.
+- A reading of `0` counts in the daily average. A day with a `0` does not count toward the overall minimum, and a day whose average is `0` or less does not count toward the overall average. A Prometheus monitor stores a failed check or an empty result as `0`.
+- A [group monitor](/docs/v4/monitors/group) uses its own `value_display`, not the one of its members.
+- A `PATCH` merges `monitor_settings_json` one level deep. To remove the setting, send `"monitor_settings_json": { "value_display": null }`.
+
 ## Custom eval sandbox {#eval-sandbox}
 
 API, Ping, TCP, and GameDig monitors run custom `eval` code in a sandbox. The sandbox is a separate JavaScript engine. It cannot reach the Kener server, its files, its environment variables, or the network.

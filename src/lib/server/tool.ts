@@ -2,7 +2,8 @@ import { AllRecordTypes, ValidateIpAddress, IsValidNameServer } from "../clientT
 import knexOb from "../../../knexfile.js";
 import crypto from "crypto";
 import GC from "../global-constants.js";
-import { ParseLatency } from "$lib/clientTools.js";
+import { FormatMonitorValue } from "$lib/clientTools.js";
+import type { MonitorValueDisplay } from "./types/db.js";
 import dotenv from "dotenv";
 import type { TimestampStatusCount, UptimeCalculatorResult } from "./db/dbimpl.js";
 dotenv.config();
@@ -512,6 +513,7 @@ function UptimeCalculator(
   data: TimestampStatusCount[],
   numeratorStr?: string,
   denominatorStr?: string,
+  display?: MonitorValueDisplay | null,
 ): UptimeCalculatorResult {
   let up = 0;
   let degraded = 0;
@@ -549,9 +551,9 @@ function UptimeCalculator(
   );
   return {
     uptime: ParseUptime(numerator, denominator),
-    avgLatency: latencyCount > 0 ? ParseLatency(latencySum / latencyCount) : "",
-    maxLatency: latencyCount > 0 && maxLatency !== -Infinity ? ParseLatency(maxLatency) : "",
-    minLatency: latencyCount > 0 && minLatency !== Infinity ? ParseLatency(minLatency) : "",
+    avgLatency: latencyCount > 0 ? FormatMonitorValue(latencySum / latencyCount, display) : "",
+    maxLatency: latencyCount > 0 && maxLatency !== -Infinity ? FormatMonitorValue(maxLatency, display) : "",
+    minLatency: latencyCount > 0 && minLatency !== Infinity ? FormatMonitorValue(minLatency, display) : "",
   };
 }
 

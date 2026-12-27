@@ -154,7 +154,13 @@
           <p class="text-right text-2xl font-semibold">
             {data.monitorLastLatency}
           </p>
-          <p class="text-muted-foreground text-xs">{$t("Latest Latency")}</p>
+          <p class="text-muted-foreground text-xs">
+            {#if data.monitorValueDisplay}
+              {data.monitorValueDisplay.label ?? $t("Value")} ({$t("Latest")})
+            {:else}
+              {$t("Latest Latency")}
+            {/if}
+          </p>
         </div>
       {/if}
     </div>

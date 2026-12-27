@@ -15,8 +15,9 @@ import GC from "$lib/global-constants.js";
 import {
   GetStatusColor,
   GetStatusSummary,
-  ParseLatency,
+  FormatMonitorValue,
   ResolveGroupMemberDisplay,
+  ResolveMonitorValueDisplay,
   ResolveSslExpiresAtMs,
 } from "$lib/clientTools";
 import { AttachSslCacheFields, GetMonitors, GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
@@ -68,6 +69,8 @@ export const load: PageServerLoad = async ({ params, parent }) => {
     minLatency: lastStatus && lastStatus.latency ? lastStatus.latency : 0,
   };
 
+  const monitorValueDisplay = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
+
   //get status summary
   let extendedTags: string[] = [];
   let groupHiddenCount = 0;
@@ -102,7 +105,9 @@ export const load: PageServerLoad = async ({ params, parent }) => {
       monitorLastStatus: GetStatusSummary(item),
       textClass: GetStatusColor(item),
       monitorLastStatusTimestamp: item.ts,
-      monitorLastLatency: ParseLatency(item.avgLatency),
+      // By count, not by value: a stored 0 also means a failed check.
+      monitorLastLatency: item.latencyCount > 0 ? FormatMonitorValue(item.avgLatency, monitorValueDisplay) : "",
+      monitorValueDisplay,
       monitorType: monitor.monitor_type,
       monitorSslExpiresAt: ResolveSslExpiresAtMs(sslStatus),
       monitorSslTrusted: sslStatus?.cert_trusted ?? null,

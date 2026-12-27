@@ -4,7 +4,8 @@
   import { scaleTime } from "d3-scale";
   import * as Chart from "$lib/components/ui/chart/index.js";
   import { t } from "$lib/stores/i18n";
-  import { ParseLatency } from "$lib/clientTools";
+  import { FormatMonitorValue } from "$lib/clientTools";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
   import { formatDate } from "$lib/stores/datetime";
   import { page } from "$app/state";
 
@@ -18,9 +19,10 @@
     label?: string;
     height?: number;
     class?: string;
+    display?: MonitorValueDisplay | null;
   }
 
-  let { data, label = $t("Avg Latency"), height = 128, class: className = "" }: Props = $props();
+  let { data, label = $t("Avg Latency"), height = 128, class: className = "", display = null }: Props = $props();
 
   // Chart config
   let chartConfig = $derived({
@@ -89,7 +91,7 @@
                   >
                   <div class="flex items-center gap-2">
                     <span class="text-foreground font-mono font-medium tabular-nums">
-                      {ParseLatency(Number(value))}
+                      {FormatMonitorValue(Number(value), display)}
                     </span>
                   </div>
                 </div>
@@ -101,7 +103,9 @@
     </Chart.Container>
   {:else}
     <div class="flex items-center justify-center" style="height: {height}px;">
-      <p class="text-muted-foreground text-sm">{$t("No latency data available for this day")}</p>
+      <p class="text-muted-foreground text-sm">
+        {display ? $t("No data available for this day") : $t("No latency data available for this day")}
+      </p>
     </div>
   {/if}
 </div>

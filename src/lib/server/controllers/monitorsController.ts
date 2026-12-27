@@ -35,7 +35,7 @@ import {
   DeleteMonitorCaches,
 } from "../cache/setGet.js";
 import alertingQueue from "../queues/alertingQueue.js";
-import { CollapseStatusCounts } from "../../clientTools.js";
+import { CollapseStatusCounts, ResolveMonitorValueDisplay } from "../../clientTools.js";
 import { translate, isLocaleAvailable } from "../i18n.js";
 import type { HeartbeatMonitor, GroupMonitorTypeData } from "../types/monitor.js";
 import { IsValidProxyURL, IsValidHeartbeatSecret, HEARTBEAT_SECRET_RULE } from "../../anywhere.js";
@@ -857,6 +857,7 @@ export const GetBadge = async (badgeType: BadgeType, params: BadgeParams): Promi
         stats,
         m.monitor_settings_json?.uptime_formula_numerator,
         m.monitor_settings_json?.uptime_formula_denominator,
+        ResolveMonitorValueDisplay(m.monitor_settings_json),
       );
     }
 

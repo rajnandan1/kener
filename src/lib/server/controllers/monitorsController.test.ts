@@ -8,6 +8,7 @@ vi.mock("$lib/server/db/db", () => ({
     getMonitors: vi.fn().mockResolvedValue([]),
     getStatusCountsByIntervalGroupedByMonitor: vi.fn(),
     getStatusCountsForLastN: vi.fn(),
+    getStatusCountsByInterval: vi.fn(),
   },
 }));
 
@@ -23,6 +24,7 @@ import {
   CloneMonitor,
   CreateMonitor,
   CreateUpdateMonitor,
+  GetBadge,
   GetStatusCountsByIntervalGroupedByMonitor,
   IsUptimeAtLeastXPercent,
   IsUptimeLessThanXPercent,
@@ -449,5 +451,45 @@ describe("uptime alerts compare the exact uptime, not the displayed one", () => 
 
   it("is neither below nor at least for a window without counted checks", async () => {
     expect(await check(0, 0, 99)).toEqual({ below: false, atLeast: false });
+  });
+});
+
+describe("latency badge of a monitor with a value display", () => {
+  const badge = async (display: object | undefined, metric: string) => {
+    mockedDb.getMonitors.mockResolvedValueOnce([
+      {
+        tag: "temp",
+        name: "Temp",
+        monitor_type: "API",
+        type_data: "{}",
+        monitor_settings_json: JSON.stringify({ value_display: display }),
+      },
+    ] as never);
+    vi.mocked(db.getStatusCountsByInterval).mockResolvedValueOnce([
+      {
+        ts: 0,
+        countOfUp: 2,
+        countOfDown: 0,
+        countOfDegraded: 0,
+        countOfMaintenance: 0,
+        avgLatency: 17.3,
+        latencyCount: 2,
+        maxLatency: 1500,
+        minLatency: 16,
+      },
+    ]);
+    return (await GetBadge("latency", { tag: "temp", metric })).text();
+  };
+
+  it.each([
+    ["average", "17.3 °C"],
+    ["maximum", "1500 °C"],
+    ["minimum", "16 °C"],
+  ])("shows the %s with the unit", async (metric, message) => {
+    expect(await badge({ unit: "°C" }, metric)).toContain(message);
+  });
+
+  it("shows a duration without one", async () => {
+    expect(await badge(undefined, "maximum")).toContain("1.50s");
   });
 });

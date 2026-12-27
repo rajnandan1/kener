@@ -9,6 +9,7 @@
   import type { MonitorType } from "$lib/types/monitor.js";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
+  import { ResolveMonitorValueDisplay } from "$lib/clientTools";
   import * as Accordion from "$lib/components/ui/accordion/index.js";
   import * as ButtonGroup from "$lib/components/ui/button-group/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
@@ -30,6 +31,7 @@
   import MonitorRecentLogs from "./components/MonitorRecentLogs.svelte";
   import StatusHistoryDaysCard from "./components/StatusHistoryDaysCard.svelte";
   import MonitorSharingOptionsCard from "./components/MonitorSharingOptionsCard.svelte";
+  import ValueDisplayCard from "./components/ValueDisplayCard.svelte";
   import GC from "$lib/global-constants.js";
 
   let { params, data }: PageProps = $props();
@@ -84,6 +86,7 @@
   let typeData = $state<Record<string, unknown>>({});
 
   // Get pages this monitor is on
+  const valueDisplay = $derived(ResolveMonitorValueDisplay(monitor.monitor_settings_json));
   const monitorPages = $derived(allPages.filter((p) => p.monitors?.some((m) => m.monitor_tag === monitor.tag)));
 
   async function fetchMonitor() {
@@ -361,7 +364,7 @@
           <Accordion.Trigger>Uptime Calculation</Accordion.Trigger>
           <Accordion.Content class="flex flex-col gap-4 text-balance">
             <!-- Uptime Calculation Card -->
-            <UptimeSettingsCard {monitor} {typeData} bind:uptimeSettings />
+            <UptimeSettingsCard bind:monitor {typeData} bind:uptimeSettings />
           </Accordion.Content>
         </Accordion.Item>
       {/if}
@@ -376,12 +379,20 @@
         </Accordion.Item>
       {/if}
       {#if !isNew}
+        <Accordion.Item value="value-display">
+          <Accordion.Trigger>Value Display</Accordion.Trigger>
+          <Accordion.Content class="flex flex-col gap-4 text-balance">
+            <ValueDisplayCard bind:monitor {typeData} />
+          </Accordion.Content>
+        </Accordion.Item>
+      {/if}
+      {#if !isNew}
         <Accordion.Item value="logs-recent">
           <Accordion.Trigger>Recent Logs</Accordion.Trigger>
           <Accordion.Content class="flex flex-col gap-4 text-balance">
             <!-- Recent Logs Card -->
 
-            <MonitorRecentLogs monitor_tag={params.tag} />
+            <MonitorRecentLogs monitor_tag={params.tag} display={valueDisplay} />
           </Accordion.Content>
         </Accordion.Item>
       {/if}
@@ -411,7 +422,7 @@
           <Accordion.Content class="flex flex-col gap-4 text-balance">
             <!-- Modify Data Card -->
 
-            <ModifyDataCard monitorTag={monitor.tag} />
+            <ModifyDataCard monitorTag={monitor.tag} display={valueDisplay} />
           </Accordion.Content>
         </Accordion.Item>
       {/if}

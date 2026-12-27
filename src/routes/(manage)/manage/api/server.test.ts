@@ -1166,3 +1166,27 @@ describe("alert actions check the incident and trigger permissions", () => {
     }
   });
 });
+
+describe("testMonitor value display", () => {
+  const test = async (tag: string, monitor_type: string) => {
+    await knex("monitors").insert({
+      tag,
+      name: tag,
+      status: "INACTIVE",
+      monitor_type,
+      // A refused dbType fails the check without a network call
+      type_data: JSON.stringify({ ...SQL_TYPE_DATA, dbType: "better-sqlite3" }),
+      monitor_settings_json: JSON.stringify({ value_display: { unit: "rows" } }),
+    });
+    const { id } = await knex("monitors").where({ tag }).first("id");
+    return dashboard("editor", "testMonitor", { monitor_id: id });
+  };
+
+  it("sends the display of the saved configuration with the result", async () => {
+    expect(await test("display-sql", "SQL")).toMatchObject({ status: "DOWN", display: { unit: "rows" } });
+  });
+
+  it("keeps a null result for a type that runs no check", async () => {
+    expect(await test("display-unknown", "UNKNOWN")).toBeNull();
+  });
+});

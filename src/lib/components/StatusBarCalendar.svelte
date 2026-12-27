@@ -2,9 +2,10 @@
   import { onMount } from "svelte";
   import { mode } from "mode-watcher";
   import { page } from "$app/state";
-  import { CollapseStatusCounts, GetStatusColor, GetStatusSummary, ParseLatency } from "$lib/clientTools";
+  import { CollapseStatusCounts, FormatMonitorValue, GetStatusColor, GetStatusSummary } from "$lib/clientTools";
   import MonitorDayDetail from "$lib/components/MonitorDayDetail.svelte";
   import type { TimestampStatusCount } from "$lib/server/types/db";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
   import { t } from "$lib/stores/i18n";
   import { formatDate } from "$lib/stores/datetime";
   import { selectedTimezone } from "$lib/stores/timezone";
@@ -30,6 +31,7 @@
     // Overrides the site setting, e.g. for the preview in Manage → Customizations
     layout?: StatusBarLayout;
     barStyle?: StatusBarStyle;
+    display?: MonitorValueDisplay | null;
   }
 
   let {
@@ -40,7 +42,8 @@
     class: className = "",
     disableClick = false,
     layout,
-    barStyle
+    barStyle,
+    display = null
   }: Props = $props();
 
   // Canvas state
@@ -405,14 +408,14 @@
       {$formatDate(hoveredBar.data.ts, page.data.dateAndTimeFormat?.dateOnly ?? "PP")}
       {#if hoveredBar.data.avgLatency > 0}
         <span class="text-muted-foreground ml-1">|</span>
-        <span class="ml-1">{ParseLatency(hoveredBar.data.avgLatency)}</span>
+        <span class="ml-1">{FormatMonitorValue(hoveredBar.data.avgLatency, display)}</span>
       {/if}
     </div>
   {/if}
 </div>
 
 <!-- Day Detail Dialog -->
-<MonitorDayDetail bind:open={dialogOpen} {monitorTag} {selectedDay} />
+<MonitorDayDetail bind:open={dialogOpen} {monitorTag} {selectedDay} {display} />
 
 <style>
   canvas {

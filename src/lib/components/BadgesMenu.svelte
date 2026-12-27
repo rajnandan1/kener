@@ -28,7 +28,14 @@
       page.data.monitorSharingOptions?.showShareBadgeMonitor &&
       page.data.subMenuOptions?.showShareBadgeMonitor
   );
-  let monitorTag = page.params.monitor_tag;
+  // Derived: a link from a group to a member changes the page without a new component
+  let monitorTag = $derived(page.params.monitor_tag);
+  // Set for a monitor whose value is not a latency; its name then replaces "latency" in the labels below
+  let display = $derived(page.data.monitorValueDisplay);
+  let valueName = $derived(display?.label ?? $t("Value"));
+  let averageLabel = $derived(display ? `${valueName} (${$t("Average")})` : $t("Avg Latency"));
+  let maximumLabel = $derived(display ? `${valueName} (${$t("Maximum")})` : $t("Max Latency"));
+  let minimumLabel = $derived(display ? `${valueName} (${$t("Minimum")})` : $t("Min Latency"));
 
   function handleBadgeCopy(
     type: "status" | "uptime" | "latency_avg" | "latency_max" | "latency_min" | "dot" | "dot_ping"
@@ -137,9 +144,9 @@
             <div class="flex items-center justify-between gap-2 rounded-3xl border px-2 py-1">
               <div class="flex items-center gap-2">
                 <Timer class="h-3 w-3" />
-                <span class="text-xs font-medium">{$t("Avg Latency")}</span>
+                <span class="text-xs font-medium wrap-anywhere">{averageLabel}</span>
               </div>
-              <img src={badgeLatencyAvgUrl} alt="Avg Latency Badge" class="h-5" />
+              <img src={badgeLatencyAvgUrl} alt={display ? averageLabel : "Avg Latency Badge"} class="h-5" />
               <CopyButton
                 variant="ghost"
                 size="icon-sm"
@@ -156,9 +163,9 @@
             <div class="flex items-center justify-between gap-2 rounded-3xl border px-2 py-1">
               <div class="flex items-center gap-2">
                 <Timer class="h-3 w-3" />
-                <span class="text-xs font-medium">{$t("Max Latency")}</span>
+                <span class="text-xs font-medium wrap-anywhere">{maximumLabel}</span>
               </div>
-              <img src={badgeLatencyMaxUrl} alt="Max Latency Badge" class="h-5" />
+              <img src={badgeLatencyMaxUrl} alt={display ? maximumLabel : "Max Latency Badge"} class="h-5" />
               <CopyButton
                 variant="ghost"
                 size="icon-sm"
@@ -175,9 +182,9 @@
             <div class="flex items-center justify-between gap-2 rounded-3xl border px-2 py-1">
               <div class="flex items-center gap-2">
                 <Timer class="h-3 w-3" />
-                <span class="text-xs font-medium">{$t("Min Latency")}</span>
+                <span class="text-xs font-medium wrap-anywhere">{minimumLabel}</span>
               </div>
-              <img src={badgeLatencyMinUrl} alt="Min Latency Badge" class="h-5" />
+              <img src={badgeLatencyMinUrl} alt={display ? minimumLabel : "Min Latency Badge"} class="h-5" />
               <CopyButton
                 variant="ghost"
                 size="icon-sm"
