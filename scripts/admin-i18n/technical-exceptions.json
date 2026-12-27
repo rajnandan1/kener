@@ -103,5 +103,7 @@
   "{\"key\": \"value\"}": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling.",
   "{height}px": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling.",
   "{latency} ms": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling.",
-  "{pageTitle} | Kener": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling."
+  "{pageTitle} | Kener": "Shared product name, protocol, technical literal, example or unit. Preserve exact spelling.",
+  "postgresql://user:password@localhost:5432/database": "Literal connection URI example. The SQL driver, host and port must remain unchanged.",
+  "mysql://user:password@localhost:3306/database": "Literal connection URI example. The SQL driver, host and port must remain unchanged."
 }

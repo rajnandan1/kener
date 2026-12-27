@@ -391,14 +391,23 @@ export const SendInvitationEmail = async (caller: Caller, email: string, role_id
 
   const template = await GetGeneralEmailTemplateById("invite_user");
   if (template) {
-    await sendEmail(
-      template.template_html_body || "",
-      template.template_subject || "Your Invitation to Join",
-      emailVars,
-      [normalizedEmail],
-      undefined,
-      template.template_text_body || "",
-    );
+    try {
+      await sendEmail(
+        template.template_html_body || "",
+        template.template_subject || "Your Invitation to Join",
+        emailVars,
+        [normalizedEmail],
+        undefined,
+        template.template_text_body || "",
+      );
+    } catch (error: unknown) {
+      // The user exists now, so a second Add User would be refused as a duplicate.
+      console.error(`Invitation email to ${normalizedEmail} was not sent:`, error);
+      throw new Error(
+        "User created, but the invitation email was not sent. Open the user and select Resend Invitation.",
+        { cause: error },
+      );
+    }
   }
 };
 

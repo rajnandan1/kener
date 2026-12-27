@@ -19,6 +19,15 @@ function ParseLatency(latencyMs: number): string {
   }
 }
 
+/**
+ * The value stored under `key` in `record`, or `undefined` when `record` has
+ * no own property of that name. A plain `record[key]` returns inherited members
+ * such as `Object.prototype.constructor` for a tag named `constructor`.
+ */
+function OwnValue<T>(record: Partial<Record<string, T>> | null | undefined, key: string): T | undefined {
+  return record != null && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 function ResolveGroupMemberDisplay(value: unknown): GroupMemberDisplay {
   return value === "INLINE" ? "INLINE" : "DRAWER";
 }
@@ -439,6 +448,7 @@ function ResolveEventListPlacement(settings: Partial<EventDisplaySettings> | nul
   return settings?.showInlineEvents === true ? "aside" : "button";
 }
 export {
+  OwnValue,
   AllRecordTypes,
   ValidateIpAddress,
   IsValidHost,

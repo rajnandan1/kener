@@ -1,6 +1,7 @@
 import type { PageServerLoad } from "./$types";
 import { error } from "@sveltejs/kit";
 import db from "$lib/server/db/db";
+import { GroupMembersForViewer, MemberTags } from "$lib/server/groupMembers";
 import {
   GetOngoingIncidentsForMonitorList,
   GetResolvedIncidentsForMonitorList,
@@ -18,7 +19,7 @@ import {
   ResolveGroupMemberDisplay,
   ResolveSslExpiresAtMs,
 } from "$lib/clientTools";
-import { AttachSslCacheFields, GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
+import { AttachSslCacheFields, GetMonitors, GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
 import type { GroupMemberDisplay, GroupMonitorTypeData } from "$lib/server/types/monitor";
 
 export const load: PageServerLoad = async ({ params, parent }) => {
@@ -69,25 +70,18 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 
   //get status summary
   let extendedTags: string[] = [];
-  let monitorGroupMembersByTag: Record<string, string[]> = {};
+  let groupHiddenCount = 0;
   let groupMemberDisplay: GroupMemberDisplay | undefined;
   if (monitor.monitor_type === "GROUP") {
     const groupData = monitor.type_data as GroupMonitorTypeData;
-    const memberTags = groupData.monitors.map((m) => m.tag);
-    extendedTags = extendedTags.concat(memberTags);
-    groupMemberDisplay = ResolveGroupMemberDisplay(groupData.memberDisplay);
-  }
-
-  if (extendedTags.length > 0) {
-    const parsedExtendedMonitors = await GetMonitorsParsed({ tags: extendedTags, status: "ACTIVE", is_hidden });
-    for (const parsedMonitor of parsedExtendedMonitors) {
-      if (parsedMonitor.monitor_type !== "GROUP") continue;
-
-      const groupData = parsedMonitor.type_data as GroupMonitorTypeData;
-      if (!groupData?.monitors || !Array.isArray(groupData.monitors)) continue;
-
-      monitorGroupMembersByTag[parsedMonitor.tag] = groupData.monitors.map((member) => member.tag);
-    }
+    const { membersByTag, hiddenCountByTag } = await GroupMembersForViewer(
+      { [monitor_tag]: MemberTags(groupData) },
+      parentData.canSeeHiddenMonitors,
+      GetMonitors,
+    );
+    extendedTags = membersByTag[monitor_tag];
+    groupHiddenCount = hiddenCountByTag[monitor_tag];
+    groupMemberDisplay = ResolveGroupMemberDisplay(groupData?.memberDisplay);
   }
 
   let maxDays: number = parentData.isMobile
@@ -119,7 +113,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
       upcomingMaintenances,
       externalUrl: monitor.external_url,
       extendedTags,
-      monitorGroupMembersByTag,
+      groupHiddenCount,
       groupMemberDisplay,
       maxDays,
       monitorSharingOptions: {

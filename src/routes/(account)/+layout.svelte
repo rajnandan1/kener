@@ -14,7 +14,9 @@
 </script>
 
 <ModeWatcher defaultMode={data.defaultSiteTheme as "light" | "dark" | "system"} />
-<Toaster />
+<div lang={$locale}>
+  <Toaster />
+</div>
 
 <svelte:head>
   <meta name="robots" content="noindex, nofollow" />

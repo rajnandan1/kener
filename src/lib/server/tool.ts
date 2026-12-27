@@ -151,11 +151,6 @@ const ParseUptime = function (up: number, all: number): string {
   return String(parseFloat(((up / all) * 100).toFixed(4)));
 };
 
-//unparse percentage string to float
-const UnparsePercentage = function (str: string): number {
-  if (str === "-") return NaN;
-  return parseFloat(str);
-};
 const ParsePercentage = function (n: number): string {
   if (isNaN(n)) return "-";
   if (n == 0) {
@@ -318,31 +313,6 @@ function MaskString(str: string): string {
 function IsMaskedString(str: string): boolean {
   return /^\*+.{0,4}$/.test(str);
 }
-const MASKED_SECRET = "********";
-
-type StoredHeader = { key?: unknown; value?: unknown } | null | undefined;
-
-/**
- * Pairs sent headers with stored headers one to one, in order: exact names first, then names that differ only in case.
- * `result[i]` is the stored header for `sent[i]`, or undefined. No stored header is paired twice.
- */
-function MatchStoredHeaders(sent: StoredHeader[], stored: StoredHeader[]): StoredHeader[] {
-  const name = (h: StoredHeader) => (typeof h?.key === "string" ? h.key : undefined);
-  const matches: StoredHeader[] = [];
-  const used = new Set<number>();
-  for (const fold of [(s: string) => s, (s: string) => s.toLowerCase()]) {
-    sent.forEach((header, i) => {
-      const key = name(header);
-      if (matches[i] || key === undefined) return;
-      const j = stored.findIndex((h, k) => !used.has(k) && name(h) !== undefined && fold(name(h)!) === fold(key));
-      if (j === -1) return;
-      used.add(j);
-      matches[i] = stored[j];
-    });
-  }
-  return matches;
-}
-
 function GetDbType() {
   //sqlite, postgresql, mysql
   return knexOb.databaseType;
@@ -508,6 +478,36 @@ function SafeEvaluateExpression(expression: string): number {
   return result;
 }
 
+// The two numbers behind an uptime: the formulas (custom or default) applied to the status counts.
+function EvaluateUptimeFormulas(
+  { up, degraded, down, maintenance }: { up: number; degraded: number; down: number; maintenance: number },
+  numeratorStr?: string,
+  denominatorStr?: string,
+): [numerator: number, denominator: number] {
+  // Default formulas
+  const defaultNumeratorStr = GC.defaultNumeratorStr;
+  const defaultDenominatorStr = GC.defaultDenominatorStr;
+
+  // Use provided formulas or defaults
+  let numFormula = numeratorStr && IsValidUptimeFormula(numeratorStr) ? numeratorStr : defaultNumeratorStr;
+  let denFormula = denominatorStr && IsValidUptimeFormula(denominatorStr) ? denominatorStr : defaultDenominatorStr;
+
+  // Replace variables with their values
+  const replaceVariables = (formula: string): string => {
+    return formula
+      .toLowerCase()
+      .replace(/\bup\b/g, String(up))
+      .replace(/\bdown\b/g, String(down))
+      .replace(/\bdegraded\b/g, String(degraded))
+      .replace(/\bmaintenance\b/g, String(maintenance));
+  };
+
+  const numeratorExpr = replaceVariables(numFormula);
+  const denominatorExpr = replaceVariables(denFormula);
+
+  return [SafeEvaluateExpression(numeratorExpr), SafeEvaluateExpression(denominatorExpr)];
+}
+
 function UptimeCalculator(
   data: TimestampStatusCount[],
   numeratorStr?: string,
@@ -542,29 +542,11 @@ function UptimeCalculator(
     }
   }
 
-  // Default formulas
-  const defaultNumeratorStr = GC.defaultNumeratorStr;
-  const defaultDenominatorStr = GC.defaultDenominatorStr;
-
-  // Use provided formulas or defaults
-  let numFormula = numeratorStr && IsValidUptimeFormula(numeratorStr) ? numeratorStr : defaultNumeratorStr;
-  let denFormula = denominatorStr && IsValidUptimeFormula(denominatorStr) ? denominatorStr : defaultDenominatorStr;
-
-  // Replace variables with their values
-  const replaceVariables = (formula: string): string => {
-    return formula
-      .toLowerCase()
-      .replace(/\bup\b/g, String(up))
-      .replace(/\bdown\b/g, String(down))
-      .replace(/\bdegraded\b/g, String(degraded))
-      .replace(/\bmaintenance\b/g, String(maintenance));
-  };
-
-  const numeratorExpr = replaceVariables(numFormula);
-  const denominatorExpr = replaceVariables(denFormula);
-
-  const numerator = SafeEvaluateExpression(numeratorExpr);
-  const denominator = SafeEvaluateExpression(denominatorExpr);
+  const [numerator, denominator] = EvaluateUptimeFormulas(
+    { up, degraded, down, maintenance },
+    numeratorStr,
+    denominatorStr,
+  );
   return {
     uptime: ParseUptime(numerator, denominator),
     avgLatency: latencyCount > 0 ? ParseLatency(latencySum / latencyCount) : "",
@@ -596,6 +578,7 @@ export {
   parseDbTimestamp,
   IsValidURL,
   UptimeCalculator,
+  EvaluateUptimeFormulas,
   IsValidHTTPMethod,
   GetMinuteStartTimestampUTC,
   GetNowTimestampUTC,
@@ -623,15 +606,12 @@ export {
   Wait,
   MaskString,
   IsMaskedString,
-  MASKED_SECRET,
-  MatchStoredHeaders,
   GetDbType,
   HashString,
   ValidateEmail,
   ValidateURL,
   GenerateRandomNumber,
   IsValidUptimeFormula,
-  UnparsePercentage,
   GetNowTimestampUTCInMs,
   GenerateRandomHexString,
 };

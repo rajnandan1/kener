@@ -73,10 +73,106 @@ describe("panel translation audit", () => {
       })),
     );
   });
+  it("reports conditional error fallbacks, shared validation rules and custom errors", () => {
+    const root = fixture();
+    mkdirSync(path.join(root, "src/lib/server"), { recursive: true });
+    writeFileSync(path.join(root, "src/lib/anywhere.ts"), 'export const SQL_DB_TYPE_RULE = "Unsupported database";');
+    writeFileSync(
+      path.join(root, "src/lib/server/storedSecrets.ts"),
+      "class StoredSecretError extends Error { constructor(key: string) { super(`Enter ${key} again`); } }",
+    );
+    writeFileSync(
+      path.join(root, "src/routes/(account)/login.ts"),
+      'const errorMessage = error instanceof Error ? error.message : "Signup failed";',
+    );
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings.map((item: { text: string }) => item.text).sort()).toEqual([
+      "Enter {value0} again",
+      "Signup failed",
+      "Unsupported database",
+    ]);
+  });
   it("rejects a literal key whose placeholder name differs from the catalogue", () => {
     const { status, report } = audit(fixture("{count} Days"));
     expect(status).toBe(1);
     expect(report.findings).toContainEqual(expect.objectContaining({ kind: "missing-message", text: "{count} Days" }));
+  });
+  it("reports missing literal keys in conditional, String and nullish branches", () => {
+    const root = fixture();
+    writeFileSync(
+      path.join(root, "src/routes/(manage)/fixture.svelte"),
+      [
+        '{ $adminT(condition ? "{days} Days" : "Missing conditional", { days: 30 }) }',
+        '{ $adminT(String(condition ? "{days} Days" : "Missing String branch"), { days: 30 }) }',
+        '{ $adminT(String(message ?? (condition ? "{days} Days" : "Missing fallback")), { days: 30 }) }',
+        '{ $adminT(message || "Missing logical fallback") }',
+        "{ $adminT(ready && `Missing template`) }",
+      ].join("\n"),
+    );
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual(
+      [
+        "Missing conditional",
+        "Missing String branch",
+        "Missing fallback",
+        "Missing logical fallback",
+        "Missing template",
+      ].map((text, index) => ({
+        kind: "missing-message",
+        text,
+        file: "src/routes/(manage)/fixture.svelte",
+        line: index + 1,
+      })),
+    );
+  });
+  it("reports missing required placeholder arguments", () => {
+    const root = fixture();
+    writeFileSync(
+      path.join(root, "src/routes/(manage)/fixture.svelte"),
+      [
+        '{ $adminT("{days} Days") }',
+        '{ $adminT("{days} Days", { wrong: 30 }) }',
+        '{ $adminT("{days} Days", { days: undefined }) }',
+        '{ $adminT(condition ? "{days} Days" : "Eval error: {diagnostic}", { days: 30 }) }',
+        '{ $adminT(String(message ?? "Eval error: {diagnostic}"), {}) }',
+      ].join("\n"),
+    );
+    const { status, report } = audit(root);
+    expect(status).toBe(1);
+    expect(report.findings).toEqual(
+      [
+        { text: "{days} Days", missing: ["days"] },
+        { text: "{days} Days", missing: ["days"] },
+        { text: "{days} Days", missing: ["days"] },
+        { text: "Eval error: {diagnostic}", missing: ["diagnostic"] },
+        { text: "Eval error: {diagnostic}", missing: ["diagnostic"] },
+      ].map((item, index) => ({
+        kind: "missing-call-placeholder",
+        ...item,
+        file: "src/routes/(manage)/fixture.svelte",
+        line: index + 1,
+      })),
+    );
+  });
+  it("accepts shared, shorthand and dynamic placeholder arguments without guessing their keys", () => {
+    const root = fixture();
+    writeFileSync(
+      path.join(root, "src/routes/(manage)/fixture.svelte"),
+      [
+        '{ $adminT(condition ? "{days} Days" : "Eval error: {diagnostic}", { days, diagnostic, extra: value }) }',
+        '{ $adminT("{days} Days", { ["days"]: value }) }',
+        '{ $adminT("{days} Days", { days }) }',
+        '{ $adminT("{days} Days", values) }',
+        '{ $adminT("{days} Days", { ...values, extra: value }) }',
+        '{ $adminT("{days} Days", { [field]: value }) }',
+        '{ $adminT(String(message ?? ""), { unrelated: value }) }',
+      ].join("\n"),
+    );
+    const { status, report } = audit(root);
+    expect(status).toBe(0);
+    expect(report.findings).toEqual([]);
   });
   it("audits additional language files and rejects missing translations", () => {
     const root = fixture();

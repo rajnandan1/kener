@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { commands, page, userEvent } from "vitest/browser";
+import { marked } from "marked";
 import { render } from "vitest-browser-svelte";
 import Harness from "./AdminViews.harness.svelte";
 
@@ -11,6 +12,9 @@ declare module "vitest/browser" {
 }
 
 const requests: Array<{ action: string; data?: Record<string, unknown> }> = [];
+let publicDefault: string | null;
+let frenchEnabled: boolean;
+let monitorName: string;
 let alertLog:
   | {
       id: number;
@@ -22,6 +26,9 @@ let alertLog:
   | undefined;
 
 beforeEach(() => {
+  publicDefault = "pl";
+  frenchEnabled = true;
+  monitorName = "Save";
   requests.length = 0;
   alertLog = undefined;
   vi.stubGlobal(
@@ -33,12 +40,12 @@ beforeEach(() => {
       switch (body.action) {
         case "getAllSiteData":
           result = {
-            i18n: {
-              defaultLocale: "pl",
+            i18n: publicDefault && {
+              defaultLocale: publicDefault,
               locales: [
                 { code: "pl", selected: true },
                 { code: "en", selected: true },
-                { code: "fr", selected: true },
+                { code: "fr", selected: frenchEnabled },
               ],
             },
             dateAndTimeFormat: { datePlusTime: "PPp", dateOnly: "PP", timeOnly: "HH:mm" },
@@ -46,8 +53,14 @@ beforeEach(() => {
           };
           break;
         case "getMonitors":
-          result = body.data?.tag === "missing" ? [] : [{ id: 1, tag: "safe-tag", name: "Save", status: "ACTIVE" }];
+          result =
+            body.data?.tag === "missing" ? [] : [{ id: 1, tag: "safe-tag", name: monitorName, status: "ACTIVE" }];
           break;
+        case "createMaintenance":
+          // Capture the request without navigating away from the test.
+          result = { error: "Test response" };
+          break;
+        case "getTriggers":
         case "getPages":
           result = [];
           break;
@@ -99,6 +112,56 @@ describe("administrative language review regressions", () => {
     await expect.element(screen.getByText("Monitor not found", { exact: true })).toBeVisible();
     expect(requests.filter(({ action, data }) => action === "getMonitors" && data?.tag === "missing")).toHaveLength(1);
   });
+
+  it.each([
+    ["pl", "Cykliczne", "Strefa czasowa", "Brak", "Brak (powtarzaj w UTC)", "Zaplanuj prace serwisowe"],
+    ["cs", "Opakovaná", "Časové pásmo", "Žádné", "Žádné (opakovat podle UTC)", "Vytvořit údržbu"],
+    ["en", "Recurring", "Timezone", "None", "None (repeat in UTC)", "Create Maintenance"],
+  ])(
+    "finds the visible UTC option in %s and submits a null timezone",
+    async (locale, recurring, timezone, query, label, save) => {
+      const screen = await render(Harness, { view: "maintenance" });
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), locale);
+      await screen.getByRole("radio", { name: recurring }).click();
+      const picker = screen.getByLabelText(timezone, { exact: true });
+      await picker.click();
+      await expect.element(page.getByText("Asia/Tokyo", { exact: true })).toBeInTheDocument();
+      await userEvent.fill(document.querySelector<HTMLInputElement>('[data-slot="command-input"]')!, query);
+      await expect.element(page.getByText("Asia/Tokyo", { exact: true })).not.toBeInTheDocument();
+      await page.getByRole("option", { name: label, exact: true }).click();
+      await expect.element(picker).toHaveTextContent(label);
+      await userEvent.fill(document.querySelector<HTMLInputElement>("#title")!, "Test");
+      await screen.getByRole("button", { name: save, exact: true }).click();
+      expect(requests.find(({ action }) => action === "createMaintenance")?.data).toMatchObject({ timezone: null });
+    },
+  );
+
+  it.each([
+    [
+      "pl",
+      "Typ alertu",
+      "Dostępność",
+      "Próg poprawnych kontroli",
+      "Warunek alertu:",
+      "liczba ostatnich kontroli: 3 i 1",
+    ],
+    ["cs", "Typ upozornění", "DOSTUPNOST", "Práh úspěchu", "Upozornění se spustí", "počet posledních kontrol: 3 a 1"],
+  ])(
+    "keeps the uptime description localized while editing the threshold in %s",
+    async (locale, type, uptime, threshold, prefix, defaultWindows) => {
+      const screen = await render(Harness, { view: "alert-editor" });
+      await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), locale);
+      await screen.getByLabelText(type, { exact: true }).click();
+      await page.getByRole("option", { name: uptime, exact: true }).click();
+      const description = screen.getByText(prefix, { exact: false });
+      await expect.element(description).toHaveTextContent("99%");
+      await expect.element(description).toHaveTextContent(defaultWindows);
+      for (const value of ["1.5", "-1", "2"]) {
+        await screen.getByLabelText(threshold, { exact: true }).fill(value);
+        await expect.element(description).toHaveTextContent(value);
+      }
+    },
+  );
 
   describe("badge previews", () => {
     beforeEach(async () => {
@@ -155,7 +218,7 @@ describe("administrative language review regressions", () => {
       },
     );
 
-    it("uses the public default and explicit badge language for both snippets, preserving the monitor name", async () => {
+    async function renderGenerator() {
       const screen = await render(Harness, { view: "badges" });
       const choose = async (label: string, option: string) => {
         await screen.getByLabelText(label, { exact: true }).click();
@@ -168,24 +231,97 @@ describe("administrative language review regressions", () => {
           .toHaveValue(`<img src="${url}" alt="Save ${alt}" />`);
         await expect.element(screen.getByLabelText("Markdown", { exact: true })).toHaveValue(`![Save ${alt}](${url})`);
       };
-      await expect.element(screen.getByLabelText("Język", { exact: true })).toHaveTextContent("polski");
-      await choose("Monitor", "Save");
+      await choose("Monitor", monitorName);
+      const snippet = (label: string) =>
+        (screen.getByLabelText(label, { exact: true }).element() as HTMLInputElement).value;
+      const snippets = () => [snippet("HTML"), marked.parse(snippet("Markdown"), { async: false })];
+      return { screen, choose, expectSnippets, snippets };
+    }
+
+    it("preserves the selected badge language when switching the panel language", async () => {
+      const { screen, choose, expectSnippets } = await renderGenerator();
       await expectSnippets("status", "Status");
       await choose("Język", "angielski");
       await expectSnippets("status?locale=en", "Status");
       await choose("Język", "francuski");
-      await expectSnippets("status?locale=fr", "Statut");
       await userEvent.selectOptions(screen.getByRole("combobox", { name: "Język panelu" }), "en");
       await expect.element(screen.getByLabelText("Language", { exact: true })).toHaveTextContent("French");
       await expectSnippets("status?locale=fr", "Statut");
-      await choose("Badge Type", "Uptime");
-      await expectSnippets("uptime", "Uptime");
-      await choose("Badge Type", "Latency");
-      await expectSnippets("latency", "Latency");
-      await choose("Badge Type", "Status");
+    });
+
+    it.each([
+      ["Dostępność", "uptime", "Uptime"],
+      ["Opóźnienie", "latency", "Latency"],
+    ])("omits locale for %s and restores the pinned language on return", async (label, type, metric) => {
+      const { choose, expectSnippets } = await renderGenerator();
+      await choose("Język", "francuski");
+      await choose("Typ odznaki", label);
+      await expectSnippets(type, metric);
+      await choose("Typ odznaki", "Stan");
       await expectSnippets("status?locale=fr", "Statut");
-      await choose("Language", "Polish");
+    });
+
+    it("distinguishes choosing the current default explicitly from following it", async () => {
+      publicDefault = "fr";
+      const { screen, choose, expectSnippets } = await renderGenerator();
+      await expectSnippets("status", "Statut");
+      await choose("Język", "francuski");
+      await expectSnippets("status?locale=fr", "Statut");
+      publicDefault = "en";
+      await screen.getByRole("button", { name: "Odśwież podgląd" }).click();
+      await expectSnippets("status?locale=fr", "Statut");
+      await choose("Język", "Domyślny język strony (angielski)");
       await expectSnippets("status", "Status");
+    });
+
+    it.each(["removed", "disabled"])("drops a pin when the locale is %s on refresh", async (change) => {
+      const { screen, choose, expectSnippets } = await renderGenerator();
+      await choose("Język", "francuski");
+      await expectSnippets("status?locale=fr", "Statut");
+      if (change === "removed") publicDefault = null;
+      else frenchEnabled = false;
+      await screen.getByRole("button", { name: "Odśwież podgląd" }).click();
+      await expectSnippets("status", "Status");
+    });
+
+    it("shows failed settings refreshes and allows retry without losing the selection", async () => {
+      const { screen, choose, expectSnippets } = await renderGenerator();
+      await choose("Język", "francuski");
+      vi.mocked(fetch).mockResolvedValueOnce(new Response("{}", { status: 403 }));
+      const refresh = screen.getByRole("button", { name: "Odśwież podgląd" });
+      await refresh.click();
+      await expect.element(screen.getByRole("alert")).toHaveTextContent("Nie udało się wczytać danych witryny");
+      await refresh.click();
+      await expect.element(screen.getByRole("alert")).not.toBeInTheDocument();
+      await expectSnippets("status?locale=fr", "Statut");
+    });
+
+    it("uses the custom badge label and the public language in both snippets", async () => {
+      const { screen, choose, expectSnippets, snippets } = await renderGenerator();
+      await choose("Język", "francuski");
+      const input = screen.getByLabelText("Własna etykieta", { exact: true });
+      for (const label of ['  API "[EU]" & <CZ>  ', "   "]) {
+        await input.fill(label);
+        for (const html of snippets()) {
+          const image = new DOMParser().parseFromString(html, "text/html").querySelector("img")!;
+          expect(image.alt).toBe([label.trim(), "Statut"].filter(Boolean).join(" "));
+          expect(new URL(image.src).searchParams.get("label")).toBe(label);
+        }
+      }
+      await input.fill("");
+      await expectSnippets("status?locale=fr", "Statut");
+    });
+
+    it("preserves punctuation in a public monitor name when pasted into HTML or Markdown", async () => {
+      monitorName = 'API "North" ] [West] & <EU> *Český*';
+      const { snippets } = await renderGenerator();
+      expect(requests).toContainEqual({ action: "getMonitors", data: { status: "ACTIVE", is_hidden: "NO" } });
+      for (const html of snippets()) {
+        const parsed = new DOMParser().parseFromString(html, "text/html");
+        const image = parsed.querySelector("img");
+        expect(image?.alt).toBe(monitorName + " Status");
+        expect(image?.src).toBe(location.origin + "/badge/safe-tag/status");
+      }
     });
   });
 

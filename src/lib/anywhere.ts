@@ -64,6 +64,21 @@ export type DockerCheckType = (typeof DOCKER_CHECK_TYPES)[number];
 export const DOCKER_DEFAULT_TIMEOUT = 10 * 1000; // 10 seconds
 export const DOCKER_DEFAULT_SOCKET_PATH = "/var/run/docker.sock";
 
+// ---- SQL monitors -------------------------------------------------------
+
+/**
+ * The only `dbType` values of an SQL monitor: Knex client names whose driver is in package.json.
+ * `better-sqlite3` stays out: it opens any file on the server, Kener's own database included.
+ */
+export const SQL_DB_TYPES = ["pg", "mysql2"] as const;
+export type SqlDbType = (typeof SQL_DB_TYPES)[number];
+export const SQL_DB_TYPE_RULE = 'The dbType of an SQL monitor must be "pg" (PostgreSQL) or "mysql2" (MySQL or MariaDB)';
+
+/** Takes `unknown` because type_data is parsed JSON, so the value need not be a string. */
+export function IsSqlDbType(dbType: unknown): dbType is SqlDbType {
+  return (SQL_DB_TYPES as readonly unknown[]).includes(dbType);
+}
+
 // Outbound HTTP proxy for API/Prometheus monitors (type_data.proxy). Node silently ignores a
 // proxy URL whose scheme is not exactly `http://` or `https://` (uppercase included) and throws
 // ERR_PROXY_INVALID_CONFIG on a malformed authority, either way at check time rather than at

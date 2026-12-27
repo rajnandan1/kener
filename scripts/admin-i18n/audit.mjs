@@ -129,6 +129,32 @@ function technical(text) {
     /\.(?:svelte|js|ts)$/.test(text)
   );
 }
+function staticMessages(node) {
+  if (node?.type === "Literal" && typeof node.value === "string") return [node.value];
+  if (node?.type === "TemplateLiteral" && node.expressions.length === 0) return [node.quasis[0].value.cooked];
+  if (node?.type === "LogicalExpression" && node.operator === "&&") return staticMessages(node.right);
+  if (node?.type === "ConditionalExpression")
+    return [...staticMessages(node.consequent), ...staticMessages(node.alternate)];
+  if (node?.type === "LogicalExpression" && ["??", "||"].includes(node.operator))
+    return [...staticMessages(node.left), ...staticMessages(node.right)];
+  if (node?.type === "CallExpression" && node.callee?.name === "String" && node.arguments.length === 1)
+    return staticMessages(node.arguments[0]);
+  return [];
+}
+function parameterNames(node) {
+  if (!node) return new Set();
+  if (node?.type !== "ObjectExpression") return null;
+  const names = new Set();
+  for (const property of node.properties) {
+    // A spread or a computed dynamic key can provide any name.
+    if (property.type !== "Property") return null;
+    if (property.value.type === "Identifier" && property.value.name === "undefined") continue;
+    if (!property.computed && property.key.type === "Identifier") names.add(property.key.name);
+    else if (property.key.type === "Literal") names.add(property.key.value);
+    else return null;
+  }
+  return names;
+}
 function inspect(node, source, file, ancestors = []) {
   if (!node || typeof node !== "object") return;
   if (Array.isArray(node)) {
@@ -137,13 +163,16 @@ function inspect(node, source, file, ancestors = []) {
   }
   const line = () => source.slice(0, node.start).split("\n").length;
   const literal = (item) => item?.type === "Literal" && typeof item.value === "string";
-  if (
-    node.type === "CallExpression" &&
-    node.callee?.type === "Identifier" &&
-    node.callee.name === "$adminT" &&
-    literal(node.arguments[0])
-  ) {
-    checkMessage(node.arguments[0].value, file, "translation-call", line());
+  if (node.type === "CallExpression" && node.callee?.type === "Identifier" && node.callee.name === "$adminT") {
+    const parameters = parameterNames(node.arguments[1]);
+    for (const text of new Set(staticMessages(node.arguments[0]))) {
+      if (!normalize(text)) continue;
+      checkMessage(text, file, "translation-call", line());
+      if (parameters && exactKeys.has(normalize(text))) {
+        const missing = [...new Set(tokens(text))].filter((name) => !parameters.has(name));
+        if (missing.length) findings.push({ kind: "missing-call-placeholder", text, missing, file, line: line() });
+      }
+    }
   }
   if (
     node.type === "Property" &&

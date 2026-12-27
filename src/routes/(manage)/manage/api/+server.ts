@@ -57,6 +57,8 @@ import {
 } from "$lib/server/controllers/controller.js";
 
 import { ListDockerContainers } from "$lib/server/controllers/dockerController.js";
+import { StoredSecretError } from "$lib/server/storedSecrets.js";
+import { SqlDbTypeError } from "$lib/server/db/repositories/monitors.js";
 import { GetNowTimestampUTC } from "$lib/server/tool.js";
 import {
   CreatePage,
@@ -738,7 +740,8 @@ export async function POST({ request, cookies }) {
     console.log(error);
     const message = error instanceof Error ? error.message : String(error);
     resp = { error: message };
-    return json(resp, { status: 500 });
+    const isBadRequest = error instanceof StoredSecretError || error instanceof SqlDbTypeError;
+    return json(resp, { status: isBadRequest ? 400 : 500 });
   }
   return json(resp, { status: 200 });
 }

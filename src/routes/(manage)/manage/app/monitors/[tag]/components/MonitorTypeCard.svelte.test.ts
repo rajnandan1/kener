@@ -93,3 +93,71 @@ describe("heartbeat Save button", () => {
     await expect.element(save).toBeDisabled();
   });
 });
+
+describe("masked URL Save button", () => {
+  it.each([
+    ["API", "#api-url", { timeout: 10000 }],
+    ["PROMETHEUS", "#prom-url", { query: "up" }],
+  ] as const)("saves a %s monitor whose stored URL shows only the mask", async (monitor_type, id, rest) => {
+    const typeData = $state({ url: "********", ...rest });
+    const screen = await render(MonitorTypeCard, {
+      monitor: { id: 1, tag: "url-mon", monitor_type } as MonitorRecord,
+      typeData,
+      availableMonitors: [],
+      dockerDefaults: {} as DockerConnectionDefaults,
+    });
+    const save = screen.getByRole("button", { name: "Save Monitor Type Settings" });
+
+    await expect.element(save).toBeEnabled();
+    await type(screen.container.querySelector<HTMLInputElement>(id)!, "not a url");
+    await expect.element(save).toBeDisabled();
+  });
+});
+
+describe("SQL database type", () => {
+  const sqlCard = async (dbType: string) => {
+    const typeData = $state({ dbType, connectionString: "********", query: "SELECT 1", timeout: 5000 });
+    const screen = await render(MonitorTypeCard, {
+      monitor: { id: 1, tag: "sql-mon", monitor_type: "SQL" } as MonitorRecord,
+      typeData,
+      availableMonitors: [],
+      dockerDefaults: {} as DockerConnectionDefaults,
+    });
+    const trigger = screen.container.querySelector<HTMLElement>("#sql-dbtype")!;
+    const save = screen.getByRole("button", { name: "Save Monitor Type Settings" });
+    return { screen, typeData, trigger, save };
+  };
+
+  it("names a saved type that Kener does not support, and saves after a supported one is selected", async () => {
+    const { screen, typeData, trigger, save } = await sqlCard("mssql");
+
+    expect(trigger.textContent).toContain("mssql (not supported)");
+    await expect.element(screen.getByText("Kener cannot check this database type.")).toBeVisible();
+    await expect.element(save).toBeDisabled();
+
+    await screen.getByLabelText("Database Type").click();
+    await expect.element(screen.getByRole("option", { name: "PostgreSQL" })).toBeVisible();
+    expect(
+      screen
+        .getByRole("option")
+        .elements()
+        .map((option) => option.textContent?.trim()),
+    ).toEqual(["PostgreSQL", "MySQL"]);
+    await screen.getByRole("option", { name: "PostgreSQL" }).click();
+
+    expect(typeData.dbType).toBe("pg");
+    expect(trigger.textContent).toContain("PostgreSQL");
+    await expect.element(save).toBeEnabled();
+  });
+
+  it.each([
+    ["pg", "PostgreSQL"],
+    ["mysql2", "MySQL"],
+  ])("shows %s as %s and lets it be saved", async (dbType, label) => {
+    const { screen, trigger, save } = await sqlCard(dbType);
+
+    expect(trigger.textContent?.trim()).toBe(label);
+    await expect.element(screen.getByText(`Connection String for ${label}`)).toBeVisible();
+    await expect.element(save).toBeEnabled();
+  });
+});

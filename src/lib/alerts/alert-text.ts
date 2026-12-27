@@ -56,7 +56,7 @@ export function getAlertText({
   }
 
   if (alert_for === GC.UPTIME) {
-    return `Alert when uptime falls below ${value}% for ${thresholdValue} checks. Resolve after ${resolveThreshold} check(s) above threshold.`;
+    return `Alert when the uptime of the last ${thresholdValue} check(s) is below ${value}%. Resolve when the uptime of the last ${thresholdValue} and of the last ${resolveThreshold} check(s) is at least ${value}%.`;
   }
 
   return "";

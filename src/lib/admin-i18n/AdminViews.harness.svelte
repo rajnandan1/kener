@@ -4,6 +4,8 @@
   import LanguageSwitcher from "./LanguageSwitcher.svelte";
   import Internationalization from "../../routes/(manage)/manage/app/internationalization/+page.svelte";
   import Monitor from "../../routes/(manage)/manage/app/monitors/[tag]/+page.svelte";
+  import Maintenance from "../../routes/(manage)/manage/app/maintenances/[id]/+page.svelte";
+  import AlertEditor from "../../routes/(manage)/manage/app/alerts/[alert_config_id]/+page.svelte";
   import Badges from "../../routes/(manage)/manage/app/badges/+page.svelte";
   import AlertLogs from "../../routes/(manage)/manage/app/alerts/logs/[alert_config_id]/+page.svelte";
   import Oidc from "../../routes/(manage)/manage/app/oidc/+page.svelte";
@@ -15,8 +17,20 @@
 
   let {
     view
-  }: { view: "internationalization" | "alert-logs" | "oidc" | "danger" | "provider" | "badges" | "missing-monitor" } =
-    $props();
+  }: {
+    view:
+      | "internationalization"
+      | "alert-logs"
+      | "oidc"
+      | "danger"
+      | "provider"
+      | "badges"
+      | "missing-monitor"
+      | "maintenance"
+      | "alert-editor";
+  } = $props();
+  const alertEditorData = { alert_config_id: "new" } as ComponentProps<typeof AlertEditor>["data"];
+  const maintenanceData = {} as ComponentProps<typeof Maintenance>["data"];
   const monitorData = {} as ComponentProps<typeof Monitor>["data"];
   const alertLogData = { alert_config_id: "1" } as ComponentProps<typeof AlertLogs>["data"];
   createAdminI18n("pl");
@@ -28,6 +42,14 @@
 {:else if view === "missing-monitor"}
   <Tooltip.Provider>
     <Monitor params={{ tag: "missing" }} data={monitorData} form={null} />
+  </Tooltip.Provider>
+{:else if view === "maintenance"}
+  <Tooltip.Provider>
+    <Maintenance params={{ id: "new" }} data={maintenanceData} />
+  </Tooltip.Provider>
+{:else if view === "alert-editor"}
+  <Tooltip.Provider>
+    <AlertEditor data={alertEditorData} />
   </Tooltip.Provider>
 {:else if view === "badges"}
   <Badges />

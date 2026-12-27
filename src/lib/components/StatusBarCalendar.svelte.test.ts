@@ -119,6 +119,7 @@ const DAYS: [string, Partial<TimestampStatusCount>, string][] = [
 
 describe("StatusBarCalendar bar color", () => {
   afterEach(() => {
+    vi.unstubAllGlobals();
     delete page.data.barStyle;
   });
 
@@ -148,6 +149,8 @@ describe("StatusBarCalendar bar color", () => {
   it.each(DAYS.map(([name, counts]) => [name, counts] as const))(
     "records the worst status of a clicked day: %s",
     async (name, counts) => {
+      // Opening the day also requests the popup data. Only the tracking event is under test here.
+      vi.stubGlobal("fetch", async () => new Response(null, { status: 500 }));
       const expected = {
         "up only": "UP",
         "1 minute down in 1440": "DOWN",

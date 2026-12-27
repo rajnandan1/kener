@@ -28,11 +28,12 @@
   let loading = $state(true);
 
   const languageNames = $derived(new Intl.DisplayNames([$adminLocale], { type: "language" }));
-  function displayLanguage(language: { code: string; name: string }): string {
+  function displayLanguage(code: string): string {
+    const language = activatedLocales.find((item) => item.code === code) ?? { code, name: code };
     try {
-      const code = language.code === "dk" ? "da" : language.code;
-      const name = languageNames.of(code);
-      return name && name.toLowerCase() !== code.toLowerCase() ? name : language.name;
+      const normalized = code === "dk" ? "da" : code;
+      const name = languageNames.of(normalized);
+      return name && name.toLowerCase() !== normalized.toLowerCase() ? name : language.name;
     } catch {
       return language.name;
     }
@@ -52,7 +53,15 @@
     locale: ""
   });
 
+  // An empty selection follows the site. A named language always belongs in the URL,
+  // even when it happens to be the default today.
+  const followSite = "site-default";
   const statusLocale = $derived(badgeConfig.locale || defaultLocale);
+  const defaultLabel = $derived(
+    $adminT("Site default ({language})", {
+      language: displayLanguage(defaultLocale)
+    })
+  );
 
   // Preview state
   let previewKey = $state(0);
@@ -115,25 +124,30 @@
         : badgeConfig.badgeType === "uptime"
           ? "Uptime"
           : "Latency";
-    return monitor ? `${monitor.name} ${typeLabel}` : typeLabel;
+    const label = (badgeConfig.label || monitor?.name || "").trim();
+    return label ? `${label} ${typeLabel}` : typeLabel;
   });
-  const markdownSnippet = $derived(badgeUrl ? `![${badgeAlt}](${badgeUrl})` : "");
-  const htmlSnippet = $derived(badgeUrl ? `<img src="${badgeUrl}" alt="${badgeAlt}" />` : "");
+  // These are snippets to paste into other documents. Keep names literal in both syntaxes.
+  function escapeAttribute(value: string) {
+    return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+  }
+  const markdownAlt = $derived(badgeAlt.replace(/[\\[\]*_`~<>&"]/g, (c) => `&#${c.charCodeAt(0)};`));
+  const markdownSnippet = $derived(badgeUrl ? `![${markdownAlt}](${badgeUrl})` : "");
+  const htmlSnippet = $derived(
+    badgeUrl ? `<img src="${escapeAttribute(badgeUrl)}" alt="${escapeAttribute(badgeAlt)}" />` : ""
+  );
 
   async function fetchMonitors() {
     try {
       const response = await fetch(clientResolver(resolve, "/manage/api"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "getMonitors", data: { status: "ACTIVE" } })
+        body: JSON.stringify({ action: "getMonitors", data: { status: "ACTIVE", is_hidden: "NO" } })
       });
       const result = await response.json();
-      if (!result.error) {
+      if (response.ok && Array.isArray(result)) {
         monitors = result;
-        // Set default tag to first monitor or "_" for all
-        if (monitors.length > 0) {
-          badgeConfig.tag = "_";
-        }
+        badgeConfig.tag = "_";
       }
     } catch {
       // Ignore errors
@@ -143,8 +157,20 @@
   let domain = $state("");
   let protocol = $state("");
 
-  function refreshPreview() {
-    previewKey++;
+  let refreshing = $state(false);
+  let localeError = $state(false);
+  async function refreshPreview() {
+    if (refreshing) return;
+    refreshing = true;
+    try {
+      if (badgeConfig.badgeType === "status") {
+        await fetchActivatedLocales();
+        if (localeError) return;
+      }
+      previewKey++;
+    } finally {
+      refreshing = false;
+    }
   }
 
   async function fetchActivatedLocales() {
@@ -154,18 +180,18 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action: "getAllSiteData" })
       });
-      const result = await response.json();
-      if (!result.error && result.i18n) {
-        defaultLocale = result.i18n.defaultLocale || "en";
-        const selectedCodes = new Set(
-          (result.i18n.locales ?? [])
-            .filter((l: { selected: boolean }) => l.selected)
-            .map((l: { code: string }) => l.code)
-        );
-        activatedLocales = availableLocalesList.filter((l) => selectedCodes.has(l.code));
+      const result: Partial<SiteDataTransformed> & { error?: string } = await response.json();
+      if (!response.ok || result.error) {
+        localeError = true;
+        return;
       }
+      const selectedCodes = new Set(result.i18n?.locales?.filter((item) => item.selected).map((item) => item.code));
+      defaultLocale = result.i18n?.defaultLocale || "en";
+      activatedLocales = availableLocalesList.filter((item) => selectedCodes.has(item.code));
+      if (!selectedCodes.has(badgeConfig.locale)) badgeConfig.locale = "";
+      localeError = false;
     } catch {
-      // Ignore errors
+      localeError = true;
     }
   }
 
@@ -260,27 +286,29 @@
                   <Label for="badge-locale">{$adminT("Language")}</Label>
                   <Select.Root
                     type="single"
-                    value={statusLocale}
+                    value={badgeConfig.locale || followSite}
                     onValueChange={(v) => {
-                      if (v) badgeConfig.locale = v === defaultLocale ? "" : v;
+                      if (v) badgeConfig.locale = v === followSite ? "" : v;
                     }}
                   >
                     <Select.Trigger id="badge-locale" class="w-full">
-                      {displayLanguage({
-                        code: statusLocale,
-                        name: activatedLocales.find((l) => l.code === statusLocale)?.name || statusLocale
-                      })}
+                      {badgeConfig.locale ? displayLanguage(badgeConfig.locale) : defaultLabel}
                     </Select.Trigger>
                     <Select.Content>
+                      <Select.Item value={followSite}>{defaultLabel}</Select.Item>
                       {#each activatedLocales as locale (locale.code)}
-                        <Select.Item value={locale.code}>{displayLanguage(locale)}</Select.Item>
+                        <Select.Item value={locale.code}>{displayLanguage(locale.code)}</Select.Item>
                       {/each}
                     </Select.Content>
                   </Select.Root>
                   <p class="text-muted-foreground text-xs">
-                    {$adminT("Status text will be shown in the selected language")}
+                    {$adminT("Choose a language to keep it in the badge URL, or follow the site default.")}
                   </p>
                 </div>
+              {/if}
+
+              {#if badgeConfig.badgeType === "status" && localeError}
+                <p role="alert">{$adminT("Failed to load site data")}</p>
               {/if}
 
               <!-- Duration (only for uptime/latency) -->
@@ -414,7 +442,7 @@
                       variant="ghost"
                       size="icon-sm"
                       onclick={refreshPreview}
-                      disabled={!badgeConfig.tag}
+                      disabled={!badgeConfig.tag || refreshing}
                     >
                       <RefreshCwIcon class="size-4" />
                     </Button>

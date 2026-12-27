@@ -1,13 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createRawSnippet } from "svelte";
 import { render } from "vitest-browser-svelte";
-import { page as browserPage } from "vitest/browser";
+import { page as browserPage, userEvent } from "vitest/browser";
 import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
 import { timezone } from "$lib/stores/timezone";
 import GroupMonitorPopover from "./GroupMonitorPopover.svelte";
 
 const { requestMonitorBar } = vi.hoisted(() => ({ requestMonitorBar: vi.fn() }));
 vi.mock("$lib/client/monitor-bar-client", () => ({ requestMonitorBar, clearMonitorBarCache: vi.fn() }));
+// Replaces the shared stub so that a test can sign a viewer in.
+const { page } = vi.hoisted(() => ({
+  page: { data: {} as Record<string, unknown>, url: new URL("http://localhost/status/team?days=30&tz=UTC") },
+}));
+vi.mock("$app/state", () => ({ page }));
 
 const barFor = (tag: string) =>
   ({
@@ -28,6 +33,7 @@ const props = { tags: ["api", "db"], days: 7, endOfDayTodayAtTz: 1768478400, chi
 
 describe("GroupMonitorPopover", () => {
   beforeEach(() => {
+    page.data = { loggedInUser: null, dateAndTimeFormat: { dateOnly: "yyyy-MM-dd", timeOnly: "HH:mm" } };
     requestMonitorBar.mockReset();
     requestMonitorBar.mockImplementation((tag: string) => Promise.resolve(barFor(tag)));
   });
@@ -98,6 +104,41 @@ describe("GroupMonitorPopover", () => {
     expect(screen.container.querySelector("canvas") !== null).toBe(hasBars);
   });
 
+  it("shows hidden members as one sign-in row and never requests them", async () => {
+    const screen = await render(GroupMonitorPopover, { ...props, tags: ["api"], hiddenCount: 2, display: "INLINE" });
+
+    await screen.getByRole("button", { name: "Included Monitors" }).click();
+
+    await expect.element(screen.getByText("Member api")).toBeInTheDocument();
+    // Component tests load no translations, so $t returns the key text.
+    await expect.element(screen.getByTestId("group-hidden-members")).toHaveTextContent("Private monitors (%count)");
+    await expect
+      .element(screen.getByRole("link", { name: "Sign in to see them." }))
+      .toHaveAttribute("href", "/account/signin?next=%2Fstatus%2Fteam%3Fdays%3D30%26tz%3DUTC");
+    await expect.element(screen.getByText(/Failed to load monitor/)).not.toBeInTheDocument();
+    expect(requestMonitorBar).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the hidden row without a sign-in link to a signed-in viewer", async () => {
+    page.data.loggedInUser = { id: 1 };
+    const screen = await render(GroupMonitorPopover, { ...props, tags: [], hiddenCount: 2, display: "INLINE" });
+
+    await screen.getByRole("button", { name: "Included Monitors" }).click();
+
+    await expect.element(screen.getByTestId("group-hidden-members")).toHaveTextContent("Private monitors (%count)");
+    await expect.element(screen.getByRole("link", { name: "Sign in to see them." })).not.toBeInTheDocument();
+  });
+
+  it("shows only the sign-in row when every member is hidden", async () => {
+    const screen = await render(GroupMonitorPopover, { ...props, tags: [], hiddenCount: 3, display: "INLINE" });
+
+    await screen.getByRole("button", { name: "Included Monitors" }).click();
+
+    await expect.element(screen.getByTestId("group-hidden-members")).toBeInTheDocument();
+    await expect.element(screen.getByText("No monitors available.")).not.toBeInTheDocument();
+    expect(requestMonitorBar).not.toHaveBeenCalled();
+  });
+
   it("opens the members in a drawer when no display is set", async () => {
     const screen = await render(GroupMonitorPopover, props);
 
@@ -106,5 +147,19 @@ describe("GroupMonitorPopover", () => {
     const drawer = browserPage.getByRole("dialog");
     await expect.element(drawer.getByText("Member api")).toBeInTheDocument();
     await expect.element(drawer.getByText("Member db")).toBeInTheDocument();
+  });
+
+  it("closes and reopens the drawer when a member has the tag constructor", async () => {
+    const screen = await render(GroupMonitorPopover, { ...props, tags: ["constructor"] });
+    const button = screen.getByRole("button", { name: "Included Monitors" });
+    const drawer = browserPage.getByRole("dialog");
+
+    await button.click();
+    await expect.element(drawer.getByText("Member constructor")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await expect.element(drawer).not.toBeInTheDocument();
+
+    await button.click();
+    await expect.element(drawer.getByText("Member constructor")).toBeInTheDocument();
   });
 });

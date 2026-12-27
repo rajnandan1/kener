@@ -102,7 +102,10 @@
     });
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({}));
-      throw new Error((errorData as Record<string, string>).error || `Request failed with status ${response.status}`);
+      throw new Error(
+        (errorData as Record<string, string>).error ||
+          $adminT("Request failed with status {status}", { status: response.status })
+      );
     }
     return await response.json();
   }
@@ -140,8 +143,8 @@
       } else {
         toast.success($adminT("OIDC settings saved"));
       }
-    } catch {
-      toast.error($adminT("Failed to save OIDC settings"));
+    } catch (e) {
+      toast.error($adminT(e instanceof Error ? e.message : "Failed to save OIDC settings"));
     } finally {
       saving = false;
     }

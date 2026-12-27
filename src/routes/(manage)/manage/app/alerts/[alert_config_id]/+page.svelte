@@ -414,13 +414,21 @@
           <div class="flex flex-col gap-2">
             <Label for="failure-threshold">{$adminT("Failure Threshold")}</Label>
             <Input id="failure-threshold" type="number" min="1" bind:value={form.failure_threshold} />
-            <p class="text-muted-foreground text-xs">{$adminT("Consecutive failures before alert")}</p>
+            <p class="text-muted-foreground text-xs">
+              {form.alert_for === GC.UPTIME
+                ? $adminT("Number of latest checks whose uptime triggers the alert")
+                : $adminT("Consecutive failures before alert")}
+            </p>
           </div>
 
           <div class="flex flex-col gap-2">
             <Label for="success-threshold">{$adminT("Success Threshold")}</Label>
             <Input id="success-threshold" type="number" min="1" bind:value={form.success_threshold} />
-            <p class="text-muted-foreground text-xs">{$adminT("Consecutive successes to resolve")}</p>
+            <p class="text-muted-foreground text-xs">
+              {form.alert_for === GC.UPTIME
+                ? $adminT("Number of latest checks whose uptime must also be back to resolve")
+                : $adminT("Consecutive successes to resolve")}
+            </p>
           </div>
         </div>
 

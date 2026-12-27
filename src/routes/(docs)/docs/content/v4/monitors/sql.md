@@ -3,13 +3,13 @@ title: SQL Monitor
 description: Monitor database connectivity by running SQL queries
 ---
 
-SQL monitors open a DB connection with Knex, execute your query, and mark status by success/failure.
+SQL monitors connect to a PostgreSQL, MySQL, or MariaDB database, execute your query, and mark status by success/failure.
 
 ## Minimum setup {#minimum-setup}
 
 Set:
 
-- `dbType`
+- `dbType`: `pg` for PostgreSQL, or `mysql2` for MySQL and MariaDB
 - `connectionString`
 - `query` (default `SELECT 1`)
 - `timeout` (default `5000` ms)
@@ -19,18 +19,21 @@ Set:
 - Successful query within timeout → **UP**
 - Query timeout → **DOWN** (`type: TIMEOUT`)
 - Connection/query error → **DOWN** (`type: ERROR`)
+- Any other `dbType` → **DOWN** (`type: ERROR`). Kener opens no connection and does not run the query.
 
 ## Configuration fields {#configuration-fields}
 
-| Field              | Type                                   | Default    | Notes                         |
-| :----------------- | :------------------------------------- | :--------- | :---------------------------- |
-| `dbType`           | `pg\|mysql2\|mssql\|oracledb\|sqlite3` | `pg`       | Runtime supports these values |
-| `connectionString` | `string`                               | —          | Required                      |
-| `query`            | `string`                               | `SELECT 1` | Required                      |
-| `timeout`          | `number`                               | `5000`     | Required                      |
+| Field              | Type         | Default    | Notes                                                                   |
+| :----------------- | :----------- | :--------- | :---------------------------------------------------------------------- |
+| `dbType`           | `pg\|mysql2` | —          | Required. The form selects `pg`. Kener does not accept any other value. |
+| `connectionString` | `string`     | —          | Required                                                                |
+| `query`            | `string`     | `SELECT 1` | Required                                                                |
+| `timeout`          | `number`     | `5000`     | Required                                                                |
 
 > [!IMPORTANT]
 > Current monitor form validation requires the connection string to start with `postgresql://` or `mysql://`.
+
+A save that creates or clones an SQL monitor with another `dbType`, or changes to one, returns `400`. A monitor that an older version saved with another `dbType` can still be paused, hidden, and renamed.
 
 ## Example {#example}
 
@@ -52,4 +55,5 @@ Set:
 
 - **Timeout**: increase timeout or optimize query/network path
 - **Auth/connection errors**: verify driver type + connection string + credentials
+- **The dbType of an SQL monitor must be…**: the monitor was saved with a database type that Kener does not support. Open the monitor, select PostgreSQL or MySQL, and save. If the database is a different one, pause or delete the monitor
 - **Permission errors**: use a monitor user with minimum required read access

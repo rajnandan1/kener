@@ -1,3 +1,4 @@
+import { HEARTBEAT_SECRET_RULE } from "$lib/anywhere";
 import english from "./en.json";
 import { diagnosticFields, expandedMessages } from "./expanded-messages";
 import { getAdminLanguage, isAdminLocale, type AdminLocale } from "./languages";
@@ -75,9 +76,15 @@ function translateSingle(locale: AdminLocale, message: string, values: AdminMess
       const match = message.match(pattern.expression);
       if (!match) continue;
       const extracted: AdminMessageValues = {};
-      pattern.names.forEach((name, index) => {
-        extracted[name] = match[index + 1];
-      });
+      // Repeated fields in Kener's uptime description must agree. Keep unrelated text intact.
+      for (const [index, name] of pattern.names.entries()) {
+        const value = match[index + 1];
+        if (Object.hasOwn(extracted, name) && extracted[name] !== value) return message;
+        extracted[name] = value;
+      }
+      if (pattern.message === "Heartbeat secret breaks the rule. {value0}" && match[1] === HEARTBEAT_SECRET_RULE) {
+        extracted.value0 = translateSingle(locale, match[1]);
+      }
       return interpolate(dictionary[pattern.message] ?? pattern.message, extracted);
     }
   }

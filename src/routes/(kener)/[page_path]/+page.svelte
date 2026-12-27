@@ -17,6 +17,7 @@
   import { SveltePurify } from "@humanspeak/svelte-purify";
   import type { PageMonitorLayoutStyle } from "$lib/types/api";
   import GC from "$lib/global-constants.js";
+  import { OwnValue } from "$lib/clientTools";
 
   let { data } = $props();
   let pageSettings = $derived(data.pageDetails.page_settings);
@@ -219,12 +220,13 @@
               >
                 <MonitorBar
                   {tag}
-                  prefetchedData={monitorBarDataByTag[tag]}
-                  prefetchedError={monitorBarErrorByTag[tag]}
+                  prefetchedData={OwnValue(monitorBarDataByTag, tag)}
+                  prefetchedError={OwnValue(monitorBarErrorByTag, tag)}
                   days={barCount}
                   {endOfDayTodayAtTz}
-                  groupChildTags={data.monitorGroupMembersByTag?.[tag] || []}
-                  groupMemberDisplay={data.monitorGroupMemberDisplayByTag?.[tag]}
+                  groupChildTags={OwnValue(data.monitorGroupMembersByTag, tag) || []}
+                  groupHiddenCount={OwnValue(data.monitorGroupHiddenCountByTag, tag) || 0}
+                  groupMemberDisplay={OwnValue(data.monitorGroupMemberDisplayByTag, tag)}
                   compact={isCompact}
                   grid={viewType === "compact-grid" || viewType === "default-grid"}
                 />

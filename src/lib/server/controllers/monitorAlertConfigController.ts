@@ -439,40 +439,35 @@ function validateAlertStatus(value: string): asserts value is MonitorAlertStatus
 }
 
 /**
- * Create a new triggered alert for a config
+ * Create a new triggered alert for a config and monitor, unless they have an active one or one with an id above
+ * `latestAlertId`. Returns undefined when it created nothing.
  */
 export async function CreateMonitorAlertV2(
   configId: number,
-  monitorTag?: string | null,
-  incidentId?: number | null,
-): Promise<MonitorAlertV2Record> {
+  monitorTag: string,
+  latestAlertId: number,
+): Promise<MonitorAlertV2Record | undefined> {
   // Check if config exists
   const config = await db.getMonitorAlertConfigById(configId);
   if (!config) {
     throw new Error(`Monitor alert config with id '${configId}' not found`);
   }
 
-  // Check if incident exists if provided
-  if (incidentId) {
-    const incident = await db.getIncidentById(incidentId);
-    if (!incident) {
-      throw new Error(`Incident with id '${incidentId}' not found`);
-    }
-  }
-
   const insertData: MonitorAlertV2Insert = {
     config_id: configId,
-    monitor_tag: monitorTag || null,
-    incident_id: incidentId || null,
+    monitor_tag: monitorTag,
     alert_status: "TRIGGERED",
   };
 
-  const result = await db.insertMonitorAlertV2(insertData);
-  if (!result) {
-    throw new Error("Failed to retrieve created monitor alert");
-  }
+  return await db.insertMonitorAlertV2(insertData, latestAlertId);
+}
 
-  return result;
+/**
+ * Resolve an active alert. Returns undefined when it is not active: only one of several parallel calls gets the alert.
+ */
+export async function ResolveMonitorAlertV2(id: number): Promise<MonitorAlertV2Record | undefined> {
+  if (!(await db.updateMonitorAlertV2Status(id, "RESOLVED", "TRIGGERED"))) return undefined;
+  return await db.getMonitorAlertV2ById(id);
 }
 
 /**

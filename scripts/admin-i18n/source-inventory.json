@@ -1,9 +1,9 @@
 {
   "upstream": {
-    "version": "4.3.3",
-    "tag": "v4.3.3",
-    "commit": "6b9bd38d32ffc52f32d7b330784a6640ea2e22ea",
-    "checkedAt": "2026-12-25"
+    "version": "4.3.6",
+    "tag": "v4.3.6",
+    "commit": "806692660fe3d25f8277d403b965dc0180dea825",
+    "checkedAt": "2026-12-27"
   },
   "messages": {
     "-----BEGIN CERTIFICATE----- or $DOCKER_TLS_CA": [
@@ -7920,12 +7920,6 @@
         "kind": "text"
       }
     ],
-    "On each scheduled run, reuse the last manual status (created using the API) so this monitor keeps that state in status history, uptime, and alert evaluation until you change it.": [
-      {
-        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-none.svelte",
-        "kind": "text"
-      }
-    ],
     "On every OIDC login": [
       {
         "file": "src/routes/(manage)/manage/app/oidc/+page.svelte",
@@ -10511,12 +10505,6 @@
     "Status recorded when the query returns no data.": [
       {
         "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-prometheus.svelte",
-        "kind": "text"
-      }
-    ],
-    "Status text will be shown in the selected language": [
-      {
-        "file": "src/routes/(manage)/manage/app/badges/+page.svelte",
         "kind": "text"
       }
     ],
@@ -16738,14 +16726,6 @@
         "values": ["value", "thresholdValue", "resolveThreshold"]
       }
     ],
-    "Alert when uptime falls below {value0}% for {value1} checks. Resolve after {value2} check(s) above threshold.": [
-      {
-        "file": "src/lib/alerts/alert-text.ts",
-        "line": 59,
-        "category": "alert-description",
-        "values": ["value", "thresholdValue", "resolveThreshold"]
-      }
-    ],
     "Administrator": [
       {
         "file": "seeds/roles.ts",
@@ -17782,6 +17762,126 @@
       {
         "file": "src/lib/server/controllers/userController.ts",
         "kind": "error"
+      }
+    ],
+    "Request failed with status {status}": [
+      {
+        "file": "src/routes/(manage)/manage/app/oidc/+page.svelte",
+        "kind": "translation-call"
+      }
+    ],
+    "{dbType} (not supported)": [
+      {
+        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-sql.svelte",
+        "kind": "translation-call"
+      }
+    ],
+    "Kener cannot check this database type. Select PostgreSQL or MySQL, or delete the monitor.": [
+      {
+        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-sql.svelte",
+        "kind": "translation-call"
+      }
+    ],
+    "Connection String": [
+      {
+        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-sql.svelte",
+        "kind": "translation-call"
+      }
+    ],
+    "On each scheduled run, reuse the last manual status (created using the API) so this monitor keeps that state in status history, uptime, and alert evaluation until you change it. Scheduled runs copy a future status from its minute on, unless an incident or a maintenance takes that minute. A manual status that a default or check status replaced does not come back. A status sent with the API for one past minute also replaces the minutes after it, up to your next manual write. Minutes with an incident or a maintenance do not change. A range write does not replace the minutes after it, but if it is the newest manual status, scheduled runs copy its last minute.": [
+      {
+        "file": "src/routes/(manage)/manage/app/monitors/[tag]/types/monitor-none.svelte",
+        "kind": "translation-call"
+      }
+    ],
+    "Choose a language to keep it in the badge URL, or follow the site default.": [
+      {
+        "file": "src/routes/(manage)/manage/app/badges/+page.svelte",
+        "kind": "translation-call"
+      }
+    ],
+    "Site default ({language})": [
+      {
+        "file": "src/routes/(manage)/manage/app/badges/+page.svelte",
+        "kind": "translation-call"
+      }
+    ],
+    "Number of latest checks whose uptime triggers the alert": [
+      {
+        "file": "src/routes/(manage)/manage/app/alerts/[alert_config_id]/+page.svelte",
+        "kind": "translation-call"
+      }
+    ],
+    "Number of latest checks whose uptime must also be back to resolve": [
+      {
+        "file": "src/routes/(manage)/manage/app/alerts/[alert_config_id]/+page.svelte",
+        "kind": "translation-call"
+      }
+    ],
+    "The dbType of an SQL monitor must be \"pg\" (PostgreSQL) or \"mysql2\" (MySQL or MariaDB)": [
+      {
+        "file": "src/lib/anywhere.ts",
+        "kind": "validation-rule"
+      }
+    ],
+    "Use at least {value0} characters from A-Z a-z 0-9 . _ ~ -": [
+      {
+        "file": "src/lib/anywhere.ts",
+        "kind": "validation-rule"
+      }
+    ],
+    "Send these values again: {value0}. A masked value is kept only while its destination stays as saved.": [
+      {
+        "file": "src/lib/server/storedSecrets.ts",
+        "kind": "error"
+      }
+    ],
+    "Status set by manual maintenance": [
+      {
+        "file": "src/lib/server/queues/monitorExecuteQueue.ts",
+        "kind": "display-property"
+      }
+    ],
+    "Status set by manual incident": [
+      {
+        "file": "src/lib/server/queues/monitorExecuteQueue.ts",
+        "kind": "display-property"
+      }
+    ],
+    "Status held during grace period": [
+      {
+        "file": "src/lib/server/queues/monitorExecuteQueue.ts",
+        "kind": "error"
+      }
+    ],
+    "Default status applied": [
+      {
+        "file": "src/lib/server/queues/monitorExecuteQueue.ts",
+        "kind": "error"
+      }
+    ],
+    "User created, but the invitation email was not sent. Open the user and select Resend Invitation.": [
+      {
+        "file": "src/lib/server/controllers/userController.ts",
+        "kind": "error"
+      }
+    ],
+    "INCIDENT": [
+      {
+        "file": "src/lib/global-constants.ts",
+        "kind": "error"
+      }
+    ],
+    "An error occurred during signup": [
+      {
+        "file": "src/routes/(account)/account/signin/+page.server.ts",
+        "kind": "error"
+      }
+    ],
+    "Alert when the uptime of the last {thresholdValue} check(s) is below {value}%. Resolve when the uptime of the last {thresholdValue} and of the last {resolveThreshold} check(s) is at least {value}%.": [
+      {
+        "file": "src/lib/alerts/alert-text.ts",
+        "kind": "alert-description"
       }
     ]
   }

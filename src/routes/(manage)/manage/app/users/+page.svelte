@@ -182,6 +182,8 @@
 
       if (result.error) {
         creatingUserError = result.error;
+        // The user can exist even though the request failed, when only the invitation email failed.
+        await fetchUsers();
       } else {
         users = [...users, result];
         showAddUserDialog = false;

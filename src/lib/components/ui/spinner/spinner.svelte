@@ -9,4 +9,9 @@
   let { class: className, ...restProps }: ComponentProps<typeof Loader2Icon> = $props();
 </script>
 
-<Loader2Icon role="status" aria-label={$adminT("Loading")} class={cn("size-4 animate-spin", className)} {...restProps} />
+<Loader2Icon
+  role="status"
+  aria-label={$adminT("Loading")}
+  class={cn("size-4 animate-spin", className)}
+  {...restProps}
+/>

@@ -3,7 +3,8 @@ import { readdirSync } from "node:fs";
 import english from "./en.json";
 import polish from "./pl.json";
 import { adminLocaleTag, resolveAdminLocale, translateAdmin } from "./messages";
-import { formatAdminDate, formatAdminDuration, formatAdminRelative } from "./formatters";
+import { HEARTBEAT_SECRET_RULE, SQL_DB_TYPE_RULE } from "$lib/anywhere";
+import { formatMonitorLog, formatAdminDate, formatAdminDuration, formatAdminRelative } from "./formatters";
 import { getAlertText } from "$lib/alerts/alert-text";
 import { adminLanguages, getAdminLanguage, isAdminLocale } from "./languages";
 
@@ -231,6 +232,55 @@ describe("administrative language catalogues", () => {
   });
   it("preserves missing interpolation tokens for diagnosis instead of hiding data", () => {
     expect(translateAdmin("pl", "Welcome, {name}!")).toContain("{name}");
+  });
+  it.each(["pl", "cs"] as const)("preserves field paths and database identifiers in %s diagnostics", (locale) => {
+    const fields = "client_secret, headers.X-Example";
+    const source = `Send these values again: ${fields}. A masked value is kept only while its destination stays as saved.`;
+    expect(translateAdmin(locale, source)).not.toBe(source);
+    expect(translateAdmin(locale, source)).toContain(fields);
+    expect(translateAdmin(locale, "Send these values again: my text.")).toBe("Send these values again: my text.");
+    expect(translateAdmin(locale, "{dbType} (not supported)", { dbType: "mssql" })).toContain("mssql");
+    const uptime = getAlertText({
+      kind: "description",
+      alert_for: "UPTIME",
+      alert_value: 99.5,
+      failure_threshold: 12,
+      success_threshold: 7,
+    });
+    const result = translateAdmin(locale, uptime);
+    expect(result).not.toBe(uptime);
+    expect(result.match(/\d+(?:[.,]\d+)?%?/g)).toEqual(["12", "99.5%", "12", "7", "99.5%"]);
+    const tiny = getAlertText({
+      kind: "description",
+      alert_for: "UPTIME",
+      alert_value: 1e-7,
+      failure_threshold: 3,
+      success_threshold: 2,
+    });
+    expect(translateAdmin(locale, tiny)).not.toBe(tiny);
+    expect(translateAdmin(locale, tiny)).toContain("1e-7%");
+    const inconsistent = uptime.replace("99.5%", "90%");
+    expect(translateAdmin(locale, inconsistent)).toBe(inconsistent);
+  });
+  it.each(["pl", "cs"] as const)("translates monitor rules and only the known log suffixes in %s", (locale) => {
+    const t = (text: string, data?: Record<string, string | number>) => translateAdmin(locale, text, data);
+    expect(t(SQL_DB_TYPE_RULE)).not.toBe(SQL_DB_TYPE_RULE);
+    expect(t(HEARTBEAT_SECRET_RULE)).not.toBe(HEARTBEAT_SECRET_RULE);
+    expect(t("Heartbeat secret breaks the rule. " + HEARTBEAT_SECRET_RULE)).toContain(t(HEARTBEAT_SECRET_RULE));
+    const prefix = "remote | custom  diagnostic";
+    const suffix = "Status held during grace period";
+    expect(t(suffix)).not.toBe(suffix);
+    for (const severity of ["Down", "Degraded"]) {
+      const note = severity + " confirmed after 3 consecutive checks";
+      const translated = formatMonitorLog(note, t);
+      expect(translated).not.toBe(note);
+      expect(translated).toContain(t(severity));
+      expect(translated).toContain("3");
+      expect(formatMonitorLog(prefix + " | " + suffix + " | " + note, t)).toBe(
+        prefix + " | " + t(suffix) + " | " + translated,
+      );
+      expect(formatMonitorLog(note + " | external", t)).toBe(note + " | external");
+    }
   });
   it("localizes real alert descriptions without changing technical conditions", () => {
     for (const type of ["STATUS", "LATENCY", "UPTIME"]) {

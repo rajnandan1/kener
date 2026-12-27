@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { formatMonitorLog } from "$lib/admin-i18n/formatters";
   import { getAdminI18n } from "$lib/admin-i18n/context";
   const { t: adminT } = getAdminI18n();
 
@@ -157,11 +158,11 @@
                     <Tooltip.Root>
                       <Tooltip.Trigger>
                         <span class="text-destructive line-clamp-1 max-w-xs text-sm"
-                          >{$adminT(String(log.error_message ?? ""))}</span
+                          >{formatMonitorLog(log.error_message, $adminT)}</span
                         >
                       </Tooltip.Trigger>
                       <Tooltip.Content class="max-w-md">
-                        <p class="break-words">{$adminT(String(log.error_message ?? ""))}</p>
+                        <p class="break-words">{formatMonitorLog(log.error_message, $adminT)}</p>
                       </Tooltip.Content>
                     </Tooltip.Root>
                   {:else}

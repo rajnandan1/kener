@@ -7,7 +7,19 @@ const transport = "DNS(?:-over-TLS)?";
 const record = Object.keys(AllRecordTypes).join("|");
 const host = "[^\\s;]+";
 const lookup = [transport, record, host];
+// The preview also runs while a numeric field is being edited, before Kener validates it.
+const numericInput = "[+-]?(?:\\d+(?:\\.\\d*)?|\\.\\d+)(?:[eE][+-]?\\d+)?";
+const percentage = "(?:" + numericInput + ")?";
 export const diagnosticFields = new Map<keyof typeof english, readonly string[]>([
+  ["Use at least {value0} characters from A-Z a-z 0-9 . _ ~ -", ["\\d+"]],
+  [
+    "Send these values again: {value0}. A masked value is kept only while its destination stays as saved.",
+    ["[^\\r\\n]+"],
+  ],
+  [
+    "Alert when the uptime of the last {thresholdValue} check(s) is below {value}%. Resolve when the uptime of the last {thresholdValue} and of the last {resolveThreshold} check(s) is at least {value}%.",
+    [numericInput, percentage, numericInput, numericInput, percentage],
+  ],
   ["Host {value0} is unreachable.", [host]],
   ["Host {value0}:{value1} is {value2}", [host, "\\d+", "timeout|error|DOWN"]],
   ["No {value0} {value1} records returned for {value2}", lookup],
@@ -24,7 +36,6 @@ export const expandedMessages: readonly (keyof typeof english)[] = [
   ...diagnosticFields.keys(),
   "A user with email {value0} already exists",
   "Alert when latency exceeds {value}ms for {thresholdValue} consecutive checks. Resolve after {resolveThreshold} check(s) below threshold.",
-  "Alert when uptime falls below {value}% for {thresholdValue} checks. Resolve after {resolveThreshold} check(s) above threshold.",
   "Alert when {thresholdValue} consecutive checks result in {value}. Resolve after {resolveThreshold} successful check(s).",
   "Cannot transition event from {value0} to {value1}",
   "Comment with id {value0} does not exist",

@@ -12,7 +12,8 @@
     "Token:": "Reviewed Czech wording. Label for a credential token.",
     "logo": "Reviewed Czech wording. Name for the site logo.",
     "monitor": "Reviewed Czech wording. Noun for a monitored component.",
-    "webhook": "Reviewed Czech wording. Name for a webhook notification transport."
+    "webhook": "Reviewed Czech wording. Name for a webhook notification transport.",
+    "INCIDENT": "Czech incident type, displayed in uppercase like the other monitor log types."
   },
   "pl": {
     "Administrator": "Reviewed Polish wording. Name of the built-in administration role.",

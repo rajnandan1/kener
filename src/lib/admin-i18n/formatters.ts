@@ -1,3 +1,4 @@
+import type { AdminTranslator } from "./context";
 import { formatDistanceToNow } from "date-fns";
 import { getAdminLanguage } from "./languages";
 import { adminLocaleTag, type AdminLocale } from "./messages";
@@ -36,4 +37,26 @@ export function formatAdminDate(date: Date, locale: AdminLocale, timeZone?: stri
     minute: "2-digit",
     timeZoneName: "short",
   }).format(date);
+}
+
+// Only peel off the notes Kener appends to a check. Other separators belong to the monitor's own diagnostic.
+export function formatMonitorLog(message: string, t: AdminTranslator): string {
+  const confirmation = /(?:^| \| )(Down|Degraded) confirmed after (\d+) consecutive checks$/.exec(message);
+  const parts: string[] = [];
+  if (confirmation) {
+    parts.push(
+      t("{severity} confirmed after {count} consecutive checks", {
+        severity: t(confirmation[1]),
+        count: confirmation[2],
+      }),
+    );
+    message = message.slice(0, confirmation.index);
+  }
+  const held = "Status held during grace period";
+  if (message.endsWith(" | " + held)) {
+    parts.unshift(t(held));
+    message = message.slice(0, -(held.length + 3));
+  }
+  if (message) parts.unshift(t(message));
+  return parts.join(" | ");
 }

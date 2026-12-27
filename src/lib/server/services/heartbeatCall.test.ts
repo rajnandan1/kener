@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { HeartbeatMonitor, HeartbeatMonitorTypeData } from "../types/monitor";
 
 const { cached, stored } = vi.hoisted(() => ({ cached: vi.fn(), stored: vi.fn() }));
-vi.mock("../cache/setGet.js", () => ({ GetLastHeartbeat: cached }));
+vi.mock("../cache/setGet.js", () => ({ GetLastHeartbeat: cached, AddSearchedHeartbeat: async () => {} }));
 vi.mock("../controllers/monitorsController.js", () => ({ GetLastHeartbeat: stored }));
 
 import HeartbeatCall from "./heartbeatCall";

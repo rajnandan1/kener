@@ -30,7 +30,8 @@
     DOCKER_CONNECTION_TYPES,
     DOCKER_CHECK_TYPES,
     IsValidProxyURL,
-    IsValidHeartbeatSecret
+    IsValidHeartbeatSecret,
+    IsSqlDbType
   } from "$lib/anywhere";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
@@ -120,6 +121,8 @@
 
   const storedHeartbeatSecret = typeData?.secretString;
   const storedProxy = typeData?.proxy;
+  // A stored URL can arrive masked as ********, which is not a URL. The server puts the real one back on save.
+  const storedUrl = typeData?.url;
   const storedConnectionString = typeData?.connectionString;
 
   let savingType = $state(false);
@@ -150,7 +153,7 @@
       case "API": {
         const data = typeData as any;
         if (!data.url) return false;
-        if (!IsValidURL(data.url)) return false;
+        if (data.url !== storedUrl && !IsValidURL(data.url)) return false;
         if (!data.timeout || data.timeout < 1) return false;
         if (data.proxy && data.proxy !== storedProxy && !IsValidProxyURL(data.proxy)) return false;
         return true;
@@ -233,6 +236,7 @@
 
       case "SQL": {
         const data = typeData as any;
+        if (!IsSqlDbType(data.dbType)) return false;
         if (!data.connectionString) return false;
         if (
           data.connectionString !== storedConnectionString &&
@@ -278,7 +282,7 @@
 
       case "PROMETHEUS": {
         const data = typeData as any;
-        if (!data.url || !IsValidURL(data.url)) return false;
+        if (!data.url || (data.url !== storedUrl && !IsValidURL(data.url))) return false;
         if (data.proxy && data.proxy !== storedProxy && !IsValidProxyURL(data.proxy)) return false;
         if (!data.query || !data.query.trim()) return false;
         for (const key of ["down", "degraded"] as const) {

@@ -404,6 +404,7 @@
         "tags": ["Monitor Data"],
         "operationId": "upsertMonitorDataPoint",
         "summary": "Upsert one monitor data point",
+        "description": "On a None monitor with \"Override with last known status\", a status in the body also replaces the later minutes that the monitor filled in by itself, up to the next manual write.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1822,7 +1823,7 @@
           },
           "type_data": {
             "type": "object",
-            "description": "Settings for the monitor's `monitor_type`. Every response except the `POST /api/v4/monitors` response shows `body`, `proxy`, `connectionString`, `secretString`, `tlsKey`, and each `headers` value as `********` when it is set. A `PATCH` that sends `********` back keeps the stored value.",
+            "description": "Settings for the monitor's `monitor_type`. Every response except the `POST /api/v4/monitors` response masks each stored secret: `body`, `connectionString`, `secretString`, `tlsKey`, and each `headers` value show as `********`, and `url` and `proxy` show their origin plus `/********`. A Docker `daemon` shows its `user:password` as `********`. A `PATCH` that sends a masked value back keeps the stored value while the destination stays the same: `url`, `proxy`, and the Docker `daemon` and `connectionType`. A `PATCH` with `type_data` that changes a destination or `monitor_type` must send each stored secret again, or an empty value to remove it; otherwise it returns `400` with code `BAD_REQUEST`. A `PATCH` without `type_data` keeps every stored value.",
             "additionalProperties": true
           },
           "include_degraded_in_downtime": {
@@ -1858,6 +1859,10 @@
             "pattern": "^[A-Za-z0-9._~-]+$",
             "description": "`HEARTBEAT` only. The heartbeat secret: the last segment of `/ext/heartbeat/{tag}/{secret}`. Use at least 12 characters from `A-Z a-z 0-9 . _ ~ -`. A new or changed value that breaks this rule returns `400` with code `BAD_REQUEST`. A stored value sent back unchanged is accepted. If a `HEARTBEAT` monitor is saved without it, the server generates one (for example `focused-galois-sharp-chaum`). The `POST` response shows it. `GET` and `PATCH` responses mask it. A cloned heartbeat monitor gets a new secret.",
             "examples": ["my-job-hb-secret-01"]
+          },
+          "dbType": {
+            "description": "`SQL` only, and required for it. `pg` for PostgreSQL, or `mysql2` for MySQL and MariaDB. A `POST` with any other value, or without it, returns `400` with code `BAD_REQUEST`. A `PATCH` does too, unless the monitor is already an `SQL` monitor with that same value: such a monitor stays `DOWN`, but you can still pause, hide, or rename it.",
+            "examples": ["pg"]
           },
           "disableDegraded": {
             "type": "boolean",
@@ -2489,7 +2494,7 @@
             "type": "string"
           },
           "value": {
-            "description": "Secret fields (`oidcSettings.client_secret` and the `Secret Key` of `captcha.*` entries) are returned masked. A PATCH that sends the masked value back keeps the stored secret, or saves an empty secret when none is stored."
+            "description": "Secret fields (`oidcSettings.client_secret` and the `Secret Key` of `captcha.*` entries) are returned masked. A PATCH that sends the masked value back, or leaves it out, keeps the stored secret, or saves an empty secret when none is stored. A PATCH that changes `oidcSettings.issuer_url` must send `client_secret` again; otherwise it returns `400` with code `BAD_REQUEST`."
           },
           "data_type": {
             "type": "string"

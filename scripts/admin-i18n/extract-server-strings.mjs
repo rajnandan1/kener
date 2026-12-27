@@ -55,6 +55,9 @@ function messageText(node) {
 export function extractServerStrings(root = process.cwd()) {
   const files = [];
   for (const source of [
+    "src/lib/anywhere.ts",
+    "src/lib/server/storedSecrets.ts",
+    "src/lib/server/queues/monitorExecuteQueue.ts",
     "src/lib/server/controllers",
     "src/lib/server/data",
     "src/lib/server/services",
@@ -93,17 +96,51 @@ export function extractServerStrings(root = process.cwd()) {
         const parent = node.parent;
         let category;
         const key = ts.isPropertyAssignment(parent) ? propertyName(parent.name, ast) : null;
-        if (fields.has(key)) category = "display-property";
+        // The stored-secret schema describes field handling, not UI labels.
+        if (fields.has(key) && relative !== "src/lib/server/storedSecrets.ts") category = "display-property";
         if (ts.isNewExpression(parent) && parent.expression.getText(ast) === "Error") category = "error";
         if (ts.isCallExpression(parent) && ["error", "fail"].includes(parent.expression.getText(ast)))
           category = "error";
-        if (relative.endsWith("global-constants.ts") && key?.includes("ERROR")) category = "error";
+        if (
+          ts.isCallExpression(parent) &&
+          parent.expression.kind === ts.SyntaxKind.SuperKeyword &&
+          parent.arguments[0] === node
+        ) {
+          const owner = ts.findAncestor(parent, ts.isClassDeclaration);
+          if (
+            owner?.heritageClauses?.some(
+              (clause) =>
+                clause.token === ts.SyntaxKind.ExtendsKeyword &&
+                clause.types.some((type) => type.expression.getText(ast) === "Error"),
+            )
+          )
+            category = "error";
+        }
+        if (ts.isVariableDeclaration(parent) && /_RULE$/.test(parent.name.getText(ast))) category = "validation-rule";
+        if (
+          ts.isConditionalExpression(parent) &&
+          ts.isVariableDeclaration(parent.parent) &&
+          parent.parent.name.getText(ast) === "errorMessage"
+        )
+          category = "error";
+        const assignment = ts.isConditionalExpression(parent) ? parent.parent : parent;
+        if (
+          ts.isBinaryExpression(assignment) &&
+          assignment.operatorToken.kind === ts.SyntaxKind.EqualsToken &&
+          ts.isPropertyAccessExpression(assignment.left) &&
+          assignment.left.name.text === "error_message" &&
+          !ts.isTemplateExpression(node)
+        )
+          category = "error";
+        if (relative.endsWith("global-constants.ts") && (key?.includes("ERROR") || key === "INCIDENT"))
+          category = "error";
         let declaration = parent;
         while (declaration && !ts.isVariableDeclaration(declaration)) declaration = declaration.parent;
         if (declaration && /ERROR_MESSAGES$/.test(declaration.name.getText(ast))) category = "error-message-table";
         if (relative === "src/lib/alerts/alert-text.ts" && ts.isReturnStatement(parent)) category = "alert-description";
         if (
           relative.startsWith("src/lib/server/services/") &&
+          !(ts.isCallExpression(parent) && parent.expression.getText(ast).startsWith("console.")) &&
           isText &&
           !node.text?.includes("\n") &&
           /[A-Za-z]{2,} /.test(node.text ?? node.head?.text ?? "")

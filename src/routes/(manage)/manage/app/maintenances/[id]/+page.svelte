@@ -94,7 +94,7 @@
   // Custom RRULE input for recurring
   let customRrule = $state("FREQ=WEEKLY;BYDAY=SU");
 
-  const NO_TIMEZONE = "None (repeat in UTC)";
+  const noTimezoneLabel = $derived($adminT("None (repeat in UTC)"));
   const timezones = Intl.supportedValuesOf("timeZone");
   let timezone = $state("");
   let timezonePickerOpen = $state(false);
@@ -744,7 +744,7 @@
                     aria-expanded={timezonePickerOpen}
                     class="w-full justify-between font-normal"
                   >
-                    <span class="truncate">{$adminT(String((timezone || NO_TIMEZONE) ?? ""))}</span>
+                    <span class="truncate">{timezone || noTimezoneLabel}</span>
                     <ChevronsUpDownIcon class="text-muted-foreground size-4 shrink-0" />
                   </Button>
                 {/snippet}
@@ -756,9 +756,9 @@
                     <Command.Empty>{$adminT("No timezone found.")}</Command.Empty>
                     <Command.Group>
                       {#each ["", ...timezones] as zone (zone)}
-                        <Command.Item value={zone || NO_TIMEZONE} onSelect={() => selectTimezone(zone)}>
+                        <Command.Item value={zone || noTimezoneLabel} onSelect={() => selectTimezone(zone)}>
                           <CheckIcon class="size-4 {timezone === zone ? 'opacity-100' : 'opacity-0'}" />
-                          {$adminT(String((zone || NO_TIMEZONE) ?? ""))}
+                          {zone || noTimezoneLabel}
                         </Command.Item>
                       {/each}
                     </Command.Group>
