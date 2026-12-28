@@ -338,6 +338,7 @@ const DASHBOARD_OTHERS = [
   ...["toggleMonitorAlertConfigStatus", "deleteMonitorAlertV2", "updateMonitorAlertV2Status", "getAPIKeys"],
   ...["createNewApiKey", "updateApiKeyStatus", "deleteApiKey", "getSubscribersByMethod"],
   ...["getSubscriberWithSubscriptions", "getSubscriberCountsByMethod", "getAdminSubscribers"],
+  ...["getSubscriptionMonitors", "adminUpdateSubscriberMonitors"],
   ...["deleteUserSubscription", "updateUserSubscriptionStatus", "adminUpdateSubscriptionStatus"],
   ...["adminDeleteSubscriber", "adminAddSubscriber", "getGeneralEmailTemplates", "getGeneralEmailTemplateById"],
   ...["updateGeneralEmailTemplate", "uploadImage", "deleteImage", "getRoles", "getAllPermissions"],

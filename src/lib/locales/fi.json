@@ -1,6 +1,11 @@
 {
   "name": "Suomi",
   "mappings": {
+    "All monitors, including future monitors": "Kaikki seurannat, myös tulevat",
+    "Global updates are always included.": "Yleiset päivitykset sisältyvät aina.",
+    "Monitors": "Seurannat",
+    "Monitor preferences saved": "Seuranta-asetukset tallennettu",
+    "Save monitor preferences": "Tallenna seuranta-asetukset",
     "%latency %metric latency": "%latency %metric viive",
     "Affected Monitors (%count)": "Vaikutuksen alaiset palvelut (%count)",
     "All Systems Operational": "Kaikki järjestelmät toiminnassa",

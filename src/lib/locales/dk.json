@@ -1,6 +1,11 @@
 {
   "name": "Dansk",
   "mappings": {
+    "All monitors, including future monitors": "Alle monitorer, herunder fremtidige monitorer",
+    "Global updates are always included.": "Globale opdateringer er altid inkluderet.",
+    "Monitors": "Monitorer",
+    "Monitor preferences saved": "Monitorindstillinger gemt",
+    "Save monitor preferences": "Gem monitorindstillinger",
     "%latency %metric latency": "%latency %metric forsinkelse",
     "Affected Monitors (%count)": "Berørte skærme (%count)",
     "All Systems Operational": "Alle systemer er i drift",

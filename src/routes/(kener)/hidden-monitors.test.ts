@@ -386,6 +386,12 @@ describe("subscriber emails", () => {
     await AddIncidentComment(id, "Looking into it", "INVESTIGATING", 1100);
     expect(emails().map((e) => [e.title, e.incident_impact])).toEqual(sends ? [[title, impact]] : []);
     expect(mentionsHidden(emails())).toBe(false);
+    if (sends) {
+      expect(subscriberQueue.push.mock.calls[0][2]).toEqual({
+        isGlobal: is_global === "YES",
+        monitorTags: title.endsWith("hidden only") ? [] : ["api"],
+      });
+    }
   });
 
   it.each(events)("maintenance emails on all 6 paths for $title", async ({ title, is_global, monitors, sends }) => {
@@ -419,5 +425,13 @@ describe("subscriber emails", () => {
       sends ? ["cancelled", "completed", "created", "ongoing", "ongoing", "starting_soon"] : [],
     );
     expect(mentionsHidden(sent)).toBe(false);
+    for (const [variables, , context] of subscriberQueue.push.mock.calls) {
+      if ((variables as SubscriptionVariableMap).title.endsWith(`: ${title}`)) {
+        expect(context).toEqual({
+          isGlobal: is_global === "YES",
+          monitorTags: title.endsWith("hidden only") ? [] : ["api"],
+        });
+      }
+    }
   });
 });

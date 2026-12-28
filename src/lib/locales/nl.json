@@ -1,6 +1,11 @@
 {
   "name": "Nederlands",
   "mappings": {
+    "All monitors, including future monitors": "Alle monitors, inclusief toekomstige monitors",
+    "Global updates are always included.": "Algemene meldingen worden altijd verstuurd.",
+    "Monitors": "Monitors",
+    "Monitor preferences saved": "Monitorvoorkeuren opgeslagen",
+    "Save monitor preferences": "Monitorvoorkeuren opslaan",
     "%latency %metric latency": "%latency %metric latentie",
     "Affected Monitors (%count)": "Betrokken monitoren (%count)",
     "All Systems Operational": "Alle systemen operationeel",

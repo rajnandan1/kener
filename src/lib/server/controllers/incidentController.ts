@@ -473,16 +473,17 @@ const notifySubscribersOfComment = async (
   try {
     const siteData = await GetAllSiteData();
     const siteUrl = siteDataToVariables(siteData).site_url;
-    // Failing to read the impact must not cost the mail itself; it goes out without the flags.
-    let impacts: Array<string | null> | null = null;
+    let monitors: Awaited<ReturnType<typeof db.getMonitorsByIncidentId>> = [];
     try {
-      impacts = (await db.getMonitorsByIncidentId(incident.id)).map((m) => m.monitor_impact);
+      monitors = await db.getMonitorsByIncidentId(incident.id);
     } catch (err) {
       console.error(`Error reading monitors of incident ${incident.id} for its subscriber mail:`, err);
+      if (incident.is_global !== "YES") return;
     }
     // Subscribers hear only of incidents a status page shows: global, or with a monitor that is not hidden.
-    if (incident.is_global !== "YES" && impacts?.length === 0) return;
-    const impact = impacts?.includes(GC.DOWN) ? GC.DOWN : impacts?.includes(GC.DEGRADED) ? GC.DEGRADED : "";
+    if (incident.is_global !== "YES" && monitors.length === 0) return;
+    const impacts = monitors.map((m) => m.monitor_impact);
+    const impact = impacts.includes(GC.DOWN) ? GC.DOWN : impacts.includes(GC.DEGRADED) ? GC.DEGRADED : "";
     const variables: SubscriptionVariableMap = {
       title: incident.title,
       cta_url: `${siteUrl}incidents/${incident.id}`,
@@ -502,9 +503,11 @@ const notifySubscribersOfComment = async (
     };
     // Stable dedup id per comment so a retried/double push notifies once — without
     // it subscriberQueue falls back to a Date.now()-suffixed id that never dedupes.
-    await subscriberQueue.push(variables, {
-      deduplication: { id: `subscriber-incidents-${comment.id}` },
-    });
+    await subscriberQueue.push(
+      variables,
+      { deduplication: { id: `subscriber-incidents-${comment.id}` } },
+      { isGlobal: incident.is_global === "YES", monitorTags: monitors.map((monitor) => monitor.monitor_tag) },
+    );
   } catch (err) {
     console.error(`Error sending subscriber notification for incident ${incident.id}:`, err);
   }

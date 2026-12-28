@@ -10,7 +10,7 @@ Use subscriptions to let users receive email updates for **incidents** and **mai
 1. Admin enables subscriptions in dashboard settings.
 2. Email must be configured (SMTP/Resend) so verification and update emails can be sent.
 3. User subscribes from the public status page using email + OTP verification.
-4. User enables incidents and/or maintenances preferences.
+4. User enables incidents and/or maintenances and selects monitors.
 5. When events are triggered, Kener sends emails to active subscribers for that event type.
 
 ## Prerequisites {#prerequisites}
@@ -46,7 +46,9 @@ From the status page, user clicks **Subscribe**:
 2. Kener sends a 6-digit verification code.
 3. User enters OTP to verify.
 4. Kener stores a subscriber session token in browser storage.
-5. User toggles preferences for incidents and/or maintenances.
+5. User toggles incident and maintenance preferences and saves their monitor selection.
+
+By default, subscriptions cover all visible monitors, including monitors added later. Select individual monitors to receive non-global updates only when at least one selected monitor is affected. Selecting none limits notifications to global updates.
 
 If token is invalid/expired, user is asked to verify again.
 
@@ -62,6 +64,7 @@ You can add subscribers manually from **Manage → Subscriptions**:
 Admins can also:
 
 - Toggle incident/maintenance subscription per subscriber
+- Select monitors for each subscriber using **Monitors**
 - Delete subscribers
 
 ## When notifications are triggered {#when-notifications-are-triggered}
@@ -90,7 +93,7 @@ Maintenance subscription emails are queued on maintenance event status transitio
 
 When an event is queued:
 
-1. Kener selects active subscribers for that `event_type`.
+1. Kener selects active subscribers for that `event_type` whose monitor selection matches. Global events are sent regardless of monitor selection.
 2. Kener renders the `subscription_update` email template with event/site variables.
 3. Kener enqueues **one email per recipient** (privacy-safe fan-out).
 4. Email sender queue sends the final emails.

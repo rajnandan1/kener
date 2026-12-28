@@ -67,6 +67,22 @@ describe("AddIncidentComment: subscriber mail variables", () => {
     });
   });
 
+  it("includes the affected monitor tags for non-global incidents", async () => {
+    db.getIncidentById.mockResolvedValue({ ...incident, is_global: "NO" });
+    db.getMonitorsByIncidentId.mockResolvedValue([{ monitor_tag: "api", monitor_impact: "DOWN" }]);
+    await AddIncidentComment(12, "Investigating", "INVESTIGATING", 2000);
+    expect(subscriberQueue.push.mock.calls[0][2]).toEqual({ isGlobal: false, monitorTags: ["api"] });
+  });
+
+  it("does not send a non-global update if the affected monitors cannot be read", async () => {
+    db.getIncidentById.mockResolvedValue({ ...incident, is_global: "NO" });
+    db.getMonitorsByIncidentId.mockRejectedValue(new Error("connection reset"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    await AddIncidentComment(12, "Investigating", "INVESTIGATING", 2000);
+    expect(subscriberQueue.push).not.toHaveBeenCalled();
+    logged.mockRestore();
+  });
+
   it("reads degraded when no monitor is down", async () => {
     db.getMonitorsByIncidentId.mockResolvedValue([{ monitor_tag: "api", monitor_impact: "DEGRADED" }]);
 

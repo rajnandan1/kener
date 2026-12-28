@@ -2,6 +2,11 @@
   "name": "Українська",
   "code": "uk",
   "mappings": {
+    "All monitors, including future monitors": "Усі монітори, включно з майбутніми",
+    "Global updates are always included.": "Глобальні оновлення завжди включено.",
+    "Monitors": "Монітори",
+    "Monitor preferences saved": "Налаштування моніторів збережено",
+    "Save monitor preferences": "Зберегти налаштування моніторів",
     "%latency %metric latency": "%latency %metric latency",
     "Affected Monitors (%count)": "Затронуті монітори (%count)",
     "All Systems Operational": "Усі системи працюють",

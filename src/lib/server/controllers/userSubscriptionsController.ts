@@ -128,6 +128,7 @@ export interface AdminSubscriberRecord {
   maintenances_enabled: boolean;
   incidents_subscription_id: number | null;
   maintenances_subscription_id: number | null;
+  monitor_preferences: string[] | null;
   created_at: DbTimestamp;
 }
 
@@ -169,6 +170,7 @@ export async function GetAdminSubscribersPaginated(
       maintenances_enabled: maintenancesSub?.status === "ACTIVE",
       incidents_subscription_id: incidentsSub?.id || null,
       maintenances_subscription_id: maintenancesSub?.id || null,
+      monitor_preferences: ParseMonitorPreferences(item.monitor_preferences),
       created_at: item.created_at,
     });
   }
@@ -348,6 +350,7 @@ export async function AdminAddSubscriber(
       maintenances_enabled: maintenances,
       incidents_subscription_id: incidentsSub?.id || null,
       maintenances_subscription_id: maintenancesSub?.id || null,
+      monitor_preferences: ParseMonitorPreferences(method.monitor_preferences),
       created_at: method.created_at,
     },
   };
@@ -357,11 +360,55 @@ export async function AdminAddSubscriber(
  * Get active email addresses for a given event type
  * Used for sending notification emails to subscribers
  */
-export async function GetActiveEmailsForEventType(eventType: SubscriptionEventType): Promise<string[]> {
+export function ParseMonitorPreferences(value: string | null): string[] | null {
+  if (value === null) return null;
+  const parsed: unknown = JSON.parse(value);
+  if (!Array.isArray(parsed) || !parsed.every((tag) => typeof tag === "string")) {
+    throw new Error("Invalid subscriber monitor preferences");
+  }
+  return parsed;
+}
+
+export async function GetVisibleSubscriptionMonitors(): Promise<Array<{ tag: string; name: string }>> {
+  const monitors = await db.getMonitors({ is_hidden: "NO" });
+  return monitors.map(({ tag, name }) => ({ tag, name }));
+}
+
+export async function SetSubscriberMonitorPreferences(
+  methodId: number,
+  preferences: unknown,
+): Promise<{ success: boolean; error?: string }> {
+  if (preferences !== null && (!Array.isArray(preferences) || !preferences.every((tag) => typeof tag === "string"))) {
+    return { success: false, error: "Invalid monitor selection" };
+  }
+  if (!(await db.getSubscriberMethodById(methodId))) return { success: false, error: "Subscriber not found" };
+  if (preferences !== null) {
+    const available = new Set((await GetVisibleSubscriptionMonitors()).map((monitor) => monitor.tag));
+    if (!preferences.every((tag) => available.has(tag))) {
+      return { success: false, error: "Monitor selection contains an unavailable monitor" };
+    }
+  }
+  await db.updateSubscriberMethod(methodId, {
+    monitor_preferences: preferences === null ? null : JSON.stringify([...new Set(preferences)]),
+  });
+  return { success: true };
+}
+
+export async function GetActiveEmailsForEventType(
+  eventType: SubscriptionEventType,
+  context: { isGlobal: boolean; monitorTags: string[] },
+): Promise<string[]> {
   const subscribers = await db.getSubscribersForEvent(eventType);
 
   // Filter for email method type and extract unique email addresses
-  const emails = subscribers.filter((s) => s.method.method_type === "email").map((s) => s.method.method_value);
+  const emails = subscribers
+    .filter((s) => {
+      if (s.method.method_type !== "email") return false;
+      if (context.isGlobal) return true;
+      const selected = ParseMonitorPreferences(s.method.monitor_preferences);
+      return selected === null || context.monitorTags.some((tag) => selected.includes(tag));
+    })
+    .map((s) => s.method.method_value);
 
   // Return unique emails
   return [...new Set(emails)];

@@ -1,6 +1,11 @@
 {
   "name": "Türkçe",
   "mappings": {
+    "All monitors, including future monitors": "Gelecekte eklenecekler dahil tüm monitörler",
+    "Global updates are always included.": "Genel güncellemeler her zaman dahildir.",
+    "Monitors": "Monitörler",
+    "Monitor preferences saved": "Monitör tercihleri kaydedildi",
+    "Save monitor preferences": "Monitör tercihlerini kaydet",
     "%latency %metric latency": "%latency %metric gecikme",
     "Affected Monitors (%count)": "Etkilenen Monitörler (%count)",
     "All Systems Operational": "Tüm sistemler çalışıyor",

@@ -1,6 +1,11 @@
 {
   "name": "Italiano",
   "mappings": {
+    "All monitors, including future monitors": "Tutti i monitor, inclusi quelli futuri",
+    "Global updates are always included.": "Gli aggiornamenti globali sono sempre inclusi.",
+    "Monitors": "Monitor",
+    "Monitor preferences saved": "Preferenze dei monitor salvate",
+    "Save monitor preferences": "Salva le preferenze dei monitor",
     "%latency %metric latency": "%latency %metric latenza",
     "Affected Monitors (%count)": "Monitor interessati (%count)",
     "All Systems Operational": "Tutti i sistemi sono operativi",

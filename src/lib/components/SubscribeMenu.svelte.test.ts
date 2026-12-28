@@ -11,9 +11,45 @@ function mockFetchByUrl(handlers: Record<string, () => Promise<unknown>>) {
   });
 }
 
-describe("SubscribeMenu — captcha gating", () => {
-  beforeEach(() => {
+describe("SubscribeMenu — monitor preferences", () => {
+  afterEach(() => {
     localStorage.clear();
+    vi.unstubAllGlobals();
+  });
+
+  describe("SubscribeMenu — captcha gating", () => {
+    beforeEach(() => {
+      localStorage.clear();
+    });
+    it("saves the selected monitors", async () => {
+      localStorage.setItem("subscriber_token", "test-token");
+      const calls: unknown[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init?: RequestInit) => {
+          const body = JSON.parse(String(init?.body));
+          calls.push(body);
+          return {
+            ok: true,
+            json: async () => ({
+              email: "subscriber@example.com",
+              subscriptions: { incidents: true, maintenances: false },
+              availableSubscriptions: { incidents: true, maintenances: false },
+              monitors: [{ tag: "web", name: "Website" }],
+              monitorPreferences: null,
+            }),
+          } as Response;
+        }),
+      );
+      const screen = await render(SubscribeMenu, {});
+      await screen.getByRole("button", { name: "Subscribe" }).click();
+      await screen.getByLabelText("All monitors, including future monitors").click();
+      await screen.getByLabelText("Website").click();
+      await screen.getByRole("button", { name: "Save monitor preferences" }).click();
+      await vi.waitFor(() =>
+        expect(calls).toContainEqual({ action: "updatePreferences", token: "test-token", monitors: ["web"] }),
+      );
+    });
   });
 
   afterEach(() => {
@@ -33,10 +69,7 @@ describe("SubscribeMenu — captcha gating", () => {
   });
 
   it("leaves Continue enabled when no captcha provider is configured", async () => {
-    vi.stubGlobal(
-      "fetch",
-      mockFetchByUrl({ "captcha-config.json": async () => ({ provider: null, siteKey: null }) }),
-    );
+    vi.stubGlobal("fetch", mockFetchByUrl({ "captcha-config.json": async () => ({ provider: null, siteKey: null }) }));
 
     const screen = await render(SubscribeMenu, {});
     await screen.getByRole("button", { name: "Subscribe" }).click();

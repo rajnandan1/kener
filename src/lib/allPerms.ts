@@ -36,8 +36,8 @@
  * settings.read      → getAllSiteData, getSiteDataByKey, getSubscriptionsConfig
  * settings.write     → storeSiteData, updateSubscriptionsConfig
  *
- * subscribers.read   → getSubscribersByMethod, getSubscriberWithSubscriptions, getSubscriberCountsByMethod, getAdminSubscribers
- * subscribers.write  → deleteUserSubscription, updateUserSubscriptionStatus, adminUpdateSubscriptionStatus, adminDeleteSubscriber, adminAddSubscriber
+ * subscribers.read   → getSubscribersByMethod, getSubscriberWithSubscriptions, getSubscriberCountsByMethod, getAdminSubscribers, getSubscriptionMonitors
+ * subscribers.write  → deleteUserSubscription, updateUserSubscriptionStatus, adminUpdateSubscriptionStatus, adminDeleteSubscriber, adminAddSubscriber, adminUpdateSubscriberMonitors
  *
  * email_templates.read  → getGeneralEmailTemplates, getGeneralEmailTemplateById
  * email_templates.write → updateGeneralEmailTemplate
@@ -216,11 +216,13 @@ export const ACTION_PERMISSION_MAP: Record<string, string | null> = {
   getSubscriberWithSubscriptions: "subscribers.read",
   getSubscriberCountsByMethod: "subscribers.read",
   getAdminSubscribers: "subscribers.read",
+  getSubscriptionMonitors: "subscribers.read",
   deleteUserSubscription: "subscribers.write",
   updateUserSubscriptionStatus: "subscribers.write",
   adminUpdateSubscriptionStatus: "subscribers.write",
   adminDeleteSubscriber: "subscribers.write",
   adminAddSubscriber: "subscribers.write",
+  adminUpdateSubscriberMonitors: "subscribers.write",
 
   // Email Templates
   getGeneralEmailTemplates: "email_templates.read",

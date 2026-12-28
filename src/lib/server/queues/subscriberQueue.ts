@@ -11,6 +11,7 @@ import type { SubscriptionVariableMap } from "../notification/types.js";
 import { GetGeneralEmailTemplateById } from "../controllers/generalTemplateController.js";
 import { GetActiveEmailsForEventType } from "../controllers/userSubscriptionsController.js";
 import emailQueue from "./emailQueue.js";
+import db from "../db/db.js";
 let subscriberQueue: Queue | null = null;
 let worker: Worker | null = null;
 const queueName = "subscriberQueue";
@@ -18,6 +19,23 @@ const jobNamePrefix = "subscriberJob";
 
 interface SubscriberJobData {
   variables: SubscriptionVariableMap;
+  context?: { isGlobal: boolean; monitorTags: string[] };
+}
+
+export async function getJobContext(data: SubscriberJobData): Promise<NonNullable<SubscriberJobData["context"]>> {
+  if (data.context) return data.context;
+  const { event_type, cta_url } = data.variables;
+  const match = cta_url.match(/\/(incidents|maintenances)\/(\d+)\/?(?:[?#].*)?$/);
+  if (!match || match[1] !== event_type) throw new Error("Cannot determine monitors for legacy subscription job");
+  const id = Number(match[2]);
+  if (event_type === "incidents") {
+    const [incident, monitors] = await Promise.all([db.getIncidentById(id), db.getMonitorsByIncidentId(id)]);
+    if (!incident) throw new Error(`Incident ${id} not found for legacy subscription job`);
+    return { isGlobal: incident.is_global === "YES", monitorTags: monitors.map((monitor) => monitor.monitor_tag) };
+  }
+  const [maintenance, monitors] = await Promise.all([db.getMaintenanceById(id), db.getMonitorsByMaintenanceId(id)]);
+  if (!maintenance) throw new Error(`Maintenance ${id} not found for legacy subscription job`);
+  return { isGlobal: maintenance.is_global === "YES", monitorTags: monitors.map((monitor) => monitor.monitor_tag) };
 }
 
 const getQueue = () => {
@@ -31,7 +49,8 @@ const addWorker = () => {
   if (worker) return worker;
 
   worker = q.createWorker(getQueue(), async (job: Job): Promise<void> => {
-    const { variables } = job.data as SubscriberJobData;
+    const data = job.data as SubscriberJobData;
+    const { variables } = data;
 
     try {
       // Get site data for template variables
@@ -50,7 +69,7 @@ const addWorker = () => {
       const eventType = variables.event_type;
 
       // Get active subscriber emails for this event type
-      const subscriberEmails = await GetActiveEmailsForEventType(eventType);
+      const subscriberEmails = await GetActiveEmailsForEventType(eventType, await getJobContext(data));
 
       if (subscriberEmails.length === 0) {
         console.log(`📭 No active subscribers for event type: ${eventType}`);
@@ -90,7 +109,11 @@ const addWorker = () => {
 /**
  * Push a subscriber notification job to the queue
  */
-export const push = async (variables: SubscriptionVariableMap, options?: JobsOptions) => {
+export const push = async (
+  variables: SubscriptionVariableMap,
+  options?: JobsOptions,
+  context?: SubscriberJobData["context"],
+) => {
   if (!options) {
     options = {};
   }
@@ -119,6 +142,7 @@ export const push = async (variables: SubscriptionVariableMap, options?: JobsOpt
     `${jobNamePrefix}_${variables.update_id}`,
     {
       variables,
+      context,
     },
     options,
   );

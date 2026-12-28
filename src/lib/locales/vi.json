@@ -1,6 +1,11 @@
 {
   "name": "Tiếng Việt",
   "mappings": {
+    "All monitors, including future monitors": "Tất cả giám sát, bao gồm cả những giám sát trong tương lai",
+    "Global updates are always included.": "Các cập nhật toàn cục luôn được bao gồm.",
+    "Monitors": "Giám sát",
+    "Monitor preferences saved": "Đã lưu tùy chọn giám sát",
+    "Save monitor preferences": "Lưu tùy chọn giám sát",
     "%latency %metric latency": "Độ trễ %metric: %latency",
     "Affected Monitors (%count)": "Mục giám sát bị ảnh hưởng (%count)",
     "All Systems Operational": "Hệ thống hoạt động bình thường",

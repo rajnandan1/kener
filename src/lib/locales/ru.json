@@ -2,6 +2,11 @@
   "name": "Русский",
   "code": "ru",
   "mappings": {
+    "All monitors, including future monitors": "Все мониторы, включая будущие",
+    "Global updates are always included.": "Глобальные обновления всегда включены.",
+    "Monitors": "Мониторы",
+    "Monitor preferences saved": "Настройки мониторов сохранены",
+    "Save monitor preferences": "Сохранить настройки мониторов",
     "%latency %metric latency": "%latency %metric latency",
     "Affected Monitors (%count)": "Затронутые мониторы (%count)",
     "All Systems Operational": "Все системы работают",

@@ -8,6 +8,9 @@ import {
   VerifySubscriberOTP,
   VerifySubscriberToken,
   UpdateSubscriberPreferences,
+  ParseMonitorPreferences,
+  GetVisibleSubscriptionMonitors,
+  SetSubscriberMonitorPreferences,
 } from "$lib/server/controllers/userSubscriptionsController";
 
 interface LoginRequest {
@@ -32,6 +35,7 @@ interface UpdatePreferencesRequest {
   token: string;
   incidents?: boolean;
   maintenances?: boolean;
+  monitors?: string[] | null;
 }
 
 type PostRequestBody = LoginRequest | VerifyRequest | GetPreferencesRequest | UpdatePreferencesRequest;
@@ -63,6 +67,7 @@ export default async function post(req: APIServerRequest): Promise<Response> {
         (body as UpdatePreferencesRequest).token,
         (body as UpdatePreferencesRequest).incidents,
         (body as UpdatePreferencesRequest).maintenances,
+        (body as UpdatePreferencesRequest).monitors,
         config,
       );
     default:
@@ -107,14 +112,19 @@ async function handleVerify(email: string, code: string): Promise<Response> {
 
 async function handleGetPreferences(token: string, config: SubscriptionsConfig): Promise<Response> {
   const result = await VerifySubscriberToken(token);
-  if (!result.success) {
+  if (!result.success || !result.method) {
     return error(401, { message: result.error || "Invalid token" });
   }
 
+  const monitors = await GetVisibleSubscriptionMonitors();
+  const visibleTags = new Set(monitors.map((monitor) => monitor.tag));
+  const selected = ParseMonitorPreferences(result.method.monitor_preferences);
   return json({
     success: true,
     email: result.user?.email,
     subscriptions: result.subscriptions,
+    monitors,
+    monitorPreferences: selected === null ? null : selected.filter((tag) => visibleTags.has(tag)),
     availableSubscriptions: {
       incidents: config.methods?.emails?.incidents === true,
       maintenances: config.methods?.emails?.maintenances === true,
@@ -126,6 +136,7 @@ async function handleUpdatePreferences(
   token: string,
   incidents: boolean | undefined,
   maintenances: boolean | undefined,
+  monitors: string[] | null | undefined,
   config: SubscriptionsConfig,
 ): Promise<Response> {
   // Only allow updating subscriptions that are enabled in config
@@ -141,6 +152,12 @@ async function handleUpdatePreferences(
   const result = await UpdateSubscriberPreferences(token, preferences);
   if (!result.success) {
     return error(400, { message: result.error || "Failed to update preferences" });
+  }
+  if (monitors !== undefined) {
+    const verified = await VerifySubscriberToken(token);
+    if (!verified.success || !verified.method) return error(401, { message: verified.error || "Invalid token" });
+    const updated = await SetSubscriberMonitorPreferences(verified.method.id, monitors);
+    if (!updated.success) return error(400, { message: updated.error || "Failed to update monitor preferences" });
   }
 
   return json({ success: true });
