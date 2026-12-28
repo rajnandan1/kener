@@ -28,7 +28,8 @@ export const POST: RequestHandler = async ({ request }) => {
 
   // Answer as if the email was sent, so the response does not tell which accounts are deactivated, pending or SSO.
   // The page tells everyone who gets no email.
-  const passwordHash = (await GetUserPasswordHashById(userDB.id))?.password_hash;
+  const stored = await GetUserPasswordHashById(userDB.id);
+  const passwordHash = stored?.password_hash;
   if (!passwordHash || !CanUseAccountLinks(userDB)) {
     return json({ success: true });
   }
@@ -39,6 +40,7 @@ export const POST: RequestHandler = async ({ request }) => {
     email: userDB.email,
     generatedAt: Date.now(),
     passwordTag: PasswordTag(passwordHash),
+    sessionVersion: stored.session_version,
   });
 
   const siteData = await GetAllSiteData();

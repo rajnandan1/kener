@@ -257,6 +257,13 @@ describe("deactivation", () => {
 
     expect((await reset(link)).status).toBe(400);
     expect(await row(USER)).toMatchObject({ is_active: 0, password_hash });
+
+    await setActive(USER, 1);
+    expect((await reset(link)).status).toBe(400);
+    expect(await row(USER)).toMatchObject({ is_active: 1, password_hash });
+
+    expect((await reset(await resetLink())).status).toBe(200);
+    expect((await signIn(USER, NEW_PASSWORD)).status).toBe(302);
   });
 });
 
@@ -350,6 +357,23 @@ describe("a password reset link", () => {
     expect(results.map((r) => r.status).sort()).toEqual([200, 400]);
     const winner = passwords[results.findIndex((r) => r.status === 200)];
     expect((await signIn(USER, winner)).status).toBe(302);
+  });
+
+  it.each([
+    [0, 200],
+    [1, 400],
+  ])("without a session version, answers a user at version %i with %i", async (session_version, status) => {
+    await addUser();
+    await knex("users").where({ email: USER }).update({ session_version });
+    const { password_hash } = await row(USER);
+    const token = await tokens.GenerateToken({
+      type: "password_reset",
+      email: USER,
+      generatedAt: Date.now(),
+      passwordTag: tokens.PasswordTag(password_hash),
+    });
+
+    expect((await reset(token)).status).toBe(status);
   });
 
   it("does not hold the password hash", async () => {
@@ -518,6 +542,18 @@ describe("ending sessions", () => {
     expect([await signedIn(second), await signedIn(copied)]).toEqual([false, false]);
     expect(await signedIn(admin)).toBe(true);
     expect(await signedIn((await signIn(USER, PASSWORD)).jar)).toBe(true);
+  });
+
+  it("stops a reset link that was sent before Log out everywhere", async () => {
+    await addUser();
+    const link = await resetLink();
+    const { password_hash } = await row(USER);
+
+    await logOut((await signIn(USER, PASSWORD)).jar, { everywhere: "1" });
+
+    expect((await reset(link)).status).toBe(400);
+    expect(await row(USER)).toMatchObject({ password_hash });
+    expect((await reset(await resetLink())).status).toBe(200);
   });
 
   it("changes nothing with Log out everywhere from a session that has ended", async () => {

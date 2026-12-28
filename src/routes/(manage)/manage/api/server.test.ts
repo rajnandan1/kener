@@ -1164,12 +1164,10 @@ describe("alert actions check the incident and trigger permissions", () => {
 
   it("gives a caller without triggers.read only the id and name of each trigger", async () => {
     const reads = async (session: Session) => {
-      const created = await dashboard(session, "createMonitorAlertConfig", { ...ALERT, trigger_ids: [triggerId] });
-      const { id } = created;
+      const { id } = await dashboard("owner", "createMonitorAlertConfig", { ...ALERT, trigger_ids: [triggerId] });
       const byTag = await dashboard(session, "getMonitorAlertConfigsByMonitorTag", { monitor_tag: "secret-api" });
       const { configs } = await dashboard(session, "getAlertConfigsPaginated", { limit: 100 });
       return {
-        create: created,
         update: await dashboard(session, "updateMonitorAlertConfig", { id, trigger_ids: [triggerId] }),
         get: await dashboard(session, "getMonitorAlertConfig", { id }),
         getById: await dashboard(session, "getMonitorAlertConfigById", { id }),
@@ -1185,6 +1183,76 @@ describe("alert actions check the incident and trigger permissions", () => {
       expect(config.triggers[0], action).toMatchObject({ id: triggerId, name: "hook", trigger_type: "webhook" });
       expect(leaked(config), action).toEqual([]);
     }
+  });
+
+  describe("linking a trigger", () => {
+    const REFUSED = {
+      status: 403,
+      body: { error: "You do not have permission to link another trigger to an alert. It needs triggers.read." },
+    };
+    let otherId: number;
+
+    beforeAll(async () => {
+      await knex("triggers").insert({ name: "other", trigger_type: "webhook", trigger_status: "ACTIVE" });
+      otherId = (await knex("triggers").where({ name: "other" }).first("id")).id;
+    });
+
+    const stored = async () => [
+      await knex("monitor_alerts_config").orderBy("id"),
+      await knex("monitor_alerts_config_monitors").orderBy(["monitor_alerts_id", "monitor_tag"]),
+      await knex("monitor_alerts_config_triggers").orderBy(["monitor_alerts_id", "trigger_id"]),
+    ];
+    const linked = async (id: number) =>
+      (await knex("monitor_alerts_config_triggers").where({ monitor_alerts_id: id })).map((r) => r.trigger_id);
+    const newConfig = async () =>
+      (await dashboard("owner", "createMonitorAlertConfig", { ...ALERT, trigger_ids: [triggerId] })).id as number;
+
+    it("refuses a create with a trigger without triggers.read", async () => {
+      const before = await stored();
+
+      expect(await post("alert_writer", "createMonitorAlertConfig", { ...ALERT, trigger_ids: [triggerId] })).toEqual(
+        REFUSED,
+      );
+      expect(await stored()).toEqual(before);
+    });
+
+    it.each([
+      ["another trigger", () => [otherId]],
+      ["a linked and another trigger", () => [triggerId, otherId]],
+      ["the linked id as text", () => [String(triggerId)]],
+      ["an unknown id", () => [999999]],
+      ["a value that is not a list", () => String(triggerId)],
+    ])("refuses an update with %s without triggers.read", async (_, trigger_ids) => {
+      const id = await newConfig();
+      const before = await stored();
+
+      const data = { id, severity: "CRITICAL", trigger_ids: trigger_ids() };
+      expect(await post("alert_writer", "updateMonitorAlertConfig", data)).toEqual(REFUSED);
+      expect(await stored()).toEqual(before);
+    });
+
+    it("keeps and removes a linked trigger without triggers.read", async () => {
+      const id = await newConfig();
+      const save = (data: object) => dashboard("alert_writer", "updateMonitorAlertConfig", { id, ...data });
+
+      await save({ severity: "CRITICAL" });
+      expect(await linked(id)).toEqual([triggerId]);
+      await save({ trigger_ids: [triggerId] });
+      expect(await linked(id)).toEqual([triggerId]);
+      await save({ trigger_ids: [] });
+      expect(await linked(id)).toEqual([]);
+      await dashboard("alert_writer", "createMonitorAlertConfig", { ...ALERT, trigger_ids: [] });
+    });
+
+    it("links any trigger with triggers.read", async () => {
+      const { id } = await dashboard("alert_trigger", "createMonitorAlertConfig", {
+        ...ALERT,
+        trigger_ids: [triggerId],
+      });
+      await dashboard("alert_trigger", "updateMonitorAlertConfig", { id, trigger_ids: [otherId] });
+
+      expect(await linked(id)).toEqual([otherId]);
+    });
   });
 });
 

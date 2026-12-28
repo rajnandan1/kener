@@ -44,7 +44,7 @@ Higher thresholds reduce noise; lower thresholds detect faster.
 
 `alerts.read` shows alert configurations and alert logs. `alerts.write` changes them. These actions need one more permission:
 
-- **Trigger details**: without `triggers.read`, the alert pages show only the name of each linked trigger. A save keeps the linked triggers.
+- **Trigger details**: without `triggers.read`, the alert pages show only the name of each linked trigger. You cannot link another trigger, but you can keep or remove the linked ones.
 - **Delete an alert log with its incident**: the **Also delete associated incident** option needs `incidents.write`. If other alert logs link to the same incident, they stay and lose the link.
 
 ## Common patterns {#common-patterns}

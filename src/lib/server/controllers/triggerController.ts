@@ -1,6 +1,7 @@
 import db from "../db/db.js";
 import type { TriggerRecordInsert, TriggerFilter, TriggerRecord } from "../types/db.js";
 import { ValidateEmail } from "../tool.js";
+import { PermissionDeniedError } from "./userController.js";
 import { LabelsFor, MaskStoredSecrets, RestoreStoredSecrets, TRIGGER_LABELS } from "../storedSecrets.js";
 
 interface TriggerInput extends TriggerRecordInsert {
@@ -34,6 +35,25 @@ export function MaskAlertConfigTriggerSecrets<T extends { triggers: TriggerRecor
 export function AlertConfigForCaller<T extends { triggers: TriggerRecord[] }>(config: T, permissions: Set<string>) {
   if (permissions.has("triggers.read")) return MaskAlertConfigTriggerSecrets(config);
   return { ...config, triggers: config.triggers.map(({ id, name }) => ({ id, name })) };
+}
+
+/**
+ * Without triggers.read, a caller can keep or remove the triggers of an alert config, but cannot link another one.
+ * Leave out alertConfigId for a new config.
+ */
+export async function RequireTriggerLinkPermission(
+  permissions: Set<string>,
+  triggerIds: unknown,
+  alertConfigId?: number,
+): Promise<void> {
+  if (permissions.has("triggers.read") || triggerIds == null) return;
+  const linked: unknown[] = alertConfigId ? await db.getMonitorAlertConfigTriggerIds(alertConfigId) : [];
+  // Compared here, not in a query: MySQL reads the text "7abc" as 7
+  if (!Array.isArray(triggerIds) || !triggerIds.every((id) => linked.includes(id))) {
+    throw new PermissionDeniedError(
+      "You do not have permission to link another trigger to an alert. It needs triggers.read.",
+    );
+  }
 }
 
 export const CreateUpdateTrigger = async (alert: TriggerInput): Promise<number | number[]> => {

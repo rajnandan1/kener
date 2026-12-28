@@ -57,6 +57,7 @@ import {
   MaskMonitorRecordSecrets,
   MaskTriggerSecrets,
   AlertConfigForCaller,
+  RequireTriggerLinkPermission,
   GetMonitoringDataPaginated,
 } from "$lib/server/controllers/controller.js";
 
@@ -508,8 +509,10 @@ export async function POST({ request, cookies }) {
     }
     // ============ Monitor Alert Config Actions ============
     else if (action == "createMonitorAlertConfig") {
+      await RequireTriggerLinkPermission(userPermissions, data.trigger_ids);
       resp = AlertConfigForCaller(await CreateMonitorAlertConfig(data), userPermissions);
     } else if (action == "updateMonitorAlertConfig") {
+      await RequireTriggerLinkPermission(userPermissions, data.trigger_ids, data.id);
       resp = AlertConfigForCaller(await UpdateMonitorAlertConfig(data), userPermissions);
     } else if (action == "getMonitorAlertConfig" || action == "getMonitorAlertConfigById") {
       const config = await GetMonitorAlertConfigById(data.id);

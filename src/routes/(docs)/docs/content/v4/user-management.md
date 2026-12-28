@@ -153,7 +153,7 @@ If the link is invalid, expired, or already used, or the user is deactivated, th
 ## Password changes and resets {#password-changes-and-resets}
 
 - Every password change signs the user out in all browsers, whether the user, an admin, or a reset link made it. A user who changes their own password from the account menu stays signed in in that browser.
-- A password reset link works once, within one hour. Any password change stops older reset links.
+- A password reset link works once, within one hour. A password change, a deactivation, or **Log out everywhere** stops older reset links.
 - An [OpenID Connect](/docs/v4/oidc) user has no password in Kener, so nobody can set one for that account.
 - **Forgot Password** sends a link only to an active user who signs in with a password. It sends nothing to a deactivated user, an [OpenID Connect](/docs/v4/oidc) user, or a user with a pending invitation, and the page does not say which case applies.
 
@@ -171,7 +171,7 @@ API keys are not sessions, so **Log out everywhere** does not change them.
 ## Common tasks {#common-tasks}
 
 - **Change user roles**: open user settings sheet, toggle roles, and click **Update Roles**. Users can be assigned multiple roles simultaneously.
-- **Deactivate user**: toggle account inactive in user settings sheet. Existing sessions and a pending invitation stop working. If you activate the user again, the user must sign in again.
+- **Deactivate user**: toggle account inactive in user settings sheet. Existing sessions and a pending invitation stop working. If you activate the user again, the user must sign in again. A password reset link sent before the deactivation does not work, so request a new one.
 - **Re-invite user**: resend invitation if user has not set password yet. Activate a deactivated user first.
 
 ## UI behavior notes {#ui-behavior-notes}

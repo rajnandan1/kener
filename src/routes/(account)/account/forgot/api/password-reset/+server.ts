@@ -43,8 +43,16 @@ export const POST: RequestHandler = async ({ request }) => {
     return json({ error: errorMessage }, { status: 401 });
   }
   // The tag matches only while the account still has the password it had when the link was sent.
-  const oldPasswordHash = (await GetUserPasswordHashById(userDB.id))?.password_hash;
-  if (!oldPasswordHash || !CanUseAccountLinks(userDB) || data.passwordTag !== PasswordTag(oldPasswordHash)) {
+  // The version matches only until the next deactivation, activation or Log out everywhere.
+  const stored = await GetUserPasswordHashById(userDB.id);
+  const oldPasswordHash = stored?.password_hash;
+  if (
+    !oldPasswordHash ||
+    !CanUseAccountLinks(userDB) ||
+    data.passwordTag !== PasswordTag(oldPasswordHash) ||
+    // A token without a version counts as 0, as a session token does
+    (data.sessionVersion ?? 0) !== stored.session_version
+  ) {
     return json({ error: LINK_STOPPED }, { status: 400 });
   }
   // Validate password strength
