@@ -61,7 +61,7 @@ The claim name varies by provider. Common values: `groups` (Keycloak, Authentik)
 
 ### 3. Configure Kener {#configure-kener}
 
-To change OpenID Connect settings and group mappings in the dashboard, you must hold every permission, as admins do. See [Limits on user and role changes](/docs/v4/user-management#limits-on-user-and-role-changes).
+To change OpenID Connect settings and group mappings in the dashboard, or to use **Test Connection**, you must hold every permission, as admins do. See [Limits on user and role changes](/docs/v4/user-management#limits-on-user-and-role-changes).
 
 Go to **Manage → OpenID Connect** and fill in:
 

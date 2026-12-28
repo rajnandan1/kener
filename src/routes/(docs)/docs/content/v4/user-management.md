@@ -30,7 +30,7 @@ Every dashboard user sees stored monitor and trigger secrets as `********`. A mo
 Only `admin` has `advanced.write` by default. To let a trusted teammate make these changes, add `advanced.write` to a custom role in **Manage → Roles → Permissions**. The teammate also needs the matching write permission.
 
 > [!IMPORTANT]
-> Upgrades do not grant `advanced.write` to existing custom roles, even those that previously held every permission. Ask an admin to grant it before relying on those roles to create or reactivate API keys, change OpenID Connect settings or group mappings, or set another user's password. These actions [require every permission](#limits-on-user-and-role-changes).
+> Upgrades do not grant `advanced.write` to existing custom roles, even those that previously held every permission. Ask an admin to grant it before relying on those roles to create or reactivate API keys, change OpenID Connect settings or group mappings, test an OpenID Connect connection, or set another user's password. These actions [require every permission](#limits-on-user-and-role-changes).
 
 | To change                                                                      | Required alongside `advanced.write` |
 | ------------------------------------------------------------------------------ | ----------------------------------- |
@@ -110,7 +110,7 @@ The permissions you hold limit which users and roles you can change:
 - To change a user's roles on the Users page, remove a user from a role, change a user's account status, or resend an invitation, you must hold every permission that user's roles hold, inactive roles included.
 - To change a role's permissions or status, or to delete it, you must hold every permission the role holds.
 - To migrate users while deleting a role, you must also hold `roles.assign_users` and every permission the target role holds.
-- To set another user's password, change OpenID Connect settings or group mappings, create an API key, or turn an API key back on, you must hold every permission. In practice, only admins can.
+- To set another user's password, change OpenID Connect settings or group mappings, test an OpenID Connect connection, create an API key, or turn an API key back on, you must hold every permission. In practice, only admins can.
 
 For example, a custom role needs `users.write` and every `.read` permission to invite or deactivate a `member`.
 

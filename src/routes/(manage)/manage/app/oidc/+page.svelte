@@ -470,7 +470,7 @@
         {#if settings.enabled}
           <Button
             variant="outline"
-            disabled={testing || !settings.issuer_url || !settings.client_id}
+            disabled={testing || !canEdit || !settings.issuer_url || !settings.client_id}
             onclick={testConnection}
           >
             {#if testing}

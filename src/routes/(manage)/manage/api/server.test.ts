@@ -18,6 +18,10 @@ vi.mock("$lib/server/db/db", async () => {
 });
 vi.mock("$lib/server/notification/email_notification", () => ({ default: vi.fn() }));
 vi.mock("$lib/server/queues/alertingQueue", () => ({ default: { push: vi.fn() } }));
+const { discovery } = vi.hoisted(() => ({
+  discovery: vi.fn(async () => ({ serverMetadata: () => ({ issuer: "https://idp.example.com" }) })),
+}));
+vi.mock("openid-client", async (importOriginal) => ({ ...(await importOriginal<object>()), discovery }));
 const { listContainers } = vi.hoisted(() => ({ listContainers: vi.fn(async () => ({ data: [] })) }));
 vi.mock("$lib/server/docker", async (importOriginal) => ({ ...(await importOriginal<object>()), listContainers }));
 
@@ -841,6 +845,23 @@ describe("advanced dashboard changes", () => {
   it.each(subscriptionTemplates)("keeps %s editable by editors", async (templateId) => {
     await dashboard("editor", "updateGeneralEmailTemplate", { templateId, template_subject: "Subscription news" });
     expect((await db.getEmailTemplateById(templateId))?.template_subject).toBe("Subscription news");
+  });
+
+  it("tests an OpenID Connect connection only for a user who can save the settings", async () => {
+    const roleId = "settings_writer";
+    await knex("roles").insert({ id: roleId, role_name: "Settings writer", readonly: 0, status: "ACTIVE" });
+    await signIn("advanced", await addUser("settings-writer", [roleId]));
+    await dashboard("admin", "updateRolePermissions", { roleId, permissionIds: ["settings.read", "settings.write"] });
+    const data = { settings: { issuer_url: "https://idp.example.com", client_id: "kener", client_secret: "secret" } };
+    discovery.mockClear();
+
+    for (const session of ["editor", "advanced"] as const) {
+      expect((await post(session, "testOidcConnection", data)).status, session).toBe(403);
+    }
+    expect(discovery).not.toHaveBeenCalled();
+
+    expect(await dashboard("admin", "testOidcConnection", data)).toMatchObject({ success: true });
+    expect(discovery).toHaveBeenCalledOnce();
   });
 
   it("keeps ordinary settings editable", async () => {

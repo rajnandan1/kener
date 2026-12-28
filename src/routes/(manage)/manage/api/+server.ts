@@ -757,6 +757,8 @@ export async function POST({ request, cookies }) {
       await db.deleteOidcGroupRoleMapping(mappingId);
       resp = { success: true };
     } else if (action == "testOidcConnection") {
+      // The test sends the settings to the sign-in server, so it asks for what saving them asks for.
+      requireSiteAccess(caller, action, "oidcSettings");
       resp = await TestOidcConnection(data.settings);
     } else if (action == "getOidcSettingsMasked") {
       resp = MaskSiteDataSecret("oidcSettings", await GetSiteDataByKey("oidcSettings"));
