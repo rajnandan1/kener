@@ -39,6 +39,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+it("starts the description of another monitor closed", async () => {
+  const long = (tag: string) => ({
+    data: { ...pageData(tag, 90).data, monitorDescription: `${tag} ${"long text ".repeat(20)}` },
+  });
+  const screen = await render(MonitorPage, long("group") as never);
+  await screen.getByRole("button", { name: "Read more" }).click();
+  await expect.element(screen.getByRole("button", { name: "Read less" })).toBeInTheDocument();
+
+  await screen.rerender(long("member") as never);
+  await expect.element(screen.getByRole("button", { name: "Read more" })).toBeInTheDocument();
+  // Leave no request open for the next test
+  await expect.element(screen.getByText("99.9%")).toBeInTheDocument();
+});
+
 it("loads the overview again for another monitor", async () => {
   const screen = await render(MonitorPage, pageData("group", 90) as never);
   await expect.element(screen.getByText("11.1%")).toBeInTheDocument();

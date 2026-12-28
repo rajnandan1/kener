@@ -26,7 +26,12 @@
   );
 
   // State
-  let descriptionExpanded = $state(false);
+  // Closed again for another monitor. The separate value keeps it open when only the data reloads.
+  let shownTag = $derived(data.monitorTag);
+  let descriptionExpanded = $derived.by(() => {
+    void shownTag;
+    return false;
+  });
   let showInlineEvents = $derived(data.eventDisplaySettings?.showInlineEvents === true);
   let eventListPlacement = $derived(data.eventDisplaySettings?.eventListPlacement);
 
