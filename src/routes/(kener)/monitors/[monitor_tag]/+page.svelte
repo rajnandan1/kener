@@ -26,7 +26,12 @@
   );
 
   // State
-  let descriptionExpanded = $state(false);
+  // Closed again for another monitor. The separate value keeps it open when only the data reloads.
+  let shownTag = $derived(data.monitorTag);
+  let descriptionExpanded = $derived.by(() => {
+    void shownTag;
+    return false;
+  });
   let showInlineEvents = $derived(data.eventDisplaySettings?.showInlineEvents === true);
   let eventListPlacement = $derived(data.eventDisplaySettings?.eventListPlacement);
 
@@ -194,12 +199,15 @@
   {/if}
 
   <!-- Calendar View (self-contained component with its own API call) -->
-  <MonitorOverview
-    monitorTag={data.monitorTag}
-    maxDays={data.maxDays}
-    groupTags={data.extendedTags || []}
-    groupHiddenCount={data.groupHiddenCount}
-    groupMemberDisplay={data.groupMemberDisplay}
-    class="mb-4"
-  />
+  <!-- A link to another monitor keeps this page, and the card fetches only on mount -->
+  {#key data.monitorTag}
+    <MonitorOverview
+      monitorTag={data.monitorTag}
+      maxDays={data.maxDays}
+      groupTags={data.extendedTags || []}
+      groupHiddenCount={data.groupHiddenCount}
+      groupMemberDisplay={data.groupMemberDisplay}
+      class="mb-4"
+    />
+  {/key}
 </div>
