@@ -192,7 +192,7 @@
       applicationCategory: "DeveloperApplication",
       operatingSystem: "Linux, macOS, Windows, Docker",
       description:
-        "Kener is a free, open-source status page system and uptime monitor. Self-host with Docker or deploy to Railway and Zeabur. Supports 12 monitor types including API, Ping, TCP, DNS, SSL, SQL, gRPC, Prometheus, and Docker.",
+        "Kener is a free, open-source status page system and uptime monitor. Self-host with Docker or deploy to Railway and Render. Supports 12 monitor types including API, Ping, TCP, DNS, SSL, SQL, gRPC, Prometheus, and Docker.",
       url: "https://kener.ing",
       downloadUrl: "https://github.com/rajnandan1/kener",
       softwareVersion: "latest",
@@ -225,7 +225,7 @@
           name: "What is Kener?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "Kener is a free, open-source status page system built with SvelteKit and Node.js. It provides real-time uptime monitoring across 12 service types, incident management, maintenance scheduling, and customizable dashboards. You can self-host it with Docker, or one-click deploy to Railway and Zeabur."
+            text: "Kener is a free, open-source status page system built with SvelteKit and Node.js. It provides real-time uptime monitoring across 12 service types, incident management, maintenance scheduling, and customizable dashboards. You can self-host it with Docker, or one-click deploy to Railway and Render."
           }
         },
         {
@@ -233,7 +233,7 @@
           name: "How do I deploy Kener with Docker?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "Kener can be deployed with a single docker-compose.yml file. Run 'docker compose up -d' to start. It supports SQLite (default), PostgreSQL, and MySQL databases. You need Redis for the job queue. One-click deploy options are also available for Railway and Zeabur."
+            text: "Kener can be deployed with a single docker-compose.yml file. Run 'docker compose up -d' to start. It supports SQLite (default), PostgreSQL, and MySQL databases. You need Redis for the job queue. One-click deploy options are also available for Railway and Render."
           }
         },
         {
@@ -385,16 +385,15 @@
             rel="noopener noreferrer">Railway</a
           >
           <a
-            href="https://zeabur.com/templates/1YRTMI?referralCode=rajnandan1"
-            target="_blank"
-            rel="noopener noreferrer">Zeabur</a
-          >
-          <a
             href="https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Frajnandan1%2Fkener"
             target="_blank"
             rel="noopener noreferrer">Render</a
           >
         </dd>
+      </div>
+      <div>
+        <dt>Existing Zeabur installation?</dt>
+        <dd><a href={getHref("/docs/setup/deployment#migrating-from-zeabur")}>Shutdown and migration guidance</a></dd>
       </div>
       <div>
         <dt>Store data in</dt>
