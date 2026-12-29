@@ -29,8 +29,6 @@ Kener is built and maintained by [Rajnandan1](https://www.rajnandan.com). It is 
 
 Ready to get started? Head over to the [Quick Start](/docs/v4/getting-started/quick-start) guide.
 
-Existing Zeabur installation? See the [shutdown and migration guidance](/docs/v4/setup/deployment#migrating-from-zeabur).
-
 ## Ways to Sponsor {#ways-to-sponsor}
 
 1. [GitHub Sponsors](https://github.com/sponsors/rajnandan1)
