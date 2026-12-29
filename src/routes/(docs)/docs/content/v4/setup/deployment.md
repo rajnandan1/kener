@@ -11,11 +11,16 @@ Use this guide when moving from local testing to production. It includes `.env` 
 ## Migrating from Zeabur {#migrating-from-zeabur}
 
 > [!WARNING]
-> Zeabur's hosted service is scheduled to shut down on December 31, 2026 at 16:00 UTC. Back up and migrate before your service expires; some dedicated servers may expire earlier. Follow the [official shutdown notice](https://zeabur.com/blogs/zeabur-is-shutting-down) and [migration guide](https://zeabur.com/en-US/blogs/migrate-from-zeabur).
+> December 31, 2026 at 16:00 UTC is Zeabur's final hosted-service deletion deadline, not a guarantee of uptime. Shared-cluster services may already be suspended; resume the services needed to export your data before deletion. Rented dedicated servers may expire earlier. Follow the [official shutdown notice](https://zeabur.com/blogs/zeabur-is-shutting-down) and [migration guide](https://zeabur.com/en-US/blogs/migrate-from-zeabur) as soon as possible.
 
-The former Kener template used PostgreSQL and Redis. Before moving an existing installation, back up the PostgreSQL database and any persistent files. Securely retain your runtime configuration, including `KENER_SECRET_KEY`. Restore the database on your new host, configure `DATABASE_URL`, `REDIS_URL`, and `ORIGIN`, then verify your status pages, historical data, and monitor checks before switching traffic. See the [managed PostgreSQL/Redis Compose example](#compose-managed-postgres-redis).
+The former Kener template used PostgreSQL and Redis. To move an existing installation:
 
-For new installations, follow the [Docker Quick Start](/docs/v4/getting-started/quick-start).
+1. Export your PostgreSQL database and back up any persistent files. Securely retain the existing `KENER_SECRET_KEY` and other runtime settings. Before taking the final backup, stop Kener and any other writers while keeping the database available for export. Restore from that final backup. Keep the old Kener instance stopped throughout cutover to prevent duplicate scheduled checks and alerts.
+2. Restore on a new host using a compatible PostgreSQL version and backup tools. Check the source version first (the former template used PostgreSQL 18; do not restore that backup into PostgreSQL 16). Map ownership and privileges to the destination database role. For example, for an archive created with `pg_dump`, use [`pg_restore` with `--no-owner`](https://www.postgresql.org/docs/18/app-pgrestore.html) as the intended destination owner when appropriate, and check for restore errors and any grants referencing unavailable source roles. Restore persistent files as well, if applicable.
+3. Set `DATABASE_URL` to the restored PostgreSQL database, `REDIS_URL` to the destination Redis, `ORIGIN` to the public origin, and `KENER_SECRET_KEY` to the retained secret. Ensure these values are actually passed to the Kener process or container (for example, a Docker service configured with the required environment variables). With Docker Compose, writing a project `.env` alone is not sufficient: explicitly wire the values into the service environment and remove any conflicting placeholders. Do not start with the default SQLite configuration.
+4. Start the destination instance with public access restricted. Sign in with an existing administrator, verify status pages, historical data, monitor checks, and integrations, and update **Site URL** in [Site Configuration](/docs/v4/getting-started/basic-setup#site-configuration) if the public address changed. Check generated links (including account email links) and health before switching traffic. If you see the new-installation setup wizard or missing history, stop and verify the database connection before proceeding.
+
+For new installations only, follow the [Docker Quick Start](/docs/v4/getting-started/quick-start).
 
 ## Quick start with Docker Compose {#quick-start-with-docker-compose}
 
