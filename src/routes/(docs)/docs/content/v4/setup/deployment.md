@@ -4,10 +4,18 @@ description: Deploy Kener with Docker or Node.js and verify service health with 
 ---
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/spSvic?referralCode=1Pn7vs&utm_medium=integration&utm_source=template&utm_campaign=generic)
-[![Deploy on Zeabur](https://zeabur.com/button.svg)](https://zeabur.com/templates/1YRTMI?referralCode=rajnandan1)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Frajnandan1%2Fkener)
 
 Use this guide when moving from local testing to production. It includes `.env` examples for PostgreSQL, MySQL, subpath deployments, and both SMTP/Resend email providers.
+
+## Migrating from Zeabur {#migrating-from-zeabur}
+
+> [!WARNING]
+> Zeabur's hosted service is scheduled to shut down on December 31, 2026 at 16:00 UTC. Back up and migrate before your service expires; some dedicated servers may expire earlier. Follow the [official shutdown notice](https://zeabur.com/blogs/zeabur-is-shutting-down) and [migration guide](https://zeabur.com/en-US/blogs/migrate-from-zeabur).
+
+The former Kener template used PostgreSQL and Redis. Before moving an existing installation, back up the PostgreSQL database and any persistent files. Securely retain your runtime configuration, including `KENER_SECRET_KEY`. Restore the database on your new host, configure `DATABASE_URL`, `REDIS_URL`, and `ORIGIN`, then verify your status pages, historical data, and monitor checks before switching traffic. See the [managed PostgreSQL/Redis Compose example](#compose-managed-postgres-redis).
+
+For new installations, follow the [Docker Quick Start](/docs/v4/getting-started/quick-start).
 
 ## Quick start with Docker Compose {#quick-start-with-docker-compose}
 
