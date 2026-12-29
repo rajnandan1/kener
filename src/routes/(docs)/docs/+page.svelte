@@ -392,10 +392,6 @@
         </dd>
       </div>
       <div>
-        <dt>Existing Zeabur installation?</dt>
-        <dd><a href={getHref("/docs/setup/deployment#migrating-from-zeabur")}>Shutdown and migration guidance</a></dd>
-      </div>
-      <div>
         <dt>Store data in</dt>
         <dd><a href={getHref("/docs/setup/database-setup")}>SQLite, PostgreSQL, or MySQL</a></dd>
       </div>
