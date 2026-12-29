@@ -62,8 +62,6 @@
 
 </p>
 
-Existing Zeabur installation? See the [shutdown and migration guidance](https://kener.ing/docs/v4/setup/deployment#migrating-from-zeabur).
-
 ## What is Kener?
 
 **Kener** is a sleek and lightweight status page system built with **SvelteKit** and **NodeJS**. It’s not here to replace heavyweights like Datadog or Atlassian but rather to offer a simple, modern, and hassle-free way to set up a great-looking status page with minimal effort.
