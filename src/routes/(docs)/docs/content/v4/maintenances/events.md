@@ -340,6 +340,8 @@ When: Immediately when an admin cancels the event
 
 Completed and Cancelled notifications share the same "ended" notification setting.
 
+These are the default English texts. Subscriber emails for these events and for [updates](#event-updates) use the `maintenance_update` template in **Manage → Templates**: write your own subject and body, in any language and per event, with the variables listed in [Email Templates](/docs/v4/guides/email-templates#maintenance-update-variables). Start and end times are shown in the timezone of the [maintenance notification settings](/docs/v4/setup/site-configuration#maintenance-timezone), `UTC` by default.
+
 ### Notification Channels {#notification-channels}
 
 Notifications are sent based on your subscription configuration:
@@ -371,7 +373,7 @@ The API does the same at `/api/v4/maintenances/{maintenance_id}/events/{event_id
 
 The live events embed shows only the number of updates.
 
-**Email:** Each new update sends an email to the [maintenance subscribers](/docs/v4/subscriptions#maintenance-notifications). No setting stops it. An edit or a deletion sends nothing, and neither does an update on an inactive maintenance.
+**Email:** Each new update sends an email to the [maintenance subscribers](/docs/v4/subscriptions#maintenance-notifications). No setting stops it. An edit or a deletion sends nothing, and neither does an update on an inactive maintenance. The email uses the `maintenance_update` template with the `{{#is_maintenance_update}}` flag and the update text in `maintenance_update_text`, see [Email Templates](/docs/v4/guides/email-templates#maintenance-update-variables).
 
 > [!IMPORTANT]
 > An update does not change the end time of the event. The event still completes at its planned end.

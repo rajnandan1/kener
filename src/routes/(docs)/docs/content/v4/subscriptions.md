@@ -82,18 +82,24 @@ Updates on legacy incidents of type `MAINTENANCE` (from before v4 maintenances) 
 
 Maintenance subscription emails are queued on maintenance event status transitions:
 
+- event created
 - `READY` (starting soon)
 - `ONGOING`
 - `COMPLETED`
+- `CANCELLED`
+
+[Maintenance notification settings](/docs/v4/setup/site-configuration#maintenance-notification-settings) choose which of these send an email, and the timezone of the times in it.
 
 Each new [update](/docs/v4/maintenances/events#event-updates) on a maintenance event also sends an email. An edit or a deletion of an update sends nothing, and neither does an update on an inactive maintenance.
+
+All these emails use the `maintenance_update` template, where you can write a different text for each of the six events: created, reminder, started, completed, cancelled, and update.
 
 ## How emails are delivered {#how-emails-are-delivered}
 
 When an event is queued:
 
 1. Kener selects active subscribers for that `event_type`.
-2. Kener renders the `subscription_update` email template with event/site variables.
+2. Kener renders the email template with event/site variables: `maintenance_update` for maintenance emails, `subscription_update` for incident emails. See [Email Templates](/docs/v4/guides/email-templates#maintenance-update-variables).
 3. Kener enqueues **one email per recipient** (privacy-safe fan-out).
 4. Email sender queue sends the final emails.
 

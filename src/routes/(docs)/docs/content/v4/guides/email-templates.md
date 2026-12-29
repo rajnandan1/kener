@@ -19,13 +19,14 @@ Use **Manage → Templates** to edit Kener’s built-in general email templates.
 
 Kener currently includes these templates:
 
-| Template ID                 | Purpose                                           |
-| --------------------------- | ------------------------------------------------- |
-| `invite_user`               | Team member invitation email                      |
-| `verify_email`              | Email verification link email                     |
-| `forgot_password`           | Password reset link email                         |
-| `subscription_account_code` | OTP code for subscription account verification    |
-| `subscription_update`       | Incident/maintenance update email for subscribers |
+| Template ID                 | Purpose                                        |
+| --------------------------- | ---------------------------------------------- |
+| `invite_user`               | Team member invitation email                   |
+| `verify_email`              | Email verification link email                  |
+| `forgot_password`           | Password reset link email                      |
+| `subscription_account_code` | OTP code for subscription account verification |
+| `subscription_update`       | Incident update email for subscribers          |
+| `maintenance_update`        | Maintenance update email for subscribers       |
 
 ## How customization works {#how-customization-works}
 
@@ -35,7 +36,7 @@ Each template has:
 - `template_html_body`
 - `template_text_body` (used as plain-text body when provided)
 
-Kener renders the subject, the HTML body, and the text body with Mustache variables. Only the HTML body escapes HTML characters in a variable.
+Kener renders the subject, the HTML body, and the text body with Mustache variables. Only the HTML body escapes HTML characters in a variable. Sections such as `{{#is_maintenance_reminder}}...{{/is_maintenance_reminder}}` work in all three. In the HTML body, `{{{variable}}}` inserts the value without escaping.
 
 > [!NOTE]
 > If `template_text_body` is empty, Kener falls back to generating plain-text content from rendered HTML.
@@ -100,6 +101,8 @@ All templates can use site-level variables:
 | `{{#is_down}}`, `{{#is_degraded}}`                                                      | Incident updates: true for that worst impact                                                                            |
 | `{{#is_maintenance}}`                                                                   | True for maintenance mails                                                                                              |
 
+Maintenance mails use [`maintenance_update`](#maintenance-update-variables). Kener falls back to `subscription_update` for them only when the `maintenance_update` row is missing.
+
 The flags let a template change its look by what the mail is about, which Mustache cannot do by comparing strings. For example, a banner only on resolved incidents:
 
 ```html
@@ -108,12 +111,85 @@ The flags let a template change its look by what the mail is about, which Mustac
 {{/is_resolved}}
 ```
 
+### maintenance_update {#maintenance-update-variables}
+
+Sent to subscribers for each maintenance event enabled in [Maintenance notification settings](/docs/v4/setup/site-configuration#maintenance-notification-settings), and for each new [update](/docs/v4/maintenances/events#event-updates) on a maintenance event. The default content renders the same mail as `subscription_update`, with the `{{{update_text}}}` body.
+
+It gets every `subscription_update` variable above (`{{#is_maintenance}}` is always true), plus:
+
+| Variable                            | Description                                                                                                                             |
+| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `{{maintenance_title}}`             | Maintenance title                                                                                                                       |
+| `{{maintenance_description}}`       | Maintenance description, empty when there is none. Markdown, like `update_text`: write `{{{maintenance_description}}}` in the HTML body |
+| `{{maintenance_monitors}}`          | Affected monitors with their impact, e.g. `API(DOWN), Website(DEGRADED)`                                                                |
+| `{{maintenance_start}}`             | Start time in the notification timezone and the site's default language, followed by the timezone name                                  |
+| `{{maintenance_end}}`               | End time, same format                                                                                                                   |
+| `{{maintenance_timezone}}`          | IANA timezone of the times, `UTC` by default                                                                                            |
+| `{{maintenance_starts_in_minutes}}` | Reminder only: whole minutes left before the start                                                                                      |
+| `{{maintenance_update_text}}`       | Update only: the text of the update. Markdown, like `update_text`: write `{{{maintenance_update_text}}}` in the HTML body               |
+| `{{#is_maintenance_created}}`       | True when the maintenance event is created                                                                                              |
+| `{{#is_maintenance_reminder}}`      | True for the reminder sent before the start                                                                                             |
+| `{{#is_maintenance_started}}`       | True when the maintenance starts                                                                                                        |
+| `{{#is_maintenance_completed}}`     | True when the maintenance ends                                                                                                          |
+| `{{#is_maintenance_cancelled}}`     | True when the maintenance is cancelled                                                                                                  |
+| `{{#is_maintenance_update}}`        | True for a new update on a maintenance event                                                                                            |
+
+Only the flag of the current event is set. The timezone comes from the `timezone` field of [Maintenance notification settings](/docs/v4/setup/site-configuration#maintenance-timezone). In a status mail, `update_text` is an English text with the times in the same timezone. In an update mail, `update_text` is the text of the update, the same as `maintenance_update_text`.
+
+Example in French for all six events. **Subject**:
+
+```text
+{{#is_maintenance_created}}Maintenance planifiée : {{maintenance_title}}{{/is_maintenance_created}}{{#is_maintenance_reminder}}Rappel : {{maintenance_title}} commence dans {{maintenance_starts_in_minutes}} min{{/is_maintenance_reminder}}{{#is_maintenance_started}}Maintenance en cours : {{maintenance_title}}{{/is_maintenance_started}}{{#is_maintenance_completed}}Maintenance terminée : {{maintenance_title}}{{/is_maintenance_completed}}{{#is_maintenance_cancelled}}Maintenance annulée : {{maintenance_title}}{{/is_maintenance_cancelled}}{{#is_maintenance_update}}Mise à jour : {{maintenance_title}}{{/is_maintenance_update}}
+```
+
+**HTML Body**:
+
+```html
+<!DOCTYPE html>
+<html lang="fr">
+    <body style="font-family: sans-serif; color: #1f2937">
+        <h1>{{site_name}}</h1>
+        {{#is_maintenance_created}}
+        <p>Une maintenance est planifiée : <strong>{{maintenance_title}}</strong>.</p>
+        {{/is_maintenance_created}} {{#is_maintenance_reminder}}
+        <p>La maintenance <strong>{{maintenance_title}}</strong> commence dans {{maintenance_starts_in_minutes}} minutes.</p>
+        {{/is_maintenance_reminder}} {{#is_maintenance_started}}
+        <p>La maintenance <strong>{{maintenance_title}}</strong> a commencé.</p>
+        {{/is_maintenance_started}} {{#is_maintenance_completed}}
+        <p>La maintenance <strong>{{maintenance_title}}</strong> est terminée.</p>
+        {{/is_maintenance_completed}} {{#is_maintenance_cancelled}}
+        <p>La maintenance <strong>{{maintenance_title}}</strong> est annulée.</p>
+        {{/is_maintenance_cancelled}} {{#is_maintenance_update}}
+        <p>Nouvelles de la maintenance <strong>{{maintenance_title}}</strong> :</p>
+        {{{maintenance_update_text}}} {{/is_maintenance_update}} {{{maintenance_description}}}
+        <table>
+            <tr>
+                <td>Services concernés</td>
+                <td>{{maintenance_monitors}}</td>
+            </tr>
+            <tr>
+                <td>Début</td>
+                <td>{{maintenance_start}}</td>
+            </tr>
+            <tr>
+                <td>Fin</td>
+                <td>{{maintenance_end}}</td>
+            </tr>
+        </table>
+        <p><a href="{{cta_url}}">Voir la maintenance</a></p>
+        <p>L'équipe {{site_name}}</p>
+    </body>
+</html>
+```
+
+With the timezone `Europe/Paris` and the default language `fr`, `{{maintenance_start}}` reads like `15 janv. 2026, 13:00:00 Europe/Paris`. Replace **Text Body** too, for example with `{{maintenance_title}} : {{maintenance_start}} - {{maintenance_end}} {{maintenance_update_text}}`, where the Markdown stays as written, or leave it empty to send the text of the HTML body.
+
 ## Best practices {#best-practices}
 
 - Keep subject lines short and user-facing.
 - Prefer editing wording and branding, not template structure.
 - Keep Mustache variables exactly as documented.
-- Test critical flows after updates (invite, verify, reset, subscription update).
+- Test critical flows after updates (invite, verify, reset, subscription update, maintenance update).
 
 ## Troubleshooting {#troubleshooting}
 

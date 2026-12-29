@@ -246,6 +246,8 @@ When maintenance events change status, notifications can be sent:
 
 Notifications respect your subscription configuration and trigger settings.
 
+Each new update on an event also emails subscribers. To change the wording or language of these subscriber emails, or the timezone of their times, see [Maintenance Events → Notification Types](/docs/v4/maintenances/events#notification-types).
+
 ## Use Cases {#use-cases}
 
 **Regular System Updates:**
