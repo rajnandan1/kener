@@ -367,6 +367,11 @@ const V4_OTHERS = [
   ...[
     "PATCH /maintenances/[maintenance_id]/events/[event_id]",
     "DELETE /maintenances/[maintenance_id]/events/[event_id]",
+    "GET /maintenances/[maintenance_id]/events/[event_id]/updates",
+    "POST /maintenances/[maintenance_id]/events/[event_id]/updates",
+    "GET /maintenances/[maintenance_id]/events/[event_id]/updates/[update_id]",
+    "PATCH /maintenances/[maintenance_id]/events/[event_id]/updates/[update_id]",
+    "DELETE /maintenances/[maintenance_id]/events/[event_id]/updates/[update_id]",
   ],
   ...["DELETE /monitors/[monitor_tag]", "GET /monitors/[monitor_tag]/data", "PATCH /monitors/[monitor_tag]/data"],
   ...["GET /monitors/[monitor_tag]/data/[timestamp]", "PATCH /monitors/[monitor_tag]/data/[timestamp]"],

@@ -578,7 +578,17 @@ function parseDbTimestamp(value: Date | string | number): Date {
   return new Date(value);
 }
 
+// Ids in URLs are PostgreSQL `integer` columns; a larger id makes the query fail.
+const MAX_ID = 2147483647;
+
+/** The id in a URL parameter, or undefined when it is not a whole number up to MAX_ID. */
+function parseId(value: string): number | undefined {
+  const id = /^\d+$/.test(value) ? Number(value) : NaN;
+  return id <= MAX_ID ? id : undefined;
+}
+
 export {
+  parseId,
   parseDbTimestamp,
   IsValidURL,
   UptimeCalculator,

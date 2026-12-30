@@ -401,6 +401,46 @@ export interface DeleteMaintenanceEventResponse {
   message: string;
 }
 
+/** A message on one maintenance event */
+export interface MaintenanceUpdateResponse {
+  id: number;
+  maintenance_id: number;
+  event_id: number;
+  message: string;
+  /** Unix timestamp (seconds) of the posting; clients cannot set it */
+  timestamp: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GetMaintenanceUpdatesListResponse {
+  updates: MaintenanceUpdateResponse[];
+}
+
+export interface CreateMaintenanceUpdateRequest {
+  message: string;
+}
+
+export interface CreateMaintenanceUpdateResponse {
+  update: MaintenanceUpdateResponse;
+}
+
+export interface GetMaintenanceUpdateResponse {
+  update: MaintenanceUpdateResponse;
+}
+
+export interface UpdateMaintenanceUpdateRequest {
+  message: string;
+}
+
+export interface UpdateMaintenanceUpdateResponse {
+  update: MaintenanceUpdateResponse;
+}
+
+export interface DeleteMaintenanceUpdateResponse {
+  message: string;
+}
+
 export interface DeleteMaintenanceResponse {
   message: string;
 }

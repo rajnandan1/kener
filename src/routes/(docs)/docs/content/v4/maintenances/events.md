@@ -361,6 +361,8 @@ On the maintenance edit page, in the **Maintenance Events** section:
 - **Edit:** Click the pencil icon on the update. The time of posting stays the same
 - **Delete:** Click the trash icon on the update and confirm
 
+The API does the same at `/api/v4/maintenances/{maintenance_id}/events/{event_id}/updates`.
+
 **Where updates show, newest first:**
 
 - The maintenance page `/maintenances/{event_id}`

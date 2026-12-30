@@ -47,6 +47,9 @@
       "name": "Maintenance Events"
     },
     {
+      "name": "Maintenance Updates"
+    },
+    {
       "name": "Images"
     }
   ],
@@ -1570,6 +1573,200 @@
         }
       }
     },
+    "/api/v4/maintenances/{maintenance_id}/events/{event_id}/updates": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MaintenanceId"
+        },
+        {
+          "$ref": "#/components/parameters/EventId"
+        }
+      ],
+      "get": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "listMaintenanceUpdates",
+        "summary": "List the updates of one maintenance event",
+        "description": "Newest first.",
+        "responses": {
+          "200": {
+            "description": "Update list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["updates"],
+                  "properties": {
+                    "updates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MaintenanceUpdate"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "createMaintenanceUpdate",
+        "summary": "Post an update on one maintenance event",
+        "description": "Emails the subscribers to maintenance updates. The update does not change the end time of the event.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMaintenanceUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Update created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["update"],
+                  "properties": {
+                    "update": {
+                      "$ref": "#/components/schemas/MaintenanceUpdate"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v4/maintenances/{maintenance_id}/events/{event_id}/updates/{update_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MaintenanceId"
+        },
+        {
+          "$ref": "#/components/parameters/EventId"
+        },
+        {
+          "$ref": "#/components/parameters/UpdateId"
+        }
+      ],
+      "get": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "getMaintenanceUpdate",
+        "summary": "Get one update",
+        "responses": {
+          "200": {
+            "description": "Update",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["update"],
+                  "properties": {
+                    "update": {
+                      "$ref": "#/components/schemas/MaintenanceUpdate"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "updateMaintenanceUpdate",
+        "summary": "Change the message of one update",
+        "description": "Sends no email. The timestamp stays the same.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMaintenanceUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Update changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["update"],
+                  "properties": {
+                    "update": {
+                      "$ref": "#/components/schemas/MaintenanceUpdate"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "deleteMaintenanceUpdate",
+        "summary": "Delete one update",
+        "responses": {
+          "200": {
+            "description": "Update deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/api/v4/images": {
       "post": {
         "tags": ["Images"],
@@ -1694,6 +1891,14 @@
       },
       "EventId": {
         "name": "event_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "UpdateId": {
+        "name": "update_id",
         "in": "path",
         "required": true,
         "schema": {
@@ -2750,6 +2955,60 @@
             }
           }
         ]
+      },
+      "MaintenanceUpdate": {
+        "type": "object",
+        "required": ["id", "maintenance_id", "event_id", "message", "timestamp", "created_at", "updated_at"],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "maintenance_id": {
+            "type": "integer"
+          },
+          "event_id": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string",
+            "description": "Markdown text.",
+            "examples": ["The work takes longer than expected."]
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Time of posting, in Unix seconds. Clients cannot set it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateMaintenanceUpdateRequest": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Markdown text. It cannot be empty."
+          }
+        }
+      },
+      "UpdateMaintenanceUpdateRequest": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Markdown text. It cannot be empty."
+          }
+        }
       },
       "PageSettings": {
         "type": "object",
