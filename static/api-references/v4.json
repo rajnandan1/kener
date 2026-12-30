@@ -1619,7 +1619,7 @@
         "tags": ["Maintenance Updates"],
         "operationId": "createMaintenanceUpdate",
         "summary": "Post an update on one maintenance event",
-        "description": "Emails the subscribers to maintenance updates. The update does not change the end time of the event.",
+        "description": "Emails the subscribers to maintenance updates, unless the maintenance is inactive. The update does not change the end time of the event.",
         "requestBody": {
           "required": true,
           "content": {

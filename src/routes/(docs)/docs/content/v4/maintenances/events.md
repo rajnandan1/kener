@@ -371,7 +371,7 @@ The API does the same at `/api/v4/maintenances/{maintenance_id}/events/{event_id
 
 The live events embed shows only the number of updates.
 
-**Email:** Each new update sends an email to the [maintenance subscribers](/docs/v4/subscriptions#maintenance-notifications). No setting stops it. An edit or a deletion sends nothing.
+**Email:** Each new update sends an email to the [maintenance subscribers](/docs/v4/subscriptions#maintenance-notifications). No setting stops it. An edit or a deletion sends nothing, and neither does an update on an inactive maintenance.
 
 > [!IMPORTANT]
 > An update does not change the end time of the event. The event still completes at its planned end.

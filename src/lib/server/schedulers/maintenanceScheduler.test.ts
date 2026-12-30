@@ -610,6 +610,26 @@ describe("a one-time maintenance", () => {
     });
   });
 
+  it("a new date after a cancellation leaves a separate event alone", async () => {
+    const id = await createMaintenance("2026-07-10T14:00:00Z", oneTime);
+    const [event] = await eventRows(id);
+    const start = seconds("2026-07-12T14:00:00Z");
+    const added = await db.createMaintenanceEvent({
+      maintenance_id: id,
+      start_date_time: start,
+      end_date_time: start + HOUR,
+    });
+    await knex("maintenances_events").where({ id: event.id }).update({ status: "CANCELLED" });
+
+    await UpdateMaintenance(id, { start_date_time: start + DAY });
+
+    expect(await eventRows(id)).toMatchObject([
+      { id: event.id, status: "CANCELLED" },
+      { id: added.id, start_date_time: start },
+      { start_date_time: start + DAY, status: "SCHEDULED" },
+    ]);
+  });
+
   it("deletes no other event of the maintenance, also with the same start", async () => {
     const id = await createMaintenance("2026-07-10T14:00:00Z", oneTime);
     const [event] = await eventRows(id);
@@ -1005,6 +1025,15 @@ describe("maintenance updates", () => {
         { deduplication: { id: `subscriber-maintenances-update-${update.id}` } },
       ],
     ]);
+  });
+
+  it("sends no email when the maintenance is inactive", async () => {
+    await UpdateMaintenance(id, { status: "INACTIVE" });
+
+    await AddMaintenanceUpdate(eventId, "News");
+
+    expect(push).not.toHaveBeenCalled();
+    expect(await updateRows()).toHaveLength(1);
   });
 
   it.each([

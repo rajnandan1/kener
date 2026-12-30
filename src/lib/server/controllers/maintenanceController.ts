@@ -375,20 +375,21 @@ const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, previous: M
   const start = maintenance.start_date_time;
   const end = start + maintenance.duration_seconds;
   const isOneTime = isOneTimeRrule(maintenance.rrule);
-  const open = (await db.getMaintenanceEventsByMaintenanceId(maintenance.id)).filter(
-    (event) => event.status !== "COMPLETED" && event.status !== "CANCELLED",
-  );
+  const events = await db.getMaintenanceEventsByMaintenanceId(maintenance.id);
+  const open = events.filter((event) => event.status !== "COMPLETED" && event.status !== "CANCELLED");
   const notStarted = open.filter((event) => event.status !== "ONGOING" && event.start_date_time > now);
   // Of two events at one time, the newest is the one that the current schedule created
-  const at = (time: number, events: MaintenanceEventRecord[]) =>
-    events.findLast((event) => event.start_date_time === time);
+  const at = (time: number, list: MaintenanceEventRecord[]) => list.findLast((event) => event.start_date_time === time);
   const inNewWindow = () =>
     open.find((event) => event.start_date_time < end && event.end_date_time > Math.max(start, now));
 
   let moved: MaintenanceEventRecord | undefined;
   if (isOneTime && isOneTimeRrule(previous.rrule)) {
-    // The API can change the start of an event on its own. Then no event is at the previous start.
-    moved = at(previous.start_date_time, open) ?? at(start, notStarted) ?? notStarted[0] ?? inNewWindow();
+    moved = at(previous.start_date_time, open) ?? at(start, notStarted);
+    if (!moved && !at(previous.start_date_time, events)) {
+      // The API changed the start of the event on its own
+      moved = notStarted[0] ?? inNewWindow();
+    }
   } else {
     if (isOneTime) {
       // When the new window is in progress, an event in it is the same work.
@@ -612,7 +613,8 @@ const notifySubscribersOfUpdate = async (
 ): Promise<void> => {
   try {
     const visible = await getMaintenanceForSubscribers(event.maintenance_id);
-    if (!visible) return;
+    // No status page lists an inactive maintenance
+    if (visible?.maintenance.status !== "ACTIVE") return;
     const siteUrl = siteDataToVariables(await GetAllSiteData()).site_url;
     const subject = `Maintenance Update: ${visible.maintenance.title}`;
     await subscriberQueue.push(
