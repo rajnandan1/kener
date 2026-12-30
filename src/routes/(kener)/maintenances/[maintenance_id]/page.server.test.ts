@@ -97,6 +97,15 @@ describe("/maintenances/{maintenance_id}?type=maintenance", () => {
     expect(data.updates).toMatchObject([{ message: `For event ${eventIds[wanted]}` }]);
   });
 
+  it("does not read every event of the maintenance", async () => {
+    const { id } = await addMaintenance("FREQ=DAILY", [-DAY, HOUR]);
+    const readAll = vi.spyOn(db, "getMaintenanceEventsByMaintenanceId");
+
+    await loadPage(id, "?type=maintenance");
+
+    expect(readAll).not.toHaveBeenCalled();
+  });
+
   it("gives a 404 for a maintenance without events", async () => {
     const { id } = await addMaintenance(ONE_TIME, []);
 

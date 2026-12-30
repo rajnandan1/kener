@@ -503,6 +503,58 @@ describe("a one-time maintenance", () => {
     ]);
   });
 
+  it("keeps the event at the new start, with its updates, when a recurring maintenance becomes one-time", async () => {
+    const id = await createMaintenance("2026-07-06T14:00:00Z", "FREQ=DAILY");
+    await hourlyRun("2026-07-06T13:00:00Z");
+    const [first, second] = await eventRows(id);
+    await AddMaintenanceUpdate(first.id, "For the first day");
+    await AddMaintenanceUpdate(second.id, "For the second day");
+
+    await UpdateMaintenance(id, { rrule: oneTime, start_date_time: second.start_date_time });
+
+    expect(await eventRows(id)).toMatchObject([{ id: second.id, start_date_time: second.start_date_time }]);
+    expect(await GetMaintenanceUpdates(id)).toMatchObject([{ message: "For the second day" }]);
+  });
+
+  it.each(["COMPLETED", "CANCELLED"])(
+    "adds no event beside a %s one at the start when a recurring maintenance becomes one-time",
+    async (status) => {
+      const id = await createMaintenance("2026-07-06T14:00:00Z", "FREQ=DAILY");
+      await hourlyRun("2026-07-06T13:00:00Z");
+      const [first] = await eventRows(id);
+      await knex("maintenances_events").where({ id: first.id }).update({ status });
+      setClock("2026-07-06T14:10:00Z");
+
+      await UpdateMaintenance(id, { rrule: oneTime });
+
+      expect(await eventRows(id)).toMatchObject([{ id: first.id, status }]);
+    },
+  );
+
+  it("adds no event in the past when a recurring maintenance with an old start becomes one-time", async () => {
+    const id = await createMaintenance("2026-06-01T14:00:00Z", "FREQ=DAILY");
+    expect(await eventRows(id)).toMatchObject([{ start_date_time: seconds("2026-07-06T14:00:00Z") }]);
+
+    await UpdateMaintenance(id, { rrule: oneTime });
+
+    expect(await eventRows(id)).toEqual([]);
+  });
+
+  it("keeps its open event when it moves back to the start of a cancelled one", async () => {
+    const id = await createMaintenance("2026-07-10T14:00:00Z", oneTime);
+    const [cancelled] = await eventRows(id);
+    await knex("maintenances_events").where({ id: cancelled.id }).update({ status: "CANCELLED" });
+    await UpdateMaintenance(id, { start_date_time: seconds("2026-07-11T14:00:00Z") });
+    const open = (await eventRows(id))[1];
+
+    await UpdateMaintenance(id, { start_date_time: cancelled.start_date_time });
+
+    expect((await eventRows(id)).map((event) => [event.id, event.status]).sort()).toEqual([
+      [cancelled.id, "CANCELLED"],
+      [open.id, "SCHEDULED"],
+    ]);
+  });
+
   it("sends one created notification for a schedule change when that setting is on", async () => {
     const id = await createMaintenance("2026-07-10T14:00:00Z", oneTime);
     const [event] = await eventRows(id);
@@ -571,6 +623,56 @@ describe("a schedule change on a recurring maintenance", () => {
   });
 });
 
+describe("the status scheduler, when an event changes after it was read", () => {
+  const oneTime = "FREQ=MINUTELY;COUNT=1";
+  const start = "2026-07-06T14:00:00Z";
+  const push = vi.mocked(subscriberQueue.push);
+
+  it.each([
+    ["getScheduledEventsStartingSoon", "SCHEDULED", "2026-07-06T13:30:00Z"],
+    ["getScheduledEventsAlreadyStarted", "SCHEDULED", "2026-07-06T14:10:00Z"],
+    ["getReadyEventsInProgress", "READY", "2026-07-06T14:10:00Z"],
+    ["getOngoingEventsCompleted", "ONGOING", "2026-07-06T14:40:00Z"],
+  ] as const)("%s: keeps a cancellation and sends no email", async (query, status, now) => {
+    setClock("2026-07-06T12:00:00Z");
+    const id = await createMaintenance(start, oneTime);
+    await knex("maintenances_events").where({ maintenance_id: id }).update({ status });
+    setClock(now);
+    push.mockReset();
+    const read = db[query];
+    vi.spyOn(db, query).mockImplementationOnce(async (timestamp: number, within = 0) => {
+      const events = await read(timestamp, within);
+      expect(events).toHaveLength(1);
+      await knex("maintenances_events").where({ maintenance_id: id }).update({ status: "CANCELLED" });
+      return events;
+    });
+
+    await UpdateMaintenanceEventStatuses();
+
+    expect(await eventRows(id)).toMatchObject([{ status: "CANCELLED" }]);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("keeps an extension of an event that was past its end", async () => {
+    setClock("2026-07-06T14:00:00Z");
+    const id = await createMaintenance(start, oneTime);
+    setClock("2026-07-06T14:40:00Z");
+    push.mockReset();
+    const read = db.getOngoingEventsCompleted;
+    vi.spyOn(db, "getOngoingEventsCompleted").mockImplementationOnce(async (timestamp) => {
+      const events = await read(timestamp);
+      expect(events).toHaveLength(1);
+      await UpdateMaintenance(id, { duration_seconds: 2 * HOUR });
+      return events;
+    });
+
+    await UpdateMaintenanceEventStatuses();
+
+    expect(await eventRows(id)).toMatchObject([{ status: "ONGOING", end_date_time: seconds("2026-07-06T16:00:00Z") }]);
+    expect(push).not.toHaveBeenCalled();
+  });
+});
+
 describe("maintenance updates", () => {
   const start = "2026-07-06T11:50:00Z";
   const oneTime = "FREQ=MINUTELY;COUNT=1";
@@ -604,6 +706,18 @@ describe("maintenance updates", () => {
       [eventId, "Second"],
       [eventId, "First"],
     ]);
+  });
+
+  it("lists updates for more events than one query can name", async () => {
+    await AddMaintenanceUpdate(eventId, "First");
+    setClock("2026-07-06T12:00:01Z");
+    const other = await db.createMaintenanceEvent({ maintenance_id: id, start_date_time: 1, end_date_time: 2 });
+    await AddMaintenanceUpdate(other.id, "Second");
+    const unused = Array.from({ length: 70_000 }, (_, index) => 1_000_000 + index);
+
+    const updates = await db.getMaintenanceUpdatesByEventIds([eventId, ...unused, other.id]);
+
+    expect(updates.map((update) => update.message)).toEqual(["Second", "First"]);
   });
 
   it("returns the stored row with trimmed text and the time of posting", async () => {

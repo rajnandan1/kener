@@ -362,18 +362,28 @@ const isScheduleChange = (existing: MaintenanceRecord, update: UpdateMaintenance
   differs(update.duration_seconds, existing.duration_seconds) ||
   (!isOneTime && differs(update.timezone, existing.timezone));
 
-const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, isOneTime: boolean): Promise<void> => {
+const replaceUpcomingEvents = async (
+  maintenance: MaintenanceRecord,
+  isOneTime: boolean,
+  wasOneTime: boolean,
+): Promise<void> => {
   const now = GetNowTimestampUTC();
+  const newStart = maintenance.start_date_time;
+  const newEnd = newStart + maintenance.duration_seconds;
   const isReplaced = (event: MaintenanceEventRecord): boolean =>
     isOneTime
       ? event.status !== "COMPLETED" && event.status !== "CANCELLED"
       : (event.status === "SCHEDULED" || event.status === "READY") && event.start_date_time > now;
 
-  const replaced = (await db.getMaintenanceEventsByMaintenanceId(maintenance.id)).filter(isReplaced);
+  const events = await db.getMaintenanceEventsByMaintenanceId(maintenance.id);
+  const replaced = events.filter(isReplaced);
+  const isAtNewStart = (event: MaintenanceEventRecord): boolean => event.start_date_time === newStart;
+  // A recurring maintenance can become one-time at a start that is over or that has a closed event. No event moves there.
+  const canMove = wasOneTime || (newEnd > now && !events.some(isAtNewStart));
   // A one-time maintenance keeps its event, so the page address and the updates of the event stay.
-  const moved = isOneTime ? replaced.shift() : undefined;
+  const moved = isOneTime ? (replaced.find(isAtNewStart) ?? (canMove ? replaced[0] : undefined)) : undefined;
   for (const event of replaced) {
-    await db.deleteMaintenanceEvent(event.id);
+    if (event !== moved) await db.deleteMaintenanceEvent(event.id);
   }
   if (!moved) {
     await GenerateMaintenanceEvents(maintenance);
@@ -381,8 +391,8 @@ const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, isOneTime: 
   }
   await CreateMaintenanceEventWithNotification(
     maintenance.id,
-    maintenance.start_date_time,
-    maintenance.start_date_time + maintenance.duration_seconds,
+    newStart,
+    newEnd,
     maintenance.title,
     maintenance.description || null,
     moved.id,
@@ -417,7 +427,7 @@ export const UpdateMaintenance = async (id: number, data: UpdateMaintenanceInput
 
   const updated = await db.getMaintenanceById(id);
   if (scheduleChanged && updated) {
-    await replaceUpcomingEvents(updated, isOneTime);
+    await replaceUpcomingEvents(updated, isOneTime, isOneTimeRrule(existing.rrule));
   }
 
   return result;
@@ -752,7 +762,7 @@ export const UpdateMaintenanceEventStatuses = async (): Promise<void> => {
     // 1. Mark SCHEDULED events starting within the reminder buffer as READY
     const scheduledEvents = await db.getScheduledEventsStartingSoon(currentTimestamp, reminderBufferSeconds);
     for (const event of scheduledEvents) {
-      await db.updateMaintenanceEventStatus(event.id, GC.READY);
+      if (!(await db.updateMaintenanceEventStatusIfUnchanged(event, GC.READY))) continue;
       console.log(`Maintenance event ${event.id} marked as READY (starts at ${event.start_date_time})`);
       const timeUntilStart = formatDistanceStrict(
         new Date(event.start_date_time * 1000),
@@ -772,7 +782,7 @@ export const UpdateMaintenanceEventStatuses = async (): Promise<void> => {
     // 2. Catch-up: SCHEDULED events that missed the READY window and already started → ONGOING
     const scheduledStartedEvents = await db.getScheduledEventsAlreadyStarted(currentTimestamp);
     for (const event of scheduledStartedEvents) {
-      await db.updateMaintenanceEventStatus(event.id, GC.ONGOING);
+      if (!(await db.updateMaintenanceEventStatusIfUnchanged(event, GC.ONGOING))) continue;
       console.log(`Maintenance event ${event.id} marked as ONGOING (catch-up from SCHEDULED)`);
       if (notificationSettings.event_types.started) {
         await pushMaintenanceStatusChange(
@@ -788,7 +798,7 @@ export const UpdateMaintenanceEventStatuses = async (): Promise<void> => {
     // 3. Mark READY events that are now in progress as ONGOING
     const readyEvents = await db.getReadyEventsInProgress(currentTimestamp);
     for (const event of readyEvents) {
-      await db.updateMaintenanceEventStatus(event.id, GC.ONGOING);
+      if (!(await db.updateMaintenanceEventStatusIfUnchanged(event, GC.ONGOING))) continue;
       console.log(`Maintenance event ${event.id} marked as ONGOING`);
       if (notificationSettings.event_types.started) {
         await pushMaintenanceStatusChange(
@@ -804,7 +814,7 @@ export const UpdateMaintenanceEventStatuses = async (): Promise<void> => {
     // 4. Mark ONGOING events that have ended as COMPLETED
     const ongoingEvents = await db.getOngoingEventsCompleted(currentTimestamp);
     for (const event of ongoingEvents) {
-      await db.updateMaintenanceEventStatus(event.id, GC.COMPLETED);
+      if (!(await db.updateMaintenanceEventStatusIfUnchanged(event, GC.COMPLETED))) continue;
       console.log(`Maintenance event ${event.id} marked as COMPLETED`);
       if (notificationSettings.event_types.ended) {
         await pushMaintenanceStatusChange(

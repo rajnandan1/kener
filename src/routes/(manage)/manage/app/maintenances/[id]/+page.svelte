@@ -376,9 +376,14 @@
     return result;
   }
 
+  let lastUpdatesRequest = 0;
+
   async function fetchUpdates() {
+    const request = ++lastUpdatesRequest;
     try {
-      updates = await callApi("getMaintenanceUpdates", { maintenance_id: parseInt(params.id) });
+      const result = await callApi("getMaintenanceUpdates", { maintenance_id: parseInt(params.id) });
+      // An older request can end after a newer one
+      if (request === lastUpdatesRequest) updates = result;
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to load updates");
     }

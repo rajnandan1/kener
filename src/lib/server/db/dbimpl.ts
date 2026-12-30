@@ -284,6 +284,8 @@ class DbImpl {
   getMaintenanceEventsForMonitor!: MaintenancesRepository["getMaintenanceEventsForMonitor"];
   updateMaintenanceEvent!: MaintenancesRepository["updateMaintenanceEvent"];
   updateMaintenanceEventStatus!: MaintenancesRepository["updateMaintenanceEventStatus"];
+  updateMaintenanceEventStatusIfUnchanged!: MaintenancesRepository["updateMaintenanceEventStatusIfUnchanged"];
+  getNearestMaintenanceEvent!: MaintenancesRepository["getNearestMaintenanceEvent"];
   deleteMaintenanceEvent!: MaintenancesRepository["deleteMaintenanceEvent"];
   getOngoingMaintenanceEventsByMonitorTags!: MaintenancesRepository["getOngoingMaintenanceEventsByMonitorTags"];
   getUpcomingMaintenanceEventsByMonitorTags!: MaintenancesRepository["getUpcomingMaintenanceEventsByMonitorTags"];
@@ -684,6 +686,10 @@ class DbImpl {
     this.getMaintenanceEventsForMonitor = this.maintenances.getMaintenanceEventsForMonitor.bind(this.maintenances);
     this.updateMaintenanceEvent = this.maintenances.updateMaintenanceEvent.bind(this.maintenances);
     this.updateMaintenanceEventStatus = this.maintenances.updateMaintenanceEventStatus.bind(this.maintenances);
+    this.updateMaintenanceEventStatusIfUnchanged = this.maintenances.updateMaintenanceEventStatusIfUnchanged.bind(
+      this.maintenances,
+    );
+    this.getNearestMaintenanceEvent = this.maintenances.getNearestMaintenanceEvent.bind(this.maintenances);
     this.deleteMaintenanceEvent = this.maintenances.deleteMaintenanceEvent.bind(this.maintenances);
     this.insertMaintenanceUpdate = this.maintenances.insertMaintenanceUpdate.bind(this.maintenances);
     this.getMaintenanceUpdatesByEventIds = this.maintenances.getMaintenanceUpdatesByEventIds.bind(this.maintenances);
