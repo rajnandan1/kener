@@ -377,7 +377,8 @@ const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, previous: M
     (event) => event.status !== "COMPLETED" && event.status !== "CANCELLED",
   );
   const notStarted = open.filter((event) => event.status !== "ONGOING" && event.start_date_time > now);
-  const openAt = (time: number) => open.find((event) => event.start_date_time === time);
+  // Of two events at one time, the newest is the one that the current schedule created
+  const openAt = (time: number) => open.findLast((event) => event.start_date_time === time);
   const inNewWindow = () =>
     open.find((event) => event.start_date_time < end && event.end_date_time > Math.max(start, now));
 
@@ -386,7 +387,7 @@ const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, previous: M
   if (isOneTimeRrule(maintenance.rrule)) {
     if (isOneTimeRrule(previous.rrule)) {
       // The API can change the start of an event on its own. Then no event is at the previous start.
-      moved = openAt(previous.start_date_time) ?? notStarted[0] ?? inNewWindow();
+      moved = openAt(previous.start_date_time) ?? openAt(start) ?? notStarted[0] ?? inNewWindow();
     } else {
       // When the new window is in progress, an event in it is the same work.
       moved = openAt(start) ?? (start <= now && end > now ? inNewWindow() : undefined);

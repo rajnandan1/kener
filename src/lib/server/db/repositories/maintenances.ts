@@ -240,7 +240,8 @@ export class MaintenancesRepository extends BaseRepository {
   async getMaintenanceEventsByMaintenanceId(maintenance_id: number): Promise<MaintenanceEventRecord[]> {
     return await this.knex("maintenances_events")
       .where("maintenance_id", maintenance_id)
-      .orderBy("start_date_time", "asc");
+      .orderBy("start_date_time", "asc")
+      .orderBy("id", "asc");
   }
 
   /**
