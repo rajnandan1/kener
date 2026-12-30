@@ -100,6 +100,7 @@
       {:else}
         <Badge variant="secondary">{$t("One-time")}</Badge>
       {/if}
+      <Badge class={getEventStatusBadgeClass(data.maintenanceEvent.status)}>{$t(data.maintenanceEvent.status)}</Badge>
     </div>
     <div class="flex w-full flex-col gap-4 sm:flex-row sm:justify-between sm:gap-2">
       <div class="flex flex-col items-start gap-1.5">

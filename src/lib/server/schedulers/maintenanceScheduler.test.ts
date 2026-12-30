@@ -45,6 +45,7 @@ import {
   DeleteMaintenanceUpdate,
   GetMaintenanceUpdates,
   UpdateMaintenance,
+  UpdateMaintenanceEvent,
   UpdateMaintenanceEventStatuses,
   UpdateMaintenanceUpdate,
 } from "$lib/server/controllers/maintenanceController";
@@ -499,8 +500,58 @@ describe("a one-time maintenance", () => {
     await UpdateMaintenance(id, { rrule: oneTime, start_date_time: seconds("2026-07-10T09:00:00Z") });
 
     expect(await eventRows(id)).toMatchObject([
-      { id: before[0].id, start_date_time: seconds("2026-07-10T09:00:00Z"), status: "SCHEDULED" },
+      { start_date_time: seconds("2026-07-10T09:00:00Z"), status: "SCHEDULED" },
     ]);
+  });
+
+  it.each([
+    ["the start stays the same", {}, []],
+    ["the new start is later", { start_date_time: seconds("2026-07-10T09:00:00Z") }, ["2026-07-10T09:00:00Z"]],
+  ])(
+    "leaves the event in progress alone when a recurring maintenance becomes one-time and %s",
+    async (_name, change, added) => {
+      const id = await createMaintenance("2026-06-01T11:50:00Z", "FREQ=DAILY");
+      await hourlyRun("2026-07-06T11:00:00Z");
+      setClock("2026-07-06T12:00:00Z");
+      await UpdateMaintenanceEventStatuses();
+      const today = (await eventRows(id)).find((event) => event.status === "ONGOING");
+      await AddMaintenanceUpdate(today.id, "Still working");
+
+      await UpdateMaintenance(id, { rrule: oneTime, ...change });
+      // The new duration is for the one-time event, not for the event in progress
+      await UpdateMaintenance(id, { duration_seconds: 2 * HOUR });
+
+      const { id: eventId, start_date_time, end_date_time } = today;
+      expect(await eventRows(id)).toMatchObject([
+        { id: eventId, start_date_time, end_date_time, status: "ONGOING" },
+        ...added.map((start) => ({ start_date_time: seconds(start), end_date_time: seconds(start) + 2 * HOUR })),
+      ]);
+      expect(await GetMaintenanceUpdates(id)).toMatchObject([{ event_id: eventId, message: "Still working" }]);
+    },
+  );
+
+  it("keeps an event whose start was changed on its own", async () => {
+    const id = await createMaintenance("2026-07-06T14:00:00Z", oneTime);
+    const [before] = await eventRows(id);
+    await UpdateMaintenanceEvent(before.id, { start_date_time: seconds("2026-07-06T13:45:00Z") });
+
+    await UpdateMaintenance(id, { duration_seconds: 2 * HOUR });
+
+    expect(await eventRows(id)).toMatchObject([{ id: before.id, end_date_time: seconds("2026-07-06T16:00:00Z") }]);
+  });
+
+  it("creates the event again when it is deleted during the change", async () => {
+    const id = await createMaintenance("2026-07-10T14:00:00Z", oneTime);
+    const read = db.getMaintenanceEventsByMaintenanceId;
+    vi.spyOn(db, "getMaintenanceEventsByMaintenanceId").mockImplementationOnce(async (maintenanceId) => {
+      const events = await read(maintenanceId);
+      await db.deleteMaintenanceEvent(events[0].id);
+      return events;
+    });
+
+    await UpdateMaintenance(id, { start_date_time: seconds("2026-07-11T14:00:00Z") });
+
+    expect(await eventRows(id)).toMatchObject([{ start_date_time: seconds("2026-07-11T14:00:00Z") }]);
   });
 
   it("keeps the event at the new start, with its updates, when a recurring maintenance becomes one-time", async () => {

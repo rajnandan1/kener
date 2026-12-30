@@ -381,7 +381,7 @@ To give the event more time:
 - **One-time maintenance:** Change **Duration** on the maintenance edit page before the event ends. The event keeps its updates
 - **One event of a recurring maintenance:** Use `PATCH /api/v4/maintenances/{maintenance_id}/events/{event_id}` with both `start_date_time` and `end_date_time`
 
-A schedule change on a recurring maintenance deletes the events that have not started, together with their updates. When a recurring maintenance becomes one-time, Kener keeps at most one open event and its updates: the event at the new start time, or else the earliest one.
+A schedule change on a recurring maintenance deletes the events that have not started, together with their updates. This is also true when the maintenance becomes one-time, but an event at the new start time stays and keeps its updates.
 
 ## Viewing Events {#viewing-events}
 

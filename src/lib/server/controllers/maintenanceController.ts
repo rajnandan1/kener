@@ -144,9 +144,9 @@ export const CreateMaintenanceEventWithNotification = async (
     status: determineEventStatus(start_date_time, end_date_time, reminderBufferSeconds),
   };
   if (moveEventId) await db.updateMaintenanceEvent(moveEventId, fields);
-  const event = moveEventId
-    ? (await db.getMaintenanceEventById(moveEventId))!
-    : await db.createMaintenanceEvent(fields);
+  // The event can be deleted before it moves
+  const moved = moveEventId ? await db.getMaintenanceEventById(moveEventId) : undefined;
+  const event = moved ?? (await db.createMaintenanceEvent(fields));
 
   try {
     if (notificationSettings.event_types.created) {
@@ -362,28 +362,29 @@ const isScheduleChange = (existing: MaintenanceRecord, update: UpdateMaintenance
   differs(update.duration_seconds, existing.duration_seconds) ||
   (!isOneTime && differs(update.timezone, existing.timezone));
 
-const replaceUpcomingEvents = async (
-  maintenance: MaintenanceRecord,
-  isOneTime: boolean,
-  wasOneTime: boolean,
-): Promise<void> => {
+// An event that has started stays, unless it is the event of a one-time maintenance. That event moves.
+const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, previous: MaintenanceRecord): Promise<void> => {
   const now = GetNowTimestampUTC();
-  const newStart = maintenance.start_date_time;
-  const newEnd = newStart + maintenance.duration_seconds;
-  const isReplaced = (event: MaintenanceEventRecord): boolean =>
-    isOneTime
-      ? event.status !== "COMPLETED" && event.status !== "CANCELLED"
-      : (event.status === "SCHEDULED" || event.status === "READY") && event.start_date_time > now;
+  const start = maintenance.start_date_time;
+  const end = start + maintenance.duration_seconds;
+  const open = (await db.getMaintenanceEventsByMaintenanceId(maintenance.id)).filter(
+    (event) => event.status !== "COMPLETED" && event.status !== "CANCELLED",
+  );
+  const openAt = (time: number) => open.find((event) => event.start_date_time === time);
 
-  const events = await db.getMaintenanceEventsByMaintenanceId(maintenance.id);
-  const replaced = events.filter(isReplaced);
-  const isAtNewStart = (event: MaintenanceEventRecord): boolean => event.start_date_time === newStart;
-  // A recurring maintenance can become one-time at a start that is over or that has a closed event. No event moves there.
-  const canMove = wasOneTime || (newEnd > now && !events.some(isAtNewStart));
-  // A one-time maintenance keeps its event, so the page address and the updates of the event stay.
-  const moved = isOneTime ? (replaced.find(isAtNewStart) ?? (canMove ? replaced[0] : undefined)) : undefined;
-  for (const event of replaced) {
-    if (event !== moved) await db.deleteMaintenanceEvent(event.id);
+  // The event of a one-time maintenance keeps its ID, so its page address and its updates stay.
+  let moved: MaintenanceEventRecord | undefined;
+  if (isOneTimeRrule(maintenance.rrule)) {
+    moved = openAt(start);
+    if (!moved && isOneTimeRrule(previous.rrule)) {
+      // The API can change the start of the event on its own. Then no event is at the previous start.
+      moved = openAt(previous.start_date_time) ?? (end > now ? open[0] : undefined);
+    }
+  }
+  for (const event of open) {
+    if (event !== moved && event.status !== "ONGOING" && event.start_date_time > now) {
+      await db.deleteMaintenanceEvent(event.id);
+    }
   }
   if (!moved) {
     await GenerateMaintenanceEvents(maintenance);
@@ -391,8 +392,8 @@ const replaceUpcomingEvents = async (
   }
   await CreateMaintenanceEventWithNotification(
     maintenance.id,
-    newStart,
-    newEnd,
+    start,
+    end,
     maintenance.title,
     maintenance.description || null,
     moved.id,
@@ -427,7 +428,7 @@ export const UpdateMaintenance = async (id: number, data: UpdateMaintenanceInput
 
   const updated = await db.getMaintenanceById(id);
   if (scheduleChanged && updated) {
-    await replaceUpcomingEvents(updated, isOneTime, isOneTimeRrule(existing.rrule));
+    await replaceUpcomingEvents(updated, existing);
   }
 
   return result;
