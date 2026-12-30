@@ -173,6 +173,26 @@ describe("an alert with several triggers", () => {
     expect(sendEmail).not.toHaveBeenCalled();
   });
 
+  it("logs a webhook whose answer lacks the expected text and notifies the other triggers", async () => {
+    const trigger_meta = JSON.stringify({
+      url: "https://sms.example",
+      webhook_body: "{}",
+      webhook_response_contains: "accepted",
+      headers: [],
+    });
+    await knex("triggers").where({ name: "Broken" }).update({ trigger_meta });
+
+    await check("DOWN");
+    expect(console.error).toHaveBeenCalledExactlyOnceWith(
+      "Webhook answered HTTP 200, but the response does not contain: accepted. Response: ok",
+    );
+    expect(sentTo.mock.calls.flat()).toEqual([
+      "https://slack.example",
+      "https://sms.example",
+      "https://discord.example",
+    ]);
+  });
+
   it("sends nothing through a trigger that is switched off while an earlier one sends", async () => {
     vi.stubGlobal("fetch", async (url: string) => {
       sentTo(url);

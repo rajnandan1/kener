@@ -210,6 +210,8 @@ export interface EmailTemplateJson {
 
 export interface WebhookTemplateJson {
   webhook_body: string; // JSON string
+  /** Text that a 2xx response must contain. Without it, the status alone decides. */
+  webhook_response_contains?: string;
   headers: TriggerHeader[];
   url: string;
 }

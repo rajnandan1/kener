@@ -30,6 +30,7 @@ import { GenerateSessionToken, VerifyPassword } from "$lib/server/controllers/co
 import sendEmail from "$lib/server/notification/email_notification";
 import { seed as seedPermissions } from "../../../../../seeds/permissions";
 import { seed as seedRoles } from "../../../../../seeds/roles";
+import { seed as seedSiteData } from "../../../../../seeds/site_data";
 import { siteDataKeys } from "$lib/server/controllers/siteDataKeys";
 import { GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
 import { SQL_DB_TYPE_RULE } from "$lib/anywhere";
@@ -1277,5 +1278,24 @@ describe("testMonitor value display", () => {
 
   it("keeps a null result for a type that runs no check", async () => {
     expect(await test("display-unknown", "UNKNOWN")).toBeNull();
+  });
+});
+
+describe("testTrigger", () => {
+  it("reports a webhook whose answer lacks the expected text", async () => {
+    await seedSiteData(knex);
+    const trigger_meta = JSON.stringify({ ...WEBHOOK_META, webhook_response_contains: '"100"' });
+    await knex("triggers").insert({ name: "sms", trigger_type: "webhook", trigger_status: "ACTIVE", trigger_meta });
+    const { id } = await knex("triggers").where({ name: "sms" }).first("id");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.stubGlobal("fetch", async () => new Response('"900"'));
+
+    try {
+      const { error } = await dashboard("editor", "testTrigger", { trigger_id: id });
+      expect(error).toContain('does not contain: "100". Response: "900"');
+    } finally {
+      vi.unstubAllGlobals();
+      log.mockRestore();
+    }
   });
 });
