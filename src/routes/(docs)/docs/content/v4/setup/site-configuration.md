@@ -113,7 +113,7 @@ The event types below control only the status emails. They do not stop the email
 
 ### Timezone {#maintenance-timezone}
 
-`timezone` (default `UTC`) is the IANA timezone, e.g. `Europe/Paris`, in which maintenance emails, status and update emails alike, show start and end times, followed by the timezone name. Pick it in the **Timezone** field of the card. A missing or unknown value falls back to `UTC`.
+`timezone` (default `UTC`) is the IANA timezone, e.g. `Europe/Paris`, in which maintenance emails, status and update emails alike, show start and end times, followed by the timezone name and, except for `UTC`, its UTC offset at that time, e.g. `Europe/Paris (UTC+2)`. The offset tells apart the hour that repeats when daylight saving time ends. Pick it in the **Timezone** field of the card. A missing or unknown value falls back to `UTC`.
 
 ```json
 {

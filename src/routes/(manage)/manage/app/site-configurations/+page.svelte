@@ -112,6 +112,7 @@
   );
   const maintenanceTimezones = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")];
   let maintenanceTimezonePickerOpen = $state(false);
+  const maintenanceTimezone = $derived(maintenanceNotificationSettings.timezone || "UTC");
 
   const sitemapURL = $derived(
     siteData.siteURL ? siteData.siteURL.replace(/\/$/, "") + clientResolver(resolve, "/sitemap.xml") : ""
@@ -1697,7 +1698,7 @@
                   aria-expanded={maintenanceTimezonePickerOpen}
                   class="w-full justify-between font-normal sm:w-[400px]"
                 >
-                  <span class="truncate">{maintenanceNotificationSettings.timezone || "UTC"}</span>
+                  <span class="truncate">{maintenanceTimezone}</span>
                   <ChevronsUpDownIcon class="text-muted-foreground size-4 shrink-0" />
                 </Button>
               {/snippet}
@@ -1716,11 +1717,7 @@
                           maintenanceTimezonePickerOpen = false;
                         }}
                       >
-                        <CheckIcon
-                          class="size-4 {(maintenanceNotificationSettings.timezone || 'UTC') === zone
-                            ? 'opacity-100'
-                            : 'opacity-0'}"
-                        />
+                        <CheckIcon class="size-4 {maintenanceTimezone === zone ? 'opacity-100' : 'opacity-0'}" />
                         {zone}
                       </Command.Item>
                     {/each}
@@ -1730,7 +1727,8 @@
             </Popover.Content>
           </Popover.Root>
           <p class="text-muted-foreground text-xs">
-            Start and end times in maintenance emails are shown in this timezone, with its name. Defaults to UTC.
+            Start and end times in maintenance emails are shown in this timezone, with its name and, except for UTC, its
+            UTC offset. Defaults to UTC.
           </p>
         </div>
       </Card.Content>

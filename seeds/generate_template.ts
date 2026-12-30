@@ -22,6 +22,25 @@ export async function seed(knex: Knex): Promise<void> {
   }
 
   count = await knex("general_email_templates")
+    .where({ template_id: maintenanceUpdateTemplate.template_id })
+    .count("template_id as CNT")
+    .first();
+
+  if (count && count.CNT == 0) {
+    const source = await knex("general_email_templates")
+      .where({ template_id: subscriptionUpdateTemplate.template_id })
+      .select("template_subject", "template_html_body", "template_text_body")
+      .first();
+    const content = source ?? maintenanceUpdateTemplate;
+    await knex("general_email_templates").insert({
+      template_id: maintenanceUpdateTemplate.template_id,
+      template_subject: content.template_subject,
+      template_html_body: content.template_html_body,
+      template_text_body: content.template_text_body,
+    });
+  }
+
+  count = await knex("general_email_templates")
     .where({ template_id: subscriptionUpdateTemplate.template_id })
     .count("template_id as CNT")
     .first();
@@ -72,20 +91,6 @@ export async function seed(knex: Knex): Promise<void> {
       template_subject: verifyEmailTemplate.template_subject,
       template_html_body: verifyEmailTemplate.template_html_body,
       template_text_body: verifyEmailTemplate.template_text_body,
-    });
-  }
-
-  count = await knex("general_email_templates")
-    .where({ template_id: maintenanceUpdateTemplate.template_id })
-    .count("template_id as CNT")
-    .first();
-
-  if (count && count.CNT == 0) {
-    await knex("general_email_templates").insert({
-      template_id: maintenanceUpdateTemplate.template_id,
-      template_subject: maintenanceUpdateTemplate.template_subject,
-      template_html_body: maintenanceUpdateTemplate.template_html_body,
-      template_text_body: maintenanceUpdateTemplate.template_text_body,
     });
   }
 }

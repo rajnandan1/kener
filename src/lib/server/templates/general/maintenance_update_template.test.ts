@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Knex } from "knex";
+import { readFileSync } from "node:fs";
 
 const { sendMail } = vi.hoisted(() => {
   if (process.env.TEST_DATABASE_URL) process.env.DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -90,13 +91,12 @@ const sendWith = async (template: Template, variables: SubscriptionVariableMap) 
 
 const render = (template: Template) => sendWith(template, statusVariables());
 
+const emailTemplatesDoc = readFileSync(
+  new URL("../../../../routes/(docs)/docs/content/v4/guides/email-templates.md", import.meta.url),
+  "utf8",
+);
 const frenchSubject =
-  "{{#is_maintenance_created}}Maintenance planifiée : {{maintenance_title}}{{/is_maintenance_created}}" +
-  "{{#is_maintenance_reminder}}Rappel : {{maintenance_title}} commence dans {{maintenance_starts_in_minutes}} min{{/is_maintenance_reminder}}" +
-  "{{#is_maintenance_started}}Maintenance en cours : {{maintenance_title}}{{/is_maintenance_started}}" +
-  "{{#is_maintenance_completed}}Maintenance terminée : {{maintenance_title}}{{/is_maintenance_completed}}" +
-  "{{#is_maintenance_cancelled}}Maintenance annulée : {{maintenance_title}}{{/is_maintenance_cancelled}}" +
-  "{{#is_maintenance_update}}Mise à jour : {{maintenance_title}}{{/is_maintenance_update}}";
+  emailTemplatesDoc.match(/Example in French[^\n]*\*\*Subject\*\*:\n\n```text\n([^\n]+)\n```/)?.[1] ?? "";
 
 beforeEach(() => {
   sendMail.mockReset();
@@ -154,6 +154,67 @@ describe("generate_template seed", () => {
   });
 });
 
+describe("generate_template seed on an instance that edited subscription_update", () => {
+  const editedSubscription = {
+    template_subject: "Nouvelles : {{update_subject}}",
+    template_html_body: "<p>Bonjour,</p>{{{update_text}}}<p>L'équipe {{site_name}}</p>",
+    template_text_body: "Bonjour, {{update_text}}",
+  };
+
+  beforeEach(async () => {
+    await knex("general_email_templates").del();
+  });
+
+  afterAll(async () => {
+    await knex("general_email_templates").del();
+    await seed(knex);
+  });
+
+  it("creates maintenance_update as a copy of the edited subscription_update", async () => {
+    await knex("general_email_templates").insert({ template_id: "subscription_update", ...editedSubscription });
+
+    await seed(knex);
+
+    const row = await knex("general_email_templates").where({ template_id: "maintenance_update" }).first();
+    expect(row).toMatchObject(editedSubscription);
+    const subscriptionRow = await knex("general_email_templates").where({ template_id: "subscription_update" }).first();
+    expect(subscriptionRow).toMatchObject(editedSubscription);
+    expect(await render(row)).toEqual(await render(subscriptionRow));
+  });
+
+  it("creates maintenance_update with the default content when no subscription_update row exists", async () => {
+    await seed(knex);
+
+    const row = await knex("general_email_templates").where({ template_id: "maintenance_update" }).first();
+    expect(row).toMatchObject({
+      template_subject: maintenanceUpdateTemplate.template_subject,
+      template_html_body: maintenanceUpdateTemplate.template_html_body,
+      template_text_body: maintenanceUpdateTemplate.template_text_body,
+    });
+  });
+
+  it("keeps an edited maintenance_update when it runs twice", async () => {
+    await knex("general_email_templates").insert({ template_id: "subscription_update", ...editedSubscription });
+    await seed(knex);
+    const editedMaintenance = {
+      template_subject: "Maintenance : {{maintenance_title}}",
+      template_html_body: "<p>{{maintenance_title}}</p>",
+      template_text_body: "{{maintenance_title}}",
+    };
+    await knex("general_email_templates").where({ template_id: "maintenance_update" }).update(editedMaintenance);
+    await knex("general_email_templates")
+      .where({ template_id: "subscription_update" })
+      .update({ template_subject: "Autre objet" });
+
+    await seed(knex);
+    await seed(knex);
+
+    const rows = await knex("general_email_templates").where({ template_id: "maintenance_update" });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject(editedMaintenance);
+  });
+});
+
 describe("default maintenance_update template", () => {
   it("renders the same mail as subscription_update for a maintenance", async () => {
     const maintenanceRow = await knex("general_email_templates").where({ template_id: "maintenance_update" }).first();
@@ -189,12 +250,32 @@ describe("default maintenance_update template", () => {
     expect(mail.subject).toBe("Rappel : Database <upgrade> dans 30 min");
   });
 
+  it("keeps the documented French subject under the 255 characters of its column for all six events", async () => {
+    expect(frenchSubject).toContain("{{maintenance_title}}");
+    expect(frenchSubject.length).toBeLessThan(255);
+    const template = { template_subject: frenchSubject, template_html_body: "", template_text_body: "" };
+    const subjects = [];
+    for (const suffix of ["created", "starting_soon", "ongoing", "completed", "cancelled"]) {
+      subjects.push((await sendWith(template, statusVariables(suffix, "Maintenance"))).subject);
+    }
+    subjects.push((await sendWith(template, updateVariables())).subject);
+
+    expect(subjects).toEqual([
+      "Maintenance Database <upgrade>",
+      "Rappel : Maintenance Database <upgrade>",
+      "Maintenance Database <upgrade>",
+      "Maintenance Database <upgrade>",
+      "Annulée : Maintenance Database <upgrade>",
+      "Mise à jour : Maintenance Database <upgrade>",
+    ]);
+  });
+
   it.each([
-    ["created", "Maintenance planifiée : Database <upgrade>"],
-    ["starting_soon", "Rappel : Database <upgrade> commence dans 60 min"],
-    ["ongoing", "Maintenance en cours : Database <upgrade>"],
-    ["completed", "Maintenance terminée : Database <upgrade>"],
-    ["cancelled", "Maintenance annulée : Database <upgrade>"],
+    ["created", "Maintenance Database <upgrade>"],
+    ["starting_soon", "Rappel : Maintenance Database <upgrade>"],
+    ["ongoing", "Maintenance Database <upgrade>"],
+    ["completed", "Maintenance Database <upgrade>"],
+    ["cancelled", "Annulée : Maintenance Database <upgrade>"],
   ])("renders the documented French subject for %s", async (suffix, expected) => {
     const template = { template_subject: frenchSubject, template_html_body: "", template_text_body: "" };
 
@@ -215,7 +296,7 @@ describe("default maintenance_update template", () => {
 
     const mail = await sendWith(template, updateVariables());
 
-    expect(mail.subject).toBe("Mise à jour : Database <upgrade>");
+    expect(mail.subject).toBe("Mise à jour : Maintenance Database <upgrade>");
     expect(mail.html).toContain("<strong>Database &lt;upgrade&gt;</strong>");
     expect(mail.html).toContain("<em>ten</em>");
     expect(mail.html).toContain("<strong>only</strong>");

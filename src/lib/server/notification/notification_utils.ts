@@ -83,7 +83,13 @@ export function formatMaintenanceTime(timestamp: number, timezone?: string | nul
     dateStyle: "medium",
     timeStyle: "medium",
   });
-  return `${format.format(new Date(timestamp * 1000))} ${timeZone}`;
+  const date = new Date(timestamp * 1000);
+  const formatted = `${format.format(date)} ${timeZone}`;
+  if (timeZone === "UTC") return formatted;
+  const offset = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "shortOffset" })
+    .formatToParts(date)
+    .find((part) => part.type === "timeZoneName")?.value;
+  return offset ? `${formatted} (${offset.replace(/^GMT/, "UTC")})` : formatted;
 }
 
 export function maintenanceFormatOptions(siteData: SiteDataTransformed): MaintenanceFormatOptions {

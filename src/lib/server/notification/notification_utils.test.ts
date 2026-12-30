@@ -280,8 +280,8 @@ describe("maintenance mail variables", () => {
       maintenance_title: "Database upgrade",
       maintenance_description: "Read **only** mode",
       maintenance_monitors: "api(DOWN)",
-      maintenance_start: "15 janv. 2026, 13:00:00 Europe/Paris",
-      maintenance_end: "15 janv. 2026, 14:00:00 Europe/Paris",
+      maintenance_start: "15 janv. 2026, 13:00:00 Europe/Paris (UTC+1)",
+      maintenance_end: "15 janv. 2026, 14:00:00 Europe/Paris (UTC+1)",
       maintenance_timezone: "Europe/Paris",
     });
   });
@@ -305,11 +305,11 @@ describe("maintenance mail variables", () => {
       timezone: "Europe/Paris",
     });
 
-    expect(vars.maintenance_start).toBe("Jan 15, 2026, 1:00:00 PM Europe/Paris");
-    expect(vars.maintenance_end).toBe("Jan 15, 2026, 2:00:00 PM Europe/Paris");
+    expect(vars.maintenance_start).toBe("Jan 15, 2026, 1:00:00 PM Europe/Paris (UTC+1)");
+    expect(vars.maintenance_end).toBe("Jan 15, 2026, 2:00:00 PM Europe/Paris (UTC+1)");
     expect(vars.maintenance_timezone).toBe("Europe/Paris");
-    expect(vars.update_text).toContain("Jan 15, 2026, 1:00:00 PM Europe/Paris");
-    expect(vars.update_text).toContain("Jan 15, 2026, 2:00:00 PM Europe/Paris");
+    expect(vars.update_text).toContain("Jan 15, 2026, 1:00:00 PM Europe/Paris (UTC+1)");
+    expect(vars.update_text).toContain("Jan 15, 2026, 2:00:00 PM Europe/Paris (UTC+1)");
   });
 
   it("shows Europe/Paris summer time, two hours ahead of UTC, with the zone name", () => {
@@ -317,9 +317,34 @@ describe("maintenance mail variables", () => {
       timezone: "Europe/Paris",
     });
 
-    expect(vars.maintenance_start).toBe("Jul 15, 2026, 2:00:00 PM Europe/Paris");
-    expect(vars.maintenance_end).toBe("Jul 15, 2026, 3:00:00 PM Europe/Paris");
-    expect(vars.update_text).toContain("Jul 15, 2026, 2:00:00 PM Europe/Paris");
+    expect(vars.maintenance_start).toBe("Jul 15, 2026, 2:00:00 PM Europe/Paris (UTC+2)");
+    expect(vars.maintenance_end).toBe("Jul 15, 2026, 3:00:00 PM Europe/Paris (UTC+2)");
+    expect(vars.update_text).toContain("Jul 15, 2026, 2:00:00 PM Europe/Paris (UTC+2)");
+  });
+
+  it("tells the repeated America/New_York hour apart by its offset when daylight saving time ends", () => {
+    const fallBackEvent = {
+      ...event,
+      start_date_time: Date.parse("2026-11-01T05:45:00Z") / 1000,
+      end_date_time: Date.parse("2026-11-01T06:15:00Z") / 1000,
+    };
+
+    const vars = maintenanceToVariables(fallBackEvent, "api(DOWN)", "msg", "created", "New", "", {
+      timezone: "America/New_York",
+    });
+
+    expect(vars.maintenance_start).toBe("Nov 1, 2026, 1:45:00 AM America/New_York (UTC-4)");
+    expect(vars.maintenance_end).toBe("Nov 1, 2026, 1:15:00 AM America/New_York (UTC-5)");
+    expect(vars.update_text).toContain("| **Start Time** | Nov 1, 2026, 1:45:00 AM America/New_York (UTC-4) |");
+    expect(vars.update_text).toContain("| **End Time** | Nov 1, 2026, 1:15:00 AM America/New_York (UTC-5) |");
+    expect(maintenanceDetailsToVariables(fallBackEvent, "api(DOWN)", { timezone: "America/New_York" })).toMatchObject({
+      maintenance_start: vars.maintenance_start,
+      maintenance_end: vars.maintenance_end,
+    });
+  });
+
+  it("keeps the UTC time without an offset", () => {
+    expect(formatMaintenanceTime(1768478400, "UTC", "fr")).toBe("15 janv. 2026, 12:00:00 UTC");
   });
 
   it("writes maintenance_start in the site default language and keeps update_text in English", () => {
@@ -329,8 +354,8 @@ describe("maintenance mail variables", () => {
     });
 
     expect(vars.maintenance_start).toBe(formatMaintenanceTime(event.start_date_time, "Europe/Paris", "fr"));
-    expect(vars.maintenance_start).toBe("15 janv. 2026, 13:00:00 Europe/Paris");
-    expect(vars.update_text).toContain("Jan 15, 2026, 1:00:00 PM Europe/Paris");
+    expect(vars.maintenance_start).toBe("15 janv. 2026, 13:00:00 Europe/Paris (UTC+1)");
+    expect(vars.update_text).toContain("Jan 15, 2026, 1:00:00 PM Europe/Paris (UTC+1)");
   });
 
   it.each([undefined, "", "Mars/Olympus", "not a zone", 42])(

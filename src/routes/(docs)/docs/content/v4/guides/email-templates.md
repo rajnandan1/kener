@@ -13,7 +13,7 @@ Use **Manage → Templates** to edit Kener’s built-in general email templates.
 4. Click **Update Template**.
 
 > [!IMPORTANT]
-> All templates require `email_templates.write`. Invitations, verification emails, and password resets also require [`advanced.write`](/docs/v4/user-management#advanced-settings). Editors can update both subscription templates.
+> All templates require `email_templates.write`. Invitations, verification emails, and password resets also require [`advanced.write`](/docs/v4/user-management#advanced-settings). Editors can update the two subscription templates and `maintenance_update`.
 
 ## Available templates {#available-templates}
 
@@ -113,34 +113,36 @@ The flags let a template change its look by what the mail is about, which Mustac
 
 ### maintenance_update {#maintenance-update-variables}
 
-Sent to subscribers for each maintenance event enabled in [Maintenance notification settings](/docs/v4/setup/site-configuration#maintenance-notification-settings), and for each new [update](/docs/v4/maintenances/events#event-updates) on a maintenance event. The default content renders the same mail as `subscription_update`, with the `{{{update_text}}}` body.
+Sent to subscribers for each maintenance event enabled in [Maintenance notification settings](/docs/v4/setup/site-configuration#maintenance-notification-settings), and for each new [update](/docs/v4/maintenances/events#event-updates) on a maintenance event. When Kener creates this template, on a new install or on the upgrade that adds it, it copies the subject, HTML body and text body of `subscription_update` as you edited them, so maintenance mails look as they did before. Without a `subscription_update` row, it uses the default content, which renders the same mail as the default `subscription_update`, with the `{{{update_text}}}` body. Later changes to `subscription_update` do not reach `maintenance_update`.
 
 It gets every `subscription_update` variable above (`{{#is_maintenance}}` is always true), plus:
 
-| Variable                            | Description                                                                                                                             |
-| ----------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `{{maintenance_title}}`             | Maintenance title                                                                                                                       |
-| `{{maintenance_description}}`       | Maintenance description, empty when there is none. Markdown, like `update_text`: write `{{{maintenance_description}}}` in the HTML body |
-| `{{maintenance_monitors}}`          | Affected monitors with their impact, e.g. `API(DOWN), Website(DEGRADED)`                                                                |
-| `{{maintenance_start}}`             | Start time in the notification timezone and the site's default language, followed by the timezone name                                  |
-| `{{maintenance_end}}`               | End time, same format                                                                                                                   |
-| `{{maintenance_timezone}}`          | IANA timezone of the times, `UTC` by default                                                                                            |
-| `{{maintenance_starts_in_minutes}}` | Reminder only: whole minutes left before the start                                                                                      |
-| `{{maintenance_update_text}}`       | Update only: the text of the update. Markdown, like `update_text`: write `{{{maintenance_update_text}}}` in the HTML body               |
-| `{{#is_maintenance_created}}`       | True when the maintenance event is created                                                                                              |
-| `{{#is_maintenance_reminder}}`      | True for the reminder sent before the start                                                                                             |
-| `{{#is_maintenance_started}}`       | True when the maintenance starts                                                                                                        |
-| `{{#is_maintenance_completed}}`     | True when the maintenance ends                                                                                                          |
-| `{{#is_maintenance_cancelled}}`     | True when the maintenance is cancelled                                                                                                  |
-| `{{#is_maintenance_update}}`        | True for a new update on a maintenance event                                                                                            |
+| Variable                            | Description                                                                                                                                                               |
+| ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{{maintenance_title}}`             | Maintenance title                                                                                                                                                         |
+| `{{maintenance_description}}`       | Maintenance description, empty when there is none. Markdown, like `update_text`: write `{{{maintenance_description}}}` in the HTML body                                   |
+| `{{maintenance_monitors}}`          | Affected monitors with their impact, e.g. `API(DOWN), Website(DEGRADED)`                                                                                                  |
+| `{{maintenance_start}}`             | Start time in the notification timezone and the site's default language, followed by the timezone name and, except for `UTC`, its UTC offset at that time, e.g. `(UTC+2)` |
+| `{{maintenance_end}}`               | End time, same format                                                                                                                                                     |
+| `{{maintenance_timezone}}`          | IANA timezone of the times, `UTC` by default                                                                                                                              |
+| `{{maintenance_starts_in_minutes}}` | Reminder only: whole minutes left before the start                                                                                                                        |
+| `{{maintenance_update_text}}`       | Update only: the text of the update. Markdown, like `update_text`: write `{{{maintenance_update_text}}}` in the HTML body                                                 |
+| `{{#is_maintenance_created}}`       | True when the maintenance event is created                                                                                                                                |
+| `{{#is_maintenance_reminder}}`      | True for the reminder sent before the start                                                                                                                               |
+| `{{#is_maintenance_started}}`       | True when the maintenance starts                                                                                                                                          |
+| `{{#is_maintenance_completed}}`     | True when the maintenance ends                                                                                                                                            |
+| `{{#is_maintenance_cancelled}}`     | True when the maintenance is cancelled                                                                                                                                    |
+| `{{#is_maintenance_update}}`        | True for a new update on a maintenance event                                                                                                                              |
 
 Only the flag of the current event is set. The timezone comes from the `timezone` field of [Maintenance notification settings](/docs/v4/setup/site-configuration#maintenance-timezone). In a status mail, `update_text` is an English text with the times in the same timezone. In an update mail, `update_text` is the text of the update, the same as `maintenance_update_text`.
 
 Example in French for all six events. **Subject**:
 
 ```text
-{{#is_maintenance_created}}Maintenance planifiée : {{maintenance_title}}{{/is_maintenance_created}}{{#is_maintenance_reminder}}Rappel : {{maintenance_title}} commence dans {{maintenance_starts_in_minutes}} min{{/is_maintenance_reminder}}{{#is_maintenance_started}}Maintenance en cours : {{maintenance_title}}{{/is_maintenance_started}}{{#is_maintenance_completed}}Maintenance terminée : {{maintenance_title}}{{/is_maintenance_completed}}{{#is_maintenance_cancelled}}Maintenance annulée : {{maintenance_title}}{{/is_maintenance_cancelled}}{{#is_maintenance_update}}Mise à jour : {{maintenance_title}}{{/is_maintenance_update}}
+{{#is_maintenance_reminder}}Rappel : {{/is_maintenance_reminder}}{{#is_maintenance_cancelled}}Annulée : {{/is_maintenance_cancelled}}{{#is_maintenance_update}}Mise à jour : {{/is_maintenance_update}}Maintenance {{maintenance_title}}
 ```
+
+The subject is stored in a column of at most 255 characters, too few for a section per event, so this subject marks only the reminder, cancellation and update, and the other mails read `Maintenance <title>`.
 
 **HTML Body**:
 
@@ -182,7 +184,7 @@ Example in French for all six events. **Subject**:
 </html>
 ```
 
-With the timezone `Europe/Paris` and the default language `fr`, `{{maintenance_start}}` reads like `15 janv. 2026, 13:00:00 Europe/Paris`. Replace **Text Body** too, for example with `{{maintenance_title}} : {{maintenance_start}} - {{maintenance_end}} {{maintenance_update_text}}`, where the Markdown stays as written, or leave it empty to send the text of the HTML body.
+With the timezone `Europe/Paris` and the default language `fr`, `{{maintenance_start}}` reads like `15 janv. 2026, 13:00:00 Europe/Paris (UTC+1)`. Replace **Text Body** too, for example with `{{maintenance_title}} : {{maintenance_start}} - {{maintenance_end}} {{maintenance_update_text}}`, where the Markdown stays as written, or leave it empty to send the text of the HTML body.
 
 ## Best practices {#best-practices}
 

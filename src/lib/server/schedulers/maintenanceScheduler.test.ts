@@ -1073,8 +1073,8 @@ describe("maintenance updates", () => {
         maintenance_title: "Patch window",
         maintenance_description: "Read **only** mode",
         maintenance_monitors: "API(DOWN)",
-        maintenance_start: "6 juil. 2026, 13:50:00 Europe/Paris",
-        maintenance_end: "6 juil. 2026, 14:20:00 Europe/Paris",
+        maintenance_start: "6 juil. 2026, 13:50:00 Europe/Paris (UTC+2)",
+        maintenance_end: "6 juil. 2026, 14:20:00 Europe/Paris (UTC+2)",
         maintenance_timezone: "Europe/Paris",
       });
       expect(
