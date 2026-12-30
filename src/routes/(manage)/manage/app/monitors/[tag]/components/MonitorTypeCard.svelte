@@ -349,22 +349,35 @@
   }
 
   async function testMonitor() {
-    if (!monitor.id || monitor.monitor_type === "NONE") return;
+    if (monitor.monitor_type === "NONE") return;
 
     testingMonitor = true;
     testResult = null;
     try {
+      const payload = monitor.id
+        ? { monitor_id: monitor.id }
+        : {
+            tag: monitor.tag || "unsaved-test",
+            monitor_type: monitor.monitor_type,
+            type_data: typeData,
+            cron: monitor.cron || undefined,
+            monitor_settings_json: monitor.monitor_settings_json
+          };
       const response = await fetch(clientResolver(resolve, "/manage/api"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "testMonitor",
-          data: { monitor_id: monitor.id }
+          data: payload
         })
       });
 
       const result = await response.json();
-      testResult = result;
+      if (result && typeof result === "object" && "error" in result && result.error && !result.status) {
+        testResult = { error_message: result.error, status: "NO_DATA", latency: 0, type: "error" };
+      } else {
+        testResult = result;
+      }
     } catch (e) {
       testResult = { error_message: "Failed to test monitor", status: "NO_DATA", latency: 0, type: "error" };
     } finally {
@@ -440,7 +453,7 @@
     >
       <Dialog.Trigger>
         {#snippet child({ props })}
-          <Button {...props} variant="secondary">
+          <Button {...props} variant="secondary" disabled={monitor.monitor_type === "NONE"}>
             <PlayIcon class="size-4" />
             Test Monitor
           </Button>

@@ -1310,6 +1310,26 @@ describe("testMonitor value display", () => {
   it("keeps a null result for a type that runs no check", async () => {
     expect(await test("display-unknown", "UNKNOWN")).toBeNull();
   });
+
+  it("tests an unsaved monitor configuration without a monitor_id", async () => {
+    const result = await dashboard("editor", "testMonitor", {
+      tag: "unsaved-sql",
+      monitor_type: "SQL",
+      // A refused dbType fails the check without a network call
+      type_data: { ...SQL_TYPE_DATA, dbType: "better-sqlite3" },
+      monitor_settings_json: JSON.stringify({ value_display: { unit: "ms" } }),
+    });
+    expect(result).toMatchObject({ status: "DOWN", display: { unit: "ms" } });
+  });
+
+  it("refuses to test an unsaved monitor with type NONE", async () => {
+    const { status, body } = await post("editor", "testMonitor", {
+      monitor_type: "NONE",
+      type_data: {},
+    });
+    expect(status).toBe(500);
+    expect(body.error).toBe("Tests can't be run on monitor type NONE");
+  });
 });
 
 describe("testTrigger", () => {

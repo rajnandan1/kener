@@ -415,21 +415,43 @@ export async function POST({ request, cookies }) {
         throw new Error("Unsupported trigger type for testing");
       }
     } else if (action == "testMonitor") {
-      let monitorID = data.monitor_id;
-      let monitors = await GetMonitorsParsed({ id: monitorID });
-      let monitor = monitors[0];
-      if (monitor.monitor_type === "NONE") {
-        throw new Error("Tests can't be run on monitor type NONE");
+      let monitorReducedType: MonitorWithType;
+      let settingsJson: Parameters<typeof ResolveMonitorValueDisplay>[0];
+      if (data.monitor_id) {
+        let monitors = await GetMonitorsParsed({ id: data.monitor_id });
+        let monitor = monitors[0];
+        if (!monitor) {
+          throw new Error("Monitor not found");
+        }
+        if (monitor.monitor_type === "NONE") {
+          throw new Error("Tests can't be run on monitor type NONE");
+        }
+        monitorReducedType = {
+          tag: monitor.tag,
+          monitor_type: monitor.monitor_type,
+          type_data: monitor.type_data,
+          cron: monitor.cron ? monitor.cron : undefined,
+        };
+        // The test runs the saved configuration, so its value display comes from there, not from the form
+        settingsJson = monitor.monitor_settings_json;
+      } else {
+        if (!data.monitor_type || data.monitor_type === "NONE") {
+          throw new Error("Tests can't be run on monitor type NONE");
+        }
+        let parsedTypeData = data.type_data ?? {};
+        if (typeof parsedTypeData === "string") {
+          parsedTypeData = JSON.parse(parsedTypeData);
+        }
+        monitorReducedType = {
+          tag: data.tag || "unsaved-test",
+          monitor_type: data.monitor_type,
+          type_data: parsedTypeData,
+          cron: data.cron ? data.cron : undefined,
+        };
+        settingsJson = data.monitor_settings_json;
       }
-      const monitorReducedType: MonitorWithType = {
-        tag: monitor.tag,
-        monitor_type: monitor.monitor_type,
-        type_data: monitor.type_data,
-        cron: monitor.cron ? monitor.cron : undefined,
-      };
       const serviceClient = new Service(monitorReducedType);
-      // The test runs the saved configuration, so its value display comes from there, not from the form
-      const display = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
+      const display = ResolveMonitorValueDisplay(settingsJson);
       // A type with no check returns null, which must stay null
       const result = await serviceClient.execute();
       resp = result && { ...result, display };
