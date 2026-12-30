@@ -332,6 +332,7 @@ const DASHBOARD_OTHERS = [
   ...["getMaintenance", "getMaintenanceEvents", "getMaintenanceEvent", "getMaintenanceMonitors", "createMaintenance"],
   ...["updateMaintenance", "deleteMaintenance", "createMaintenanceEvent", "updateMaintenanceEvent"],
   ...["updateMaintenanceEventStatus", "deleteMaintenanceEvent", "addMonitorToMaintenance"],
+  ...["getMaintenanceUpdates", "addMaintenanceUpdate", "updateMaintenanceUpdate", "deleteMaintenanceUpdate"],
   ...["removeMonitorFromMaintenance", "updateMaintenanceMonitorImpact", "getPages", "createPage", "updatePage"],
   ...["deletePage", "addMonitorToPage", "removeMonitorFromPage", "reorderPageMonitors", "updateMonitorTriggers"],
   ...["deleteTrigger", "testTrigger", "getAllAlertsPaginated", "deleteMonitorAlertConfig"],

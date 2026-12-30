@@ -38,9 +38,15 @@ vi.mock("$lib/server/queues/q", () => ({
 
 import db from "$lib/server/db/db";
 import {
+  AddMaintenanceUpdate,
   CreateMaintenance,
+  DeleteMaintenance,
+  DeleteMaintenanceEvent,
+  DeleteMaintenanceUpdate,
+  GetMaintenanceUpdates,
   UpdateMaintenance,
   UpdateMaintenanceEventStatuses,
+  UpdateMaintenanceUpdate,
 } from "$lib/server/controllers/maintenanceController";
 import subscriberQueue from "$lib/server/queues/subscriberQueue";
 import scheduler from "./maintenanceScheduler";
@@ -562,5 +568,183 @@ describe("a schedule change on a recurring maintenance", () => {
     const starts = (await eventRows(id)).map((event) => event.start_date_time);
     expect(starts).toContain(kept);
     expect(starts).toContain(nextStart);
+  });
+});
+
+describe("maintenance updates", () => {
+  const start = "2026-07-06T11:50:00Z";
+  const oneTime = "FREQ=MINUTELY;COUNT=1";
+  const push = vi.mocked(subscriberQueue.push);
+  const updateRows = () => knex("maintenance_updates").orderBy("id");
+  let id: number;
+  let eventId: number;
+
+  beforeEach(async () => {
+    setClock("2026-07-06T12:00:00Z");
+    id = await createMaintenance(start, oneTime);
+    eventId = (await eventRows(id))[0].id;
+    push.mockReset();
+  });
+
+  it("lists the updates of every event newest first, also within one second", async () => {
+    const other = await db.createMaintenanceEvent({
+      maintenance_id: id,
+      start_date_time: seconds("2026-07-08T12:00:00Z"),
+      end_date_time: seconds("2026-07-08T13:00:00Z"),
+    });
+    const elsewhere = await createMaintenance(start, oneTime);
+    await AddMaintenanceUpdate((await eventRows(elsewhere))[0].id, "Elsewhere");
+    await AddMaintenanceUpdate(eventId, "First");
+    await AddMaintenanceUpdate(eventId, "Second");
+    setClock("2026-07-06T12:00:01Z");
+    await AddMaintenanceUpdate(other.id, "Third");
+
+    expect((await GetMaintenanceUpdates(id)).map((update) => [update.event_id, update.message])).toEqual([
+      [other.id, "Third"],
+      [eventId, "Second"],
+      [eventId, "First"],
+    ]);
+  });
+
+  it("returns the stored row with trimmed text and the time of posting", async () => {
+    const update = await AddMaintenanceUpdate(eventId, "  Still **working**\n");
+
+    expect(update).toMatchObject({
+      event_id: eventId,
+      message: "Still **working**",
+      posted_at: seconds("2026-07-06T12:00:00Z"),
+    });
+    expect(await updateRows()).toEqual([update]);
+  });
+
+  it.each(["SCHEDULED", "READY", "ONGOING", "COMPLETED", "CANCELLED"])(
+    "accepts an update on a %s event and does not change the event",
+    async (status) => {
+      await knex("maintenances_events").where({ id: eventId }).update({ status });
+      const before = await eventRows(id);
+
+      await AddMaintenanceUpdate(eventId, "News");
+
+      expect(await updateRows()).toHaveLength(1);
+      expect(await eventRows(id)).toEqual(before);
+    },
+  );
+
+  it("edits the text, keeps the time of posting, and deletes", async () => {
+    const kept = await AddMaintenanceUpdate(eventId, "Kept");
+    const edited = await AddMaintenanceUpdate(eventId, "Typo");
+    setClock("2026-07-06T12:30:00Z");
+
+    await UpdateMaintenanceUpdate(eventId, edited.id, " Fixed ");
+    expect(await updateRows()).toMatchObject([
+      { id: kept.id, message: "Kept" },
+      { id: edited.id, message: "Fixed", posted_at: seconds("2026-07-06T12:00:00Z") },
+    ]);
+
+    await DeleteMaintenanceUpdate(eventId, edited.id);
+    expect(await updateRows()).toMatchObject([{ id: kept.id }]);
+  });
+
+  it.each(["", "  \n "])("rejects the text %j on add and on edit", async (text) => {
+    const { id: updateId } = await AddMaintenanceUpdate(eventId, "Kept");
+    const before = await updateRows();
+
+    await expect(AddMaintenanceUpdate(eventId, text)).rejects.toThrow("Update message is required");
+    await expect(UpdateMaintenanceUpdate(eventId, updateId, text)).rejects.toThrow("Update message is required");
+    expect(await updateRows()).toEqual(before);
+  });
+
+  it("rejects an event that does not exist, and an edit or a deletion through a different event", async () => {
+    const other = await createMaintenance(start, oneTime);
+    const otherEvent = (await eventRows(other))[0].id;
+    const { id: updateId } = await AddMaintenanceUpdate(eventId, "Kept");
+    const before = await updateRows();
+
+    await expect(AddMaintenanceUpdate(999999, "Lost")).rejects.toThrow(/999999 does not exist/);
+    await expect(UpdateMaintenanceUpdate(otherEvent, updateId, "Moved")).rejects.toThrow(/does not exist/);
+    await expect(DeleteMaintenanceUpdate(otherEvent, updateId)).rejects.toThrow(/does not exist/);
+    expect(await updateRows()).toEqual(before);
+  });
+
+  it("emails subscribers once for an add, and not for an edit or a deletion", async () => {
+    await knex("site_data").where({ key: "siteURL" }).update({ value: "https://status.example.com" });
+
+    const update = await AddMaintenanceUpdate(eventId, "Still **working**");
+    await UpdateMaintenanceUpdate(eventId, update.id, "Edited");
+    await DeleteMaintenanceUpdate(eventId, update.id);
+
+    expect(push.mock.calls).toEqual([
+      [
+        {
+          title: "Maintenance Update: Patch window",
+          update_subject: "Maintenance Update: Patch window",
+          update_text: expect.stringContaining("<strong>working</strong>"),
+          update_id: `maintenance_${eventId}_update_${update.id}`,
+          cta_url: `https://status.example.com/maintenances/${eventId}`,
+          cta_text: "View Maintenance Details",
+          event_type: "maintenances",
+          is_maintenance: true,
+        },
+        { deduplication: { id: `subscriber-maintenances-update-${update.id}` } },
+      ],
+    ]);
+  });
+
+  it.each([
+    ["YES", 0],
+    ["NO", 1],
+  ])("with a monitor whose is_hidden is %s, a maintenance that is not global sends %i emails", async (hidden, sent) => {
+    await knex("monitors").where({ tag: "patch-api" }).del();
+    await knex("monitors").insert({
+      tag: "patch-api",
+      name: "API",
+      status: "ACTIVE",
+      monitor_type: "NONE",
+      type_data: "{}",
+      cron: "* * * * *",
+      is_hidden: hidden,
+    });
+    await UpdateMaintenance(id, {
+      is_global: "NO",
+      monitors: [{ monitor_tag: "patch-api", monitor_impact: "MAINTENANCE" }],
+    });
+
+    await AddMaintenanceUpdate(eventId, "News");
+
+    expect(push).toHaveBeenCalledTimes(sent);
+    expect(await updateRows()).toHaveLength(1);
+    await knex("maintenance_monitors").where({ maintenance_id: id }).del();
+    await knex("monitors").where({ tag: "patch-api" }).del();
+  });
+
+  it("stores the update when the email fails", async () => {
+    push.mockRejectedValueOnce(new Error("Redis is down"));
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await AddMaintenanceUpdate(eventId, "News");
+
+    expect(await updateRows()).toMatchObject([{ message: "News" }]);
+    expect(logged).toHaveBeenCalledOnce();
+    logged.mockRestore();
+  });
+
+  it("keeps the updates when the duration of an ONGOING one-time event changes", async () => {
+    await AddMaintenanceUpdate(eventId, "We need more time");
+
+    await UpdateMaintenance(id, { duration_seconds: 2 * HOUR });
+
+    expect(await eventRows(id)).toMatchObject([{ id: eventId, status: "ONGOING" }]);
+    expect(await GetMaintenanceUpdates(id)).toMatchObject([{ event_id: eventId, message: "We need more time" }]);
+  });
+
+  it.each([
+    ["event", () => DeleteMaintenanceEvent(eventId)],
+    ["maintenance", () => DeleteMaintenance(id)],
+  ])("deletes the updates with their %s", async (_name, remove) => {
+    await AddMaintenanceUpdate(eventId, "News");
+
+    await remove();
+
+    expect(await updateRows()).toEqual([]);
   });
 });

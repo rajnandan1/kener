@@ -96,6 +96,8 @@ If `eventListPlacement` is not set, Kener uses `aside` when `showInlineEvents` i
 
 `globalMaintenanceNotificationSettings` controls which maintenance event lifecycle transitions send subscriber notifications.
 
+These settings control only the status emails. A new [update](/docs/v4/maintenances/events#event-updates) on a maintenance event always sends an email.
+
 ### Event types {#event-types}
 
 | Event type | Trigger                         | Default |

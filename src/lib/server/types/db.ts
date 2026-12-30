@@ -661,6 +661,16 @@ export interface MaintenanceEventRecordInsert {
   status?: "SCHEDULED" | "READY" | "ONGOING" | "COMPLETED" | "CANCELLED";
 }
 
+// ============ maintenance_updates table ============
+export interface MaintenanceUpdateRecord {
+  id: number;
+  event_id: number;
+  message: string; // Markdown
+  posted_at: number;
+  created_at: DbTimestamp;
+  updated_at: DbTimestamp;
+}
+
 // ============ Maintenance Filter ============
 export interface MaintenanceFilter {
   id?: number;

@@ -293,6 +293,13 @@ class DbImpl {
   getReadyEventsInProgress!: MaintenancesRepository["getReadyEventsInProgress"];
   getOngoingEventsCompleted!: MaintenancesRepository["getOngoingEventsCompleted"];
 
+  // ============ Maintenance Updates ============
+  insertMaintenanceUpdate!: MaintenancesRepository["insertMaintenanceUpdate"];
+  getMaintenanceUpdatesByEventIds!: MaintenancesRepository["getMaintenanceUpdatesByEventIds"];
+  getMaintenanceUpdate!: MaintenancesRepository["getMaintenanceUpdate"];
+  updateMaintenanceUpdate!: MaintenancesRepository["updateMaintenanceUpdate"];
+  deleteMaintenanceUpdate!: MaintenancesRepository["deleteMaintenanceUpdate"];
+
   // ============ Maintenance Events for Monitor List ============
   getOngoingMaintenanceEventsForMonitorList!: MaintenancesRepository["getOngoingMaintenanceEventsForMonitorList"];
   getAllGlobalOngoingMaintenanceEvents!: MaintenancesRepository["getAllGlobalOngoingMaintenanceEvents"];
@@ -678,6 +685,11 @@ class DbImpl {
     this.updateMaintenanceEvent = this.maintenances.updateMaintenanceEvent.bind(this.maintenances);
     this.updateMaintenanceEventStatus = this.maintenances.updateMaintenanceEventStatus.bind(this.maintenances);
     this.deleteMaintenanceEvent = this.maintenances.deleteMaintenanceEvent.bind(this.maintenances);
+    this.insertMaintenanceUpdate = this.maintenances.insertMaintenanceUpdate.bind(this.maintenances);
+    this.getMaintenanceUpdatesByEventIds = this.maintenances.getMaintenanceUpdatesByEventIds.bind(this.maintenances);
+    this.getMaintenanceUpdate = this.maintenances.getMaintenanceUpdate.bind(this.maintenances);
+    this.updateMaintenanceUpdate = this.maintenances.updateMaintenanceUpdate.bind(this.maintenances);
+    this.deleteMaintenanceUpdate = this.maintenances.deleteMaintenanceUpdate.bind(this.maintenances);
     this.getOngoingMaintenanceEventsByMonitorTags = this.maintenances.getOngoingMaintenanceEventsByMonitorTags.bind(
       this.maintenances,
     );

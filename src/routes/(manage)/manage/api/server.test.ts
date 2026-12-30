@@ -1026,6 +1026,37 @@ describe("SQL monitors are saved only for PostgreSQL and MySQL", () => {
   });
 });
 
+describe("maintenance updates", () => {
+  it("lets a member, who has only maintenances.read, list updates but not add, edit, or delete them", async () => {
+    const maintenance = await db.createMaintenance({
+      title: "Patch window",
+      start_date_time: 1700000000,
+      rrule: "FREQ=MINUTELY;COUNT=1",
+      duration_seconds: 3600,
+    });
+    const window = { maintenance_id: maintenance.id, start_date_time: 1700000000, end_date_time: 1700003600 };
+    const { id: event_id } = await db.createMaintenanceEvent(window);
+    const { id } = await db.insertMaintenanceUpdate(event_id, "Still working", 1700000060);
+
+    expect(await dashboard("member", "getMaintenanceUpdates", { maintenance_id: maintenance.id })).toMatchObject([
+      { id, event_id, message: "Still working", posted_at: 1700000060 },
+    ]);
+    for (const [action, data] of [
+      ["addMaintenanceUpdate", { event_id, message: "New" }],
+      ["updateMaintenanceUpdate", { event_id, id, message: "Changed" }],
+      ["deleteMaintenanceUpdate", { event_id, id }],
+    ] as const) {
+      expect((await post("member", action, data)).status, action).toBe(403);
+    }
+    expect(await db.getMaintenanceUpdatesByEventIds([event_id])).toMatchObject([{ id, message: "Still working" }]);
+
+    await dashboard("editor", "updateMaintenanceUpdate", { event_id, id, message: "Changed" });
+    expect(await db.getMaintenanceUpdate(event_id, id)).toMatchObject({ message: "Changed" });
+    await dashboard("editor", "deleteMaintenanceUpdate", { event_id, id });
+    expect(await db.getMaintenanceUpdatesByEventIds([event_id])).toEqual([]);
+  });
+});
+
 describe("alert actions check the incident and trigger permissions", () => {
   const FORBIDDEN = { error: "You do not have permission to perform this action" };
   const ROLES = {

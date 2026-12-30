@@ -12,6 +12,7 @@ import type {
   MaintenanceEventRecordDetailed,
   MaintenanceEventsMonitorList,
   MaintenanceMonitorDetailRecord,
+  MaintenanceUpdateRecord,
 } from "../../types/db.js";
 import GC from "../../../global-constants.js";
 
@@ -421,6 +422,50 @@ export class MaintenancesRepository extends BaseRepository {
 
   async deleteMaintenanceEvent(id: number): Promise<number> {
     return await this.knex("maintenances_events").where("id", id).del();
+  }
+
+  // ============ Maintenance Updates ============
+
+  async insertMaintenanceUpdate(
+    event_id: number,
+    message: string,
+    posted_at: number,
+  ): Promise<MaintenanceUpdateRecord> {
+    const insertData = {
+      event_id,
+      message,
+      posted_at,
+      created_at: this.knex.fn.now(),
+      updated_at: this.knex.fn.now(),
+    };
+
+    if (GetDbType() === "postgresql") {
+      const [update] = await this.knex("maintenance_updates").insert(insertData).returning("*");
+      return update;
+    }
+    const [id] = await this.knex("maintenance_updates").insert(insertData);
+    return (await this.getMaintenanceUpdate(event_id, id))!;
+  }
+
+  /** The updates of the events, newest first */
+  async getMaintenanceUpdatesByEventIds(event_ids: number[]): Promise<MaintenanceUpdateRecord[]> {
+    if (event_ids.length === 0) return [];
+    return await this.knex("maintenance_updates")
+      .whereIn("event_id", event_ids)
+      .orderBy("posted_at", "desc")
+      .orderBy("id", "desc");
+  }
+
+  async getMaintenanceUpdate(event_id: number, id: number): Promise<MaintenanceUpdateRecord | undefined> {
+    return await this.knex("maintenance_updates").where({ event_id, id }).first();
+  }
+
+  async updateMaintenanceUpdate(id: number, message: string): Promise<number> {
+    return await this.knex("maintenance_updates").where({ id }).update({ message, updated_at: this.knex.fn.now() });
+  }
+
+  async deleteMaintenanceUpdate(id: number): Promise<number> {
+    return await this.knex("maintenance_updates").where({ id }).del();
   }
 
   async getOngoingMaintenanceEventsByMonitorTags(
