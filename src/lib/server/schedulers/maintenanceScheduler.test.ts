@@ -557,6 +557,23 @@ describe("a one-time maintenance", () => {
       ]);
     });
 
+    it.each([
+      ["the same start as", 0],
+      ["a time during", 600],
+    ])("a new date at %s today's event keeps both events and their updates", async (_name, offset) => {
+      await AddMaintenanceUpdate(today.id, "For today");
+      await AddMaintenanceUpdate(planned.id, "For the plan");
+
+      await UpdateMaintenance(id, { start_date_time: today.start_date_time + offset });
+
+      const starts = Object.fromEntries((await eventRows(id)).map((event) => [event.id, event.start_date_time]));
+      expect(starts).toEqual({
+        [today.id]: today.start_date_time,
+        [planned.id]: today.start_date_time + offset,
+      });
+      expect(await GetMaintenanceUpdates(id)).toHaveLength(2);
+    });
+
     it("a new duration changes the planned event, also when its start was changed on its own", async () => {
       await UpdateMaintenanceEvent(planned.id, { start_date_time: later + DAY, end_date_time: later + DAY + HOUR });
 
@@ -606,10 +623,15 @@ describe("a one-time maintenance", () => {
     },
   );
 
-  it("keeps an event whose start was changed on its own", async () => {
+  it.each([
+    ["has not started", "2026-07-06T13:30:00Z"],
+    ["is in progress", "2026-07-06T13:50:00Z"],
+  ])("keeps an event that %s and whose start was changed on its own", async (_name, now) => {
     const id = await createMaintenance("2026-07-06T14:00:00Z", oneTime);
     const [before] = await eventRows(id);
     await UpdateMaintenanceEvent(before.id, { start_date_time: seconds("2026-07-06T13:45:00Z") });
+    setClock(now);
+    await UpdateMaintenanceEventStatuses();
 
     await UpdateMaintenance(id, { duration_seconds: 2 * HOUR });
 

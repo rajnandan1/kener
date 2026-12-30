@@ -376,21 +376,20 @@ const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, previous: M
   const open = (await db.getMaintenanceEventsByMaintenanceId(maintenance.id)).filter(
     (event) => event.status !== "COMPLETED" && event.status !== "CANCELLED",
   );
-  const openAt = (time: number) => open.find((event) => event.start_date_time === time);
-
   const notStarted = open.filter((event) => event.status !== "ONGOING" && event.start_date_time > now);
+  const openAt = (time: number) => open.find((event) => event.start_date_time === time);
+  const inNewWindow = () =>
+    open.find((event) => event.start_date_time < end && event.end_date_time > Math.max(start, now));
 
   // The event of a one-time maintenance keeps its ID, so its page address and its updates stay.
   let moved: MaintenanceEventRecord | undefined;
   if (isOneTimeRrule(maintenance.rrule)) {
-    moved = openAt(start);
-    if (!moved && isOneTimeRrule(previous.rrule)) {
+    if (isOneTimeRrule(previous.rrule)) {
       // The API can change the start of an event on its own. Then no event is at the previous start.
-      moved = openAt(previous.start_date_time) ?? notStarted[0];
-    }
-    if (!moved && start <= now && end > now) {
-      // The new time is in progress, so an event in that time is the same work
-      moved = open.find((event) => event.start_date_time < end && event.end_date_time > now);
+      moved = openAt(previous.start_date_time) ?? notStarted[0] ?? inNewWindow();
+    } else {
+      // When the new window is in progress, an event in it is the same work.
+      moved = openAt(start) ?? (start <= now && end > now ? inNewWindow() : undefined);
     }
   }
   for (const event of notStarted) {
