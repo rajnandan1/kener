@@ -223,7 +223,7 @@ function normalizeAbsoluteUrl(baseDomain: string, value: string): string {
 function collectSidebarPagePaths(pages: DocsPageSource[], output: Set<string>) {
   for (const page of pages) {
     const resolvedPath = (page.content ?? page.slug ?? "").trim();
-    if (resolvedPath) {
+    if (resolvedPath && getRawMarkdownContent(resolvedPath) !== null) {
       output.add(resolvedPath.replace(/^\/+/, ""));
     }
 
@@ -508,14 +508,17 @@ export function resolvePageSlugForConfig(pageSlug: string, config: DocsConfig, v
 }
 
 /**
- * Get all pages in a flat array for navigation (including nested pages)
+ * Get all pages in a flat array for navigation (including nested pages).
+ * A sidebar group with no Markdown file of its own, such as Alerting, is not a page.
  */
 export function getAllPages(config: DocsConfig = getDocsConfig()): DocsPage[] {
   const pages: DocsPage[] = [];
 
   function addPages(pageList: DocsPage[]) {
     for (const page of pageList) {
-      pages.push(page);
+      if (getRawMarkdownContent(page.slug) !== null) {
+        pages.push(page);
+      }
       if (page.pages && page.pages.length > 0) {
         addPages(page.pages);
       }
