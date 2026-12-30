@@ -2,6 +2,7 @@
   import { resolve } from "$app/paths";
   import { onMount } from "svelte";
   import Calendar from "@lucide/svelte/icons/calendar";
+  import MessageSquare from "@lucide/svelte/icons/message-square";
   import Monitor from "@lucide/svelte/icons/monitor";
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import Repeat from "@lucide/svelte/icons/repeat";
@@ -124,6 +125,30 @@
         <div class="bg-background min-w-0 rounded-3xl border">
           <div class="prose prose-sm dark:prose-invert max-w-none min-w-0 overflow-x-auto p-4 wrap-break-word">
             <SveltePurify html={mdToHTML(data.maintenance.description)} />
+          </div>
+        </div>
+      {/if}
+
+      <!-- Updates of this event, newest first -->
+      {#if data.updates.length > 0}
+        <div class="bg-background min-w-0 rounded-3xl border">
+          <div class="flex items-center justify-between border-b p-4">
+            <Badge variant="secondary" class="gap-1">
+              <MessageSquare class="h-3 w-3" />
+              {$t("Updates (%count)", { count: String(data.updates.length) })}
+            </Badge>
+          </div>
+          <div class="divide-y">
+            {#each data.updates as update (update.id)}
+              <div class="min-w-0 p-4">
+                <div class="text-muted-foreground mb-2 text-xs">
+                  {$formatDate(update.posted_at, page.data.dateAndTimeFormat.datePlusTime)}
+                </div>
+                <div class="prose prose-sm dark:prose-invert max-w-none min-w-0 overflow-x-auto wrap-break-word">
+                  <SveltePurify html={mdToHTML(update.message)} />
+                </div>
+              </div>
+            {/each}
           </div>
         </div>
       {/if}

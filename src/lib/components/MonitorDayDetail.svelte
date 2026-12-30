@@ -421,7 +421,7 @@
           <div class="scrollbar-hidden flex max-h-100 flex-col gap-4 space-y-4 overflow-y-auto">
             {#each dayMaintenancesData as maintenance (maintenance.id)}
               <div class="border-b pb-5 last:border-b-0">
-                <MaintenanceItem {maintenance} hideMonitors={true} />
+                <MaintenanceItem {maintenance} hideMonitors={true} showSummary={false} />
               </div>
             {/each}
           </div>

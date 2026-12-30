@@ -322,7 +322,7 @@ Click the **Delete** button at the bottom of the edit page.
 **Warning:** This action:
 
 1. Deletes the maintenance record permanently
-2. Deletes **all** associated events (past and future)
+2. Deletes **all** associated events (past and future) and their updates
 3. Cannot be undone
 
 **Confirmation Required:** You must confirm deletion before it proceeds.

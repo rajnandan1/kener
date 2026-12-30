@@ -795,10 +795,10 @@ export class MaintenancesRepository extends BaseRepository {
   }
 
   /**
-   * Group raw maintenance rows by maintenance event ID, aggregating monitors into an array
+   * Group raw maintenance rows by maintenance event ID, aggregating monitors and updates into arrays
    * Filters out hidden monitors
    */
-  private groupMaintenancesByIdForMonitorList(rows: any[]): MaintenanceEventsMonitorList[] {
+  private async groupMaintenancesByIdForMonitorList(rows: any[]): Promise<MaintenanceEventsMonitorList[]> {
     const maintenanceMap = new Map<number, MaintenanceEventsMonitorList>();
 
     for (const row of rows) {
@@ -814,6 +814,7 @@ export class MaintenancesRepository extends BaseRepository {
           created_at: row.created_at,
           updated_at: row.updated_at,
           monitors: [],
+          updates: [],
         });
       }
 
@@ -827,6 +828,10 @@ export class MaintenancesRepository extends BaseRepository {
           monitor_impact: row.monitor_impact,
         });
       }
+    }
+
+    for (const update of await this.getMaintenanceUpdatesByEventIds([...maintenanceMap.keys()])) {
+      maintenanceMap.get(update.event_id)!.updates.push(update);
     }
 
     return Array.from(maintenanceMap.values());

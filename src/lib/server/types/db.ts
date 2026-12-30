@@ -699,6 +699,7 @@ export interface MaintenanceEventsMonitorList {
   end_date_time: number; // Unix timestamp - when the first occurrence ends
   is_global: YesNoType; // "YES" when the maintenance affects all monitors (no per-monitor rows)
   monitors: MaintenanceMonitorImpact[];
+  updates: MaintenanceUpdateRecord[]; // Newest first
   created_at: DbTimestamp;
   updated_at: DbTimestamp;
 }
