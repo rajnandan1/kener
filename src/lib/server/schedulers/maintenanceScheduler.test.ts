@@ -574,6 +574,19 @@ describe("a one-time maintenance", () => {
       expect(await GetMaintenanceUpdates(id)).toHaveLength(2);
     });
 
+    it("a new date at today's start moves the planned event, also when its start was changed on its own", async () => {
+      await UpdateMaintenanceEvent(planned.id, { start_date_time: later + DAY, end_date_time: later + DAY + HOUR });
+      await AddMaintenanceUpdate(planned.id, "For the plan");
+
+      await UpdateMaintenance(id, { start_date_time: today.start_date_time });
+
+      expect(await eventRows(id)).toMatchObject([
+        { id: today.id, start_date_time: today.start_date_time },
+        { id: planned.id, start_date_time: today.start_date_time },
+      ]);
+      expect(await GetMaintenanceUpdates(id)).toMatchObject([{ message: "For the plan" }]);
+    });
+
     it("a second change moves the planned event again, not today's event with the same start", async () => {
       await UpdateMaintenance(id, { start_date_time: today.start_date_time });
 
@@ -597,18 +610,34 @@ describe("a one-time maintenance", () => {
     });
   });
 
+  it("deletes no other event of the maintenance, also with the same start", async () => {
+    const id = await createMaintenance("2026-07-10T14:00:00Z", oneTime);
+    const [event] = await eventRows(id);
+    const window = (day: string) => ({ start_date_time: seconds(day), end_date_time: seconds(day) + HOUR });
+    const add = (day: string) => db.createMaintenanceEvent({ maintenance_id: id, ...window(day) });
+    const added = [await add("2026-07-10T14:00:00Z"), await add("2026-07-11T14:00:00Z")];
+    for (const { id: eventId } of [event, ...added]) await AddMaintenanceUpdate(eventId, "News");
+
+    await UpdateMaintenance(id, { duration_seconds: 2 * HOUR });
+    await UpdateMaintenance(id, { start_date_time: seconds("2026-07-12T14:00:00Z") });
+
+    expect(await eventRows(id)).toHaveLength(3);
+    expect(await GetMaintenanceUpdates(id)).toHaveLength(3);
+  });
+
   it("keeps the event at the new start when no event is at the old one", async () => {
     const id = await createMaintenance("2026-07-10T14:00:00Z", oneTime);
     const [event] = await eventRows(id);
     const window = (day: string) => ({ start_date_time: seconds(day), end_date_time: seconds(day) + HOUR });
-    await db.createMaintenanceEvent({ maintenance_id: id, ...window("2026-07-11T14:00:00Z") });
+    const added = await db.createMaintenanceEvent({ maintenance_id: id, ...window("2026-07-11T14:00:00Z") });
     await UpdateMaintenanceEvent(event.id, window("2026-07-12T14:00:00Z"));
-    await AddMaintenanceUpdate(event.id, "Moved to Sunday");
 
     await UpdateMaintenance(id, { start_date_time: seconds("2026-07-12T14:00:00Z") });
 
-    expect(await eventRows(id)).toMatchObject([{ id: event.id, start_date_time: seconds("2026-07-12T14:00:00Z") }]);
-    expect(await GetMaintenanceUpdates(id)).toMatchObject([{ message: "Moved to Sunday" }]);
+    expect(await eventRows(id)).toMatchObject([
+      { id: added.id, start_date_time: seconds("2026-07-11T14:00:00Z") },
+      { id: event.id, start_date_time: seconds("2026-07-12T14:00:00Z") },
+    ]);
   });
 
   it("keeps an event that was moved on its own, when the new duration is already over", async () => {

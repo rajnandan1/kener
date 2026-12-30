@@ -368,33 +368,35 @@ const isScheduleChange = (existing: MaintenanceRecord, update: UpdateMaintenance
   differs(update.duration_seconds, existing.duration_seconds) ||
   (!isOneTime && differs(update.timezone, existing.timezone));
 
-// Events that have not started are replaced, and events that have started stay. The event of a one-time maintenance moves.
+// A recurring schedule replaces its events that have not started. A one-time schedule moves its event, which keeps its
+// ID, so its page address and its updates stay. All other events stay as they are.
 const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, previous: MaintenanceRecord): Promise<void> => {
   const now = GetNowTimestampUTC();
   const start = maintenance.start_date_time;
   const end = start + maintenance.duration_seconds;
+  const isOneTime = isOneTimeRrule(maintenance.rrule);
   const open = (await db.getMaintenanceEventsByMaintenanceId(maintenance.id)).filter(
     (event) => event.status !== "COMPLETED" && event.status !== "CANCELLED",
   );
   const notStarted = open.filter((event) => event.status !== "ONGOING" && event.start_date_time > now);
   // Of two events at one time, the newest is the one that the current schedule created
-  const openAt = (time: number) => open.findLast((event) => event.start_date_time === time);
+  const at = (time: number, events: MaintenanceEventRecord[]) =>
+    events.findLast((event) => event.start_date_time === time);
   const inNewWindow = () =>
     open.find((event) => event.start_date_time < end && event.end_date_time > Math.max(start, now));
 
-  // The event of a one-time maintenance keeps its ID, so its page address and its updates stay.
   let moved: MaintenanceEventRecord | undefined;
-  if (isOneTimeRrule(maintenance.rrule)) {
-    if (isOneTimeRrule(previous.rrule)) {
-      // The API can change the start of an event on its own. Then no event is at the previous start.
-      moved = openAt(previous.start_date_time) ?? openAt(start) ?? notStarted[0] ?? inNewWindow();
-    } else {
+  if (isOneTime && isOneTimeRrule(previous.rrule)) {
+    // The API can change the start of an event on its own. Then no event is at the previous start.
+    moved = at(previous.start_date_time, open) ?? at(start, notStarted) ?? notStarted[0] ?? inNewWindow();
+  } else {
+    if (isOneTime) {
       // When the new window is in progress, an event in it is the same work.
-      moved = openAt(start) ?? (start <= now && end > now ? inNewWindow() : undefined);
+      moved = at(start, open) ?? (start <= now && end > now ? inNewWindow() : undefined);
     }
-  }
-  for (const event of notStarted) {
-    if (event !== moved) await db.deleteMaintenanceEvent(event.id);
+    for (const event of notStarted) {
+      if (event !== moved) await db.deleteMaintenanceEvent(event.id);
+    }
   }
   if (!moved) {
     await GenerateMaintenanceEvents(maintenance);
