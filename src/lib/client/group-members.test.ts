@@ -44,6 +44,16 @@ describe("getGroupMemberTags", () => {
     expect(getGroupMemberTags(group, monitors)).toEqual(["cache"]);
   });
 
+  it("matches member tags exactly without trimming whitespace", () => {
+    const group = {
+      monitor_type: "GROUP",
+      type_data: JSON.stringify({
+        monitors: [{ tag: " api" }, { tag: "api " }, { tag: " api " }, { tag: "db" }],
+      }),
+    };
+    expect(getGroupMemberTags(group, monitors)).toEqual(["db"]);
+  });
+
   it("returns all valid member tags when availableMonitors is omitted", () => {
     expect(getGroupMemberTags(monitors[3])).toEqual(["api", "db", "deleted-monitor"]);
   });

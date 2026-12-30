@@ -7,7 +7,7 @@ import type { MonitorRecord } from "$lib/server/types/db.js";
  */
 export function getGroupMemberTags(
   monitor: Pick<MonitorRecord, "monitor_type" | "type_data"> | undefined,
-  availableMonitors?: Array<Pick<MonitorRecord, "tag">>
+  availableMonitors?: Array<Pick<MonitorRecord, "tag">>,
 ): string[] {
   if (!monitor || monitor.monitor_type !== "GROUP" || !monitor.type_data) {
     return [];
@@ -36,9 +36,9 @@ export function getGroupMemberTags(
   for (const entry of members) {
     const tag =
       entry && typeof entry === "object" && typeof (entry as { tag?: unknown }).tag === "string"
-        ? (entry as { tag: string }).tag.trim()
+        ? (entry as { tag: string }).tag
         : "";
-    if (!tag || seen.has(tag)) continue;
+    if (!tag.trim() || seen.has(tag)) continue;
     if (availableSet && !availableSet.has(tag)) continue;
     seen.add(tag);
     result.push(tag);
@@ -53,7 +53,7 @@ export function getGroupMemberTags(
 export function getUnselectedGroupMemberTags(
   groupTag: string,
   availableMonitors: Array<Pick<MonitorRecord, "tag" | "monitor_type" | "type_data">>,
-  selectedTags: string[]
+  selectedTags: string[],
 ): string[] {
   const groupMonitor = availableMonitors.find((m) => m.tag === groupTag);
   const memberTags = getGroupMemberTags(groupMonitor, availableMonitors);

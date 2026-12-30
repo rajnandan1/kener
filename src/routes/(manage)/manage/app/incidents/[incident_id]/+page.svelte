@@ -130,7 +130,8 @@
   const isValid = $derived(incident.title.trim() !== "" && incident.start_date_time > 0);
 
   // Fetch incident data
-  async function fetchIncident() {
+  async function fetchIncident(options: { refreshMonitors?: boolean } = {}) {
+    const { refreshMonitors = true } = options;
     if (isNew) {
       loading = false;
       return;
@@ -156,8 +157,12 @@
           state: result.state,
           is_global: result.is_global || "YES"
         };
-        // Fetch comments and monitors
-        await Promise.all([fetchComments(), fetchIncidentMonitors()]);
+        // Fetch comments (and monitors unless preserving unsaved local monitor edits)
+        if (refreshMonitors) {
+          await Promise.all([fetchComments(), fetchIncidentMonitors()]);
+        } else {
+          await fetchComments();
+        }
       } else {
         error = "Incident not found";
       }
@@ -516,8 +521,7 @@
           toast.error(result.error);
         } else {
           toast.success("Update saved");
-          await fetchComments();
-          await fetchIncident();
+          await fetchIncident({ refreshMonitors: false });
           cancelEditComment();
         }
       } else {
@@ -540,8 +544,7 @@
           toast.error(result.error);
         } else {
           toast.success("Update added");
-          await fetchComments();
-          await fetchIncident();
+          await fetchIncident({ refreshMonitors: false });
           cancelAddComment();
         }
       }
@@ -581,10 +584,18 @@
   // Add monitor to list (synced on save for existing incidents, created on save for new incidents)
   function addMonitorToList() {
     if (!selectedMonitorTag) return;
+    const existingTags = new Set(incidentMonitors.map((m) => m.monitor_tag));
+    if (existingTags.has(selectedMonitorTag)) {
+      addMonitorDialogOpen = false;
+      selectedMonitorTag = "";
+      selectedMonitorImpact = "DOWN";
+      alsoAddGroupMembers = false;
+      return;
+    }
     const toAdd = [{ monitor_tag: selectedMonitorTag, monitor_impact: selectedMonitorImpact }];
     if (alsoAddGroupMembers) {
-      const existingTags = incidentMonitors.map((m) => m.monitor_tag);
-      for (const memberTag of getUnselectedGroupMemberTags(selectedMonitorTag, availableMonitors, existingTags)) {
+      const excludeTags = [...existingTags, selectedMonitorTag];
+      for (const memberTag of getUnselectedGroupMemberTags(selectedMonitorTag, availableMonitors, excludeTags)) {
         toAdd.push({ monitor_tag: memberTag, monitor_impact: selectedMonitorImpact });
       }
     }
@@ -663,11 +674,10 @@
   // Unselected member monitors of the monitor currently picked in the Add dialog
   const selectedGroupUnselectedMembers = $derived(
     selectedMonitorTag
-      ? getUnselectedGroupMemberTags(
-          selectedMonitorTag,
-          availableMonitors,
-          incidentMonitors.map((m) => m.monitor_tag)
-        )
+      ? getUnselectedGroupMemberTags(selectedMonitorTag, availableMonitors, [
+          ...incidentMonitors.map((m) => m.monitor_tag),
+          selectedMonitorTag
+        ])
       : []
   );
 
@@ -980,6 +990,7 @@
                       <Button
                         variant="outline"
                         size="sm"
+                        disabled={saving}
                         onclick={() => addGroupMembersToList(monitor.monitor_tag, monitor.monitor_impact)}
                       >
                         <ListPlusIcon class="size-4" />
@@ -987,53 +998,53 @@
                       </Button>
                     {/if}
                     <DropdownMenu.Root>
-                    <DropdownMenu.Trigger>
-                      {#snippet child({ props })}
-                        <Button {...props} variant="ghost" size="icon">
-                          <MoreVerticalIcon class="size-4" />
-                        </Button>
-                      {/snippet}
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Content align="end">
-                      <DropdownMenu.Label>Update Impact</DropdownMenu.Label>
-                      <DropdownMenu.Group>
+                      <DropdownMenu.Trigger>
+                        {#snippet child({ props })}
+                          <Button {...props} variant="ghost" size="icon">
+                            <MoreVerticalIcon class="size-4" />
+                          </Button>
+                        {/snippet}
+                      </DropdownMenu.Trigger>
+                      <DropdownMenu.Content align="end">
+                        <DropdownMenu.Label>Update Impact</DropdownMenu.Label>
+                        <DropdownMenu.Group>
+                          <DropdownMenu.Item
+                            class="cursor-pointer"
+                            onclick={() => updateMonitorImpact(monitor.monitor_tag, "DOWN")}
+                          >
+                            <span class="flex items-center gap-2">
+                              {#if monitor.monitor_impact === "DOWN"}
+                                <CheckIcon class="size-4" />
+                              {:else}
+                                <span class="size-4"></span>
+                              {/if}
+                              Down
+                            </span>
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item
+                            class="cursor-pointer"
+                            onclick={() => updateMonitorImpact(monitor.monitor_tag, "DEGRADED")}
+                          >
+                            <span class="flex items-center gap-2">
+                              {#if monitor.monitor_impact === "DEGRADED"}
+                                <CheckIcon class="size-4" />
+                              {:else}
+                                <span class="size-4"></span>
+                              {/if}
+                              Degraded
+                            </span>
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Group>
+                        <DropdownMenu.Separator />
                         <DropdownMenu.Item
-                          class="cursor-pointer"
-                          onclick={() => updateMonitorImpact(monitor.monitor_tag, "DOWN")}
+                          class="text-destructive cursor-pointer"
+                          onclick={() => removeMonitorFromList(monitor.monitor_tag)}
                         >
-                          <span class="flex items-center gap-2">
-                            {#if monitor.monitor_impact === "DOWN"}
-                              <CheckIcon class="size-4" />
-                            {:else}
-                              <span class="size-4"></span>
-                            {/if}
-                            Down
-                          </span>
+                          <TrashIcon class="size-4" />
+                          Remove
                         </DropdownMenu.Item>
-                        <DropdownMenu.Item
-                          class="cursor-pointer"
-                          onclick={() => updateMonitorImpact(monitor.monitor_tag, "DEGRADED")}
-                        >
-                          <span class="flex items-center gap-2">
-                            {#if monitor.monitor_impact === "DEGRADED"}
-                              <CheckIcon class="size-4" />
-                            {:else}
-                              <span class="size-4"></span>
-                            {/if}
-                            Degraded
-                          </span>
-                        </DropdownMenu.Item>
-                      </DropdownMenu.Group>
-                      <DropdownMenu.Separator />
-                      <DropdownMenu.Item
-                        class="text-destructive cursor-pointer"
-                        onclick={() => removeMonitorFromList(monitor.monitor_tag)}
-                      >
-                        <TrashIcon class="size-4" />
-                        Remove
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Root>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Root>
                   </div>
                 </div>
               {/each}
