@@ -80,11 +80,16 @@ describe("/maintenances/{maintenance_id}?type=maintenance", () => {
     ["the last daily event when all are past", "FREQ=DAILY", [-3 * DAY, -2 * DAY, -DAY], 2],
     ["a one-time event that ended 10 days ago", ONE_TIME, [-10 * DAY], 0],
     ["a one-time event that starts in 45 days", ONE_TIME, [45 * DAY], 0],
-  ])("opens %s", async (_name, rrule, starts, wanted) => {
+    ["the next of two events that are more than 30 days away", "FREQ=DAILY", [45 * DAY, 60 * DAY], 0],
+    ["the event after a cancelled next event", "FREQ=DAILY", [-DAY, HOUR, DAY], 2, [1]],
+    ["the last event before a cancelled next event", "FREQ=DAILY", [-2 * DAY, -DAY, HOUR], 1, [2]],
+    ["the last event when all are cancelled", "FREQ=DAILY", [HOUR, DAY], 1, [0, 1]],
+  ])("opens %s", async (_name, rrule, starts, wanted, cancelled: number[] = []) => {
     // A second maintenance makes the maintenance ID and the event IDs differ
     await addMaintenance(ONE_TIME, [0, 0, 0, 0, 0, 0]);
     const { id, eventIds } = await addMaintenance(rrule, starts);
     for (const eventId of eventIds) await db.insertMaintenanceUpdate(eventId, `For event ${eventId}`, 1000);
+    for (const index of cancelled) await db.updateMaintenanceEventStatus(eventIds[index], "CANCELLED");
 
     const data = await loadPage(id, "?type=maintenance");
 

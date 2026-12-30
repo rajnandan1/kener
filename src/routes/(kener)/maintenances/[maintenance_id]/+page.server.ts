@@ -7,6 +7,7 @@ import {
   GetMaintenanceEventsByMaintenanceId,
 } from "$lib/server/controllers/maintenanceController.js";
 import db from "$lib/server/db/db";
+import { GetNowTimestampUTC } from "$lib/server/tool";
 import type { MaintenanceEventRecord } from "$lib/server/db/dbimpl";
 
 export const load: PageServerLoad = async ({ params, url, parent }) => {
@@ -43,9 +44,11 @@ export const load: PageServerLoad = async ({ params, url, parent }) => {
     throw error(404, { message: "Maintenance not found" });
   }
   if (!maintenanceEvent) {
-    // The current or next event. When there is none, the last one.
-    maintenanceEvent =
-      maintenance.upcoming_event ?? (await GetMaintenanceEventsByMaintenanceId(maintenanceId)).at(-1) ?? null;
+    // The current or next event, or else the last one. A cancelled event only when all are cancelled.
+    const events = await GetMaintenanceEventsByMaintenanceId(maintenanceId);
+    const active = events.filter((event) => event.status !== "CANCELLED");
+    const now = GetNowTimestampUTC();
+    maintenanceEvent = active.find((event) => event.end_date_time > now) ?? active.at(-1) ?? events.at(-1) ?? null;
   }
 
   //if maintenanceEvent is still null, throw error
