@@ -613,7 +613,7 @@ const notifySubscribersOfUpdate = async (
 ): Promise<void> => {
   try {
     const visible = await getMaintenanceForSubscribers(event.maintenance_id);
-    // No status page lists an inactive maintenance
+    // Status pages do not show an inactive maintenance as ongoing or upcoming
     if (visible?.maintenance.status !== "ACTIVE") return;
     const siteUrl = siteDataToVariables(await GetAllSiteData()).site_url;
     const subject = `Maintenance Update: ${visible.maintenance.title}`;
