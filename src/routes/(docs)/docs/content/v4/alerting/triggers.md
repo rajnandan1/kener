@@ -18,15 +18,25 @@ Runtime currently supports:
 
 ## Trigger meta by type {#trigger-meta-by-type}
 
-| Type      | Key fields                                  |
-| :-------- | :------------------------------------------ |
-| `webhook` | `url`, `headers`, `webhook_body`            |
-| `discord` | `url`, `discord_body`                       |
-| `slack`   | `url`, `slack_body`                         |
-| `email`   | `to`, `from`, `email_subject`, `email_body` |
+| Type      | Key fields                                                    |
+| :-------- | :------------------------------------------------------------ |
+| `webhook` | `url`, `headers`, `webhook_body`, `webhook_response_contains` |
+| `discord` | `url`, `discord_body`                                         |
+| `slack`   | `url`, `slack_body`                                           |
+| `email`   | `to`, `from`, `email_subject`, `email_body`                   |
 
 > [!NOTE]
 > For webhook headers, use an array shape: `[{"key":"Authorization","value":"Bearer $TOKEN"}]`.
+
+## Response check {#response-check}
+
+Some APIs answer HTTP 200 to a request that they refuse, and put the error in the response body. By default, Kener reports each 2xx answer to a webhook as sent.
+
+To detect a refused request, set **Response must contain** on the webhook trigger to a text that only a successful response contains. If the text is missing, Kener reports an error in the log and on **Test Trigger**, with the start of the response.
+
+- The match is exact and case-sensitive. Kener ignores spaces before and after the text.
+- `$VAR_NAME` and Mustache variables do not work in this field.
+- A response with an error status such as 500 is always an error.
 
 ## Template variables {#template-variables}
 

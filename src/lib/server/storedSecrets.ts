@@ -172,6 +172,7 @@ const TRIGGER_META_LABELS = {
   email_subject: "plain",
   email_body: "plain",
   webhook_body: "plain",
+  webhook_response_contains: "plain",
   slack_body: "plain",
   discord_body: "plain",
   has_webhook_body: "plain",

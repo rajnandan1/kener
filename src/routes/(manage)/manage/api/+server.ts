@@ -380,6 +380,7 @@ export async function POST({ request, cookies }) {
           { ...templateAlertVars, ...templateSiteVars },
           triggerMetaParsed.url,
           JSON.stringify(triggerMetaParsed.headers),
+          triggerMetaParsed.webhook_response_contains,
         );
       } else if (trigger.trigger_type === "email") {
         const toAddresses = triggerMetaParsed.to

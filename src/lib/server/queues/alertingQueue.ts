@@ -152,6 +152,7 @@ async function sendAlertNotifications(
           { ...templateAlertVars, ...templateSiteVars },
           triggerMetaParsed.url,
           JSON.stringify(triggerMetaParsed.headers),
+          triggerMetaParsed.webhook_response_contains,
         );
       } else if (trigger.trigger_type === "discord") {
         await sendDiscord(
