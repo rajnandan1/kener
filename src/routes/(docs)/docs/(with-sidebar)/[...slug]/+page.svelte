@@ -12,6 +12,7 @@
 
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
   import { afterNavigate } from "$app/navigation";
+  import { base } from "$app/paths";
   interface Props {
     data: {
       config: DocsConfig;
@@ -45,7 +46,7 @@
   let checkTimeout: ReturnType<typeof setTimeout>;
 
   function getMarkdownUrl(): string {
-    return `${window.location.origin}/docs/raw/${data.slug}.md`;
+    return `${window.location.origin}${base}/docs/raw/${data.slug}.md`;
   }
 
   function flashCheck() {
