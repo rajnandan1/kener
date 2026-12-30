@@ -51,6 +51,7 @@ const loadPage = async (id: number, query = "") =>
     parent: async () => ({ canSeeHiddenMonitors: false }),
   } as unknown as Parameters<typeof load>[0])) as {
     maintenanceEvent: { id: number };
+    maintenance: { events: { id: number }[] };
     updates: { event_id: number; message: string }[];
   };
 
@@ -95,6 +96,7 @@ describe("/maintenances/{maintenance_id}?type=maintenance", () => {
 
     expect(data.maintenanceEvent.id).toBe(eventIds[wanted]);
     expect(data.updates).toMatchObject([{ message: `For event ${eventIds[wanted]}` }]);
+    expect(data.maintenance.events.map((event) => event.id)).toContain(eventIds[wanted]);
   });
 
   it("does not read every event of the maintenance", async () => {

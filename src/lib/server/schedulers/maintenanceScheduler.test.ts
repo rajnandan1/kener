@@ -530,6 +530,82 @@ describe("a one-time maintenance", () => {
     },
   );
 
+  describe("after a daily maintenance became one-time during today's event", () => {
+    const later = seconds("2026-07-10T09:00:00Z");
+    let id: number;
+    let today: { id: number; start_date_time: number; end_date_time: number };
+    let planned: { id: number };
+
+    beforeEach(async () => {
+      id = await createMaintenance("2026-06-01T11:50:00Z", "FREQ=DAILY");
+      await hourlyRun("2026-07-06T11:00:00Z");
+      setClock("2026-07-06T12:00:00Z");
+      await UpdateMaintenanceEventStatuses();
+      await UpdateMaintenance(id, { rrule: oneTime, start_date_time: later });
+      [today, planned] = await eventRows(id);
+    });
+
+    it("a new date after a cancellation leaves today's event alone", async () => {
+      await knex("maintenances_events").where({ id: planned.id }).update({ status: "CANCELLED" });
+
+      await UpdateMaintenance(id, { start_date_time: later + DAY });
+
+      expect(await eventRows(id)).toMatchObject([
+        { ...today, updated_at: expect.anything() },
+        { id: planned.id, status: "CANCELLED" },
+        { start_date_time: later + DAY, status: "SCHEDULED" },
+      ]);
+    });
+
+    it("a new duration changes the planned event, also when its start was changed on its own", async () => {
+      await UpdateMaintenanceEvent(planned.id, { start_date_time: later + DAY, end_date_time: later + DAY + HOUR });
+
+      await UpdateMaintenance(id, { duration_seconds: 2 * HOUR });
+
+      expect(await eventRows(id)).toMatchObject([
+        { ...today, updated_at: expect.anything() },
+        { id: planned.id, start_date_time: later, end_date_time: later + 2 * HOUR },
+      ]);
+    });
+  });
+
+  it("keeps an event that was moved on its own, when the new duration is already over", async () => {
+    const id = await createMaintenance("2026-07-06T14:00:00Z", oneTime);
+    const [before] = await eventRows(id);
+    const times = { start_date_time: seconds("2026-07-06T15:00:00Z"), end_date_time: seconds("2026-07-06T16:00:00Z") };
+    await UpdateMaintenanceEvent(before.id, times);
+    setClock("2026-07-06T14:10:00Z");
+
+    await UpdateMaintenance(id, { duration_seconds: 300 });
+
+    expect(await eventRows(id)).toMatchObject([
+      { id: before.id, start_date_time: seconds("2026-07-06T14:00:00Z"), status: "COMPLETED" },
+    ]);
+  });
+
+  it.each([
+    ["the next event", "2026-07-04T15:00:00Z", { duration_seconds: 3 * DAY }, "2026-07-07T15:00:00Z"],
+    [
+      "the event in progress",
+      "2026-07-01T11:50:00Z",
+      { start_date_time: seconds("2026-07-06T11:55:00Z") },
+      "2026-07-06T12:25:00Z",
+    ],
+  ])(
+    "moves %s when a daily maintenance becomes one-time with a time that is in progress",
+    async (_name, start, change, end) => {
+      setClock("2026-07-06T11:00:00Z");
+      const id = await createMaintenance(start, "FREQ=DAILY");
+      setClock("2026-07-06T12:00:00Z");
+      await UpdateMaintenanceEventStatuses();
+      const [before] = await eventRows(id);
+
+      await UpdateMaintenance(id, { rrule: oneTime, ...change });
+
+      expect(await eventRows(id)).toMatchObject([{ id: before.id, status: "ONGOING", end_date_time: seconds(end) }]);
+    },
+  );
+
   it("keeps an event whose start was changed on its own", async () => {
     const id = await createMaintenance("2026-07-06T14:00:00Z", oneTime);
     const [before] = await eventRows(id);

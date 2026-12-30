@@ -300,6 +300,12 @@ export const GetMaintenanceWithEvents = async (
 
   const now = Math.floor(Date.now() / 1000);
   const events = await db.getMaintenanceEventsByMaintenanceIdWithLimits(id, now, pastLimit, daysInPast);
+  // The limits leave out an event that is far away, and it can be the only one
+  const nearest = await db.getNearestMaintenanceEvent(id, now);
+  if (nearest && !events.some((event) => event.id === nearest.id)) {
+    events.push(nearest);
+    events.sort((a, b) => a.start_date_time - b.start_date_time);
+  }
   const monitorRecords = await db.getMaintenanceMonitors(id);
 
   // Find the next upcoming or current event (events are sorted by start_date_time asc)
@@ -362,7 +368,7 @@ const isScheduleChange = (existing: MaintenanceRecord, update: UpdateMaintenance
   differs(update.duration_seconds, existing.duration_seconds) ||
   (!isOneTime && differs(update.timezone, existing.timezone));
 
-// An event that has started stays, unless it is the event of a one-time maintenance. That event moves.
+// Events that have not started are replaced, and events that have started stay. The event of a one-time maintenance moves.
 const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, previous: MaintenanceRecord): Promise<void> => {
   const now = GetNowTimestampUTC();
   const start = maintenance.start_date_time;
@@ -372,19 +378,23 @@ const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, previous: M
   );
   const openAt = (time: number) => open.find((event) => event.start_date_time === time);
 
+  const notStarted = open.filter((event) => event.status !== "ONGOING" && event.start_date_time > now);
+
   // The event of a one-time maintenance keeps its ID, so its page address and its updates stay.
   let moved: MaintenanceEventRecord | undefined;
   if (isOneTimeRrule(maintenance.rrule)) {
     moved = openAt(start);
     if (!moved && isOneTimeRrule(previous.rrule)) {
-      // The API can change the start of the event on its own. Then no event is at the previous start.
-      moved = openAt(previous.start_date_time) ?? (end > now ? open[0] : undefined);
+      // The API can change the start of an event on its own. Then no event is at the previous start.
+      moved = openAt(previous.start_date_time) ?? notStarted[0];
+    }
+    if (!moved && start <= now && end > now) {
+      // The new time is in progress, so an event in that time is the same work
+      moved = open.find((event) => event.start_date_time < end && event.end_date_time > now);
     }
   }
-  for (const event of open) {
-    if (event !== moved && event.status !== "ONGOING" && event.start_date_time > now) {
-      await db.deleteMaintenanceEvent(event.id);
-    }
+  for (const event of notStarted) {
+    if (event !== moved) await db.deleteMaintenanceEvent(event.id);
   }
   if (!moved) {
     await GenerateMaintenanceEvents(maintenance);
