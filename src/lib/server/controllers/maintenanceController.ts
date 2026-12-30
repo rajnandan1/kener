@@ -18,7 +18,6 @@ import { GetAllSiteData } from "./controller.js";
 import subscriberQueue from "../queues/subscriberQueue.js";
 import GC from "../../global-constants";
 import seedSiteData from "../db/seedSiteData.js";
-import mdToHTML from "../../marked.js";
 
 // ============ Input Interfaces ============
 
@@ -597,7 +596,7 @@ const notifySubscribersOfUpdate = async (
       {
         title: subject,
         update_subject: subject,
-        update_text: mdToHTML(update.message),
+        update_text: update.message,
         update_id: `maintenance_${event.id}_update_${update.id}`,
         cta_url: `${siteUrl}maintenances/${event.id}`,
         cta_text: "View Maintenance Details",

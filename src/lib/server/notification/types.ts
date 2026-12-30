@@ -32,6 +32,7 @@ export interface SubscriptionVariableMap {
   title: string;
   cta_url: string;
   cta_text: string;
+  /** Markdown; the email sender makes the HTML */
   update_text: string;
   update_subject: string;
   update_id: string;

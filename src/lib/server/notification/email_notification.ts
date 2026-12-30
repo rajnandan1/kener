@@ -6,6 +6,7 @@ import type { SMTPConfiguration } from "./types.js";
 import getSMTPTransport from "./smtps.js";
 import { GetSMTPFromENV } from "../controllers/commonController.js";
 import { IsEmailSetup, IsResendSetup } from "../controllers/emailController.js";
+import mdToHTML from "../../marked.js";
 
 export default async function send(
   emailBody: string,
@@ -30,9 +31,17 @@ export default async function send(
     }
   }
 
-  const subject = Mustache.render(emailSubject, variables);
-  const htmlBody = Mustache.render(emailBody, variables);
-  const textBody = emailTextBody ? Mustache.render(emailTextBody, variables) : striptags(htmlBody);
+  // The subject and the text part are not HTML: escaping would break their links and quotes.
+  const renderText = (template: string) => Mustache.render(template, variables, {}, { escape: String });
+  // update_text is Markdown. The HTML part needs it as HTML, and the text part is readable as it is.
+  const htmlVariables =
+    variables.update_text === undefined
+      ? variables
+      : { ...variables, update_text: mdToHTML(String(variables.update_text)) };
+
+  const subject = renderText(emailSubject);
+  const htmlBody = Mustache.render(emailBody, htmlVariables);
+  const textBody = emailTextBody ? renderText(emailTextBody) : striptags(htmlBody);
 
   try {
     let isEmailSetupDone = IsEmailSetup();

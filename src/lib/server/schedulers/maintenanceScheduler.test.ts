@@ -678,7 +678,7 @@ describe("maintenance updates", () => {
         {
           title: "Maintenance Update: Patch window",
           update_subject: "Maintenance Update: Patch window",
-          update_text: expect.stringContaining("<strong>working</strong>"),
+          update_text: "Still **working**",
           update_id: `maintenance_${eventId}_update_${update.id}`,
           cta_url: `https://status.example.com/maintenances/${eventId}`,
           cta_text: "View Maintenance Details",
