@@ -62,6 +62,7 @@ import {
 } from "$lib/server/controllers/controller.js";
 
 import { ListDockerContainers } from "$lib/server/controllers/dockerController.js";
+import { ValidateTypeDataProxy } from "$lib/server/controllers/monitorsController.js";
 import { StoredSecretError } from "$lib/server/storedSecrets.js";
 import { SqlDbTypeError } from "$lib/server/db/repositories/monitors.js";
 import { GetNowTimestampUTC } from "$lib/server/tool.js";
@@ -438,14 +439,34 @@ export async function POST({ request, cookies }) {
         if (!data.monitor_type || data.monitor_type === "NONE") {
           throw new Error("Tests can't be run on monitor type NONE");
         }
-        let parsedTypeData = data.type_data ?? {};
+        if (data.monitor_type === "HEARTBEAT") {
+          return json({ error: "Save the heartbeat monitor before testing it" }, { status: 400 });
+        }
+        if (data.type_data === null) {
+          return json({ error: "type_data must be a JSON object" }, { status: 400 });
+        }
+        let parsedTypeData: unknown = data.type_data ?? {};
         if (typeof parsedTypeData === "string") {
-          parsedTypeData = JSON.parse(parsedTypeData);
+          try {
+            parsedTypeData = JSON.parse(parsedTypeData);
+          } catch {
+            return json({ error: "Invalid type_data JSON" }, { status: 400 });
+          }
+        }
+        if (!parsedTypeData || typeof parsedTypeData !== "object" || Array.isArray(parsedTypeData)) {
+          return json({ error: "type_data must be a JSON object" }, { status: 400 });
+        }
+        if (data.monitor_type === "API" || data.monitor_type === "PROMETHEUS") {
+          try {
+            ValidateTypeDataProxy({ type_data: JSON.stringify(parsedTypeData) });
+          } catch (err) {
+            return json({ error: err instanceof Error ? err.message : "Invalid proxy URL" }, { status: 400 });
+          }
         }
         monitorReducedType = {
           tag: data.tag || "unsaved-test",
           monitor_type: data.monitor_type,
-          type_data: parsedTypeData,
+          type_data: parsedTypeData as Record<string, unknown>,
           cron: data.cron ? data.cron : undefined,
         };
         settingsJson = data.monitor_settings_json;

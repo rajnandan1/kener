@@ -1330,6 +1330,46 @@ describe("testMonitor value display", () => {
     expect(status).toBe(500);
     expect(body.error).toBe("Tests can't be run on monitor type NONE");
   });
+
+  it("rejects invalid JSON and non-object type_data for unsaved monitors", async () => {
+    for (const bad of ["{not-json", "hello"]) {
+      const res = await post("editor", "testMonitor", {
+        monitor_type: "API",
+        type_data: bad,
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("Invalid type_data JSON");
+    }
+
+    for (const value of [null, "null", "[]", 123, '"hello"']) {
+      const res = await post("editor", "testMonitor", {
+        monitor_type: "API",
+        type_data: value,
+      });
+      expect(res.status).toBe(400);
+      expect(res.body.error).toBe("type_data must be a JSON object");
+    }
+  });
+
+  it("rejects invalid proxy scheme for unsaved API and Prometheus monitors", async () => {
+    for (const monitor_type of ["API", "PROMETHEUS"]) {
+      const { status, body } = await post("editor", "testMonitor", {
+        monitor_type,
+        type_data: { url: "https://example.com", proxy: "ftp://proxy.example.com:2121" },
+      });
+      expect(status).toBe(400);
+      expect(body.error).toBe("Proxy URL must be a valid http:// or https:// URL");
+    }
+  });
+
+  it("rejects testing an unsaved HEARTBEAT monitor", async () => {
+    const { status, body } = await post("editor", "testMonitor", {
+      monitor_type: "HEARTBEAT",
+      type_data: { degradedRemainingMinutes: 1, downRemainingMinutes: 2 },
+    });
+    expect(status).toBe(400);
+    expect(body.error).toBe("Save the heartbeat monitor before testing it");
+  });
 });
 
 describe("testTrigger", () => {

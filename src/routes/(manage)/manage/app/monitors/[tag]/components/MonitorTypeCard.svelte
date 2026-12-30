@@ -349,7 +349,13 @@
   }
 
   async function testMonitor() {
-    if (monitor.monitor_type === "NONE") return;
+    if (
+      !monitor.monitor_type ||
+      monitor.monitor_type === "NONE" ||
+      (!monitor.id && monitor.monitor_type === "HEARTBEAT")
+    ) {
+      return;
+    }
 
     testingMonitor = true;
     testResult = null;
@@ -453,7 +459,13 @@
     >
       <Dialog.Trigger>
         {#snippet child({ props })}
-          <Button {...props} variant="secondary" disabled={monitor.monitor_type === "NONE"}>
+          <Button
+            {...props}
+            variant="secondary"
+            disabled={!monitor.monitor_type ||
+              monitor.monitor_type === "NONE" ||
+              (!monitor.id && monitor.monitor_type === "HEARTBEAT")}
+          >
             <PlayIcon class="size-4" />
             Test Monitor
           </Button>
@@ -549,7 +561,10 @@
       </Dialog.Content>
     </Dialog.Root>
 
-    <Button onclick={saveTypeSettings} disabled={savingType || !isTypeSettingsValid}>
+    <Button
+      onclick={saveTypeSettings}
+      disabled={savingType || !isTypeSettingsValid || (!monitor.id && (!monitor.tag?.trim() || !monitor.name?.trim()))}
+    >
       {#if savingType}
         <Loader class="size-4 animate-spin" />
       {:else}

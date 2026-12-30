@@ -350,15 +350,13 @@
           <GeneralSettingsCard bind:monitor {typeData} {isNew} />
         </Accordion.Content>
       </Accordion.Item>
-      {#if !isNew}
-        <Accordion.Item value="configuration">
-          <Accordion.Trigger>Configuration</Accordion.Trigger>
-          <Accordion.Content class="flex flex-col gap-4 text-balance">
-            <!-- Monitor Type Configuration Card -->
-            <MonitorTypeCard bind:monitor bind:typeData {availableMonitors} dockerDefaults={data.dockerDefaults} />
-          </Accordion.Content>
-        </Accordion.Item>
-      {/if}
+      <Accordion.Item value="configuration">
+        <Accordion.Trigger>Configuration</Accordion.Trigger>
+        <Accordion.Content class="flex flex-col gap-4 text-balance">
+          <!-- Monitor Type Configuration Card -->
+          <MonitorTypeCard bind:monitor bind:typeData {availableMonitors} dockerDefaults={data.dockerDefaults} />
+        </Accordion.Content>
+      </Accordion.Item>
       {#if !isNew}
         <Accordion.Item value="calculation">
           <Accordion.Trigger>Uptime Calculation</Accordion.Trigger>
