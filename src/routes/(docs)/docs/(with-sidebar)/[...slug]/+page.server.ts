@@ -55,7 +55,10 @@ export const load: PageServerLoad = async ({ params }) => {
   // Convert markdown to HTML (heading IDs are added by marked-gfm-heading-id)
   // Links and images in the Markdown start at the site root, so they need the base path. A code sample keeps its
   // paths, because its quotes are escaped here.
-  const htmlContent = mdToHTML(pageData.content).replace(/(\s(?:href|src)=")\/(?!\/)/g, `$1${base}/`);
+  const htmlContent = mdToHTML(pageData.content).replace(
+    /(\s(?:href|src)=")\/(?!\/)/g,
+    (_, attribute) => `${attribute}${base}/`,
+  );
 
   // Extract table of contents
   const tableOfContents = extractTableOfContents(htmlContent);

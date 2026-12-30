@@ -11,7 +11,12 @@ import mdToHTML from "../../marked.js";
 function htmlToText(html: string): string {
   const $ = load(html);
   $("title, style, script").remove();
-  return $.root().text();
+  $("br, p, div, li, td, th, h1, h2, h3, h4, h5, h6, pre, blockquote").before("\n").after("\n");
+  const lines = $.root().text().split("\n");
+  return lines
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
 }
 
 export default async function send(

@@ -68,4 +68,14 @@ it("makes readable text from the HTML part when the template has no text body", 
   expect(text).toContain("Alert Bob's R&D <api> for");
   expect(text).toContain('Latency > 200 & "rising"');
   expect(text).not.toMatch(/&#?\w+;|font-family|<\/?(?:div|td|p)\b/);
+  expect(text).not.toMatch(/^\s|\n\s/);
+});
+
+it("starts a new line for each block of the HTML part", async () => {
+  const html = "Update:<p>{{{update_text}}}</p><table><tr><td>Status</td><td>Up</td></tr></table>";
+
+  await send(html, "s", { update_text: "Line one\nLine two\n\n- rack 4\n- rack 5" }, ["ann@example.com"]);
+
+  const { text } = sendMail.mock.calls[0][0] as { text: string };
+  expect(text).toBe("Update:\nLine one\nLine two\nrack 4\nrack 5\nStatus\nUp");
 });
