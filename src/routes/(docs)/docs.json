@@ -238,6 +238,10 @@
                       "content": "v4/oidc"
                     },
                     {
+                      "title": "API Authentication",
+                      "content": "v4/api-reference/authentication"
+                    },
+                    {
                       "title": "Pages",
                       "content": "v4/pages"
                     },
