@@ -20,6 +20,8 @@
   import MoreVerticalIcon from "@lucide/svelte/icons/more-vertical";
   import CheckIcon from "@lucide/svelte/icons/check";
   import AlertTriangleIcon from "@lucide/svelte/icons/alert-triangle";
+  import ListPlusIcon from "@lucide/svelte/icons/list-plus";
+  import { getUnselectedGroupMemberTags } from "$lib/client/group-members.js";
   import type { PageProps } from "./$types";
   import type { MonitorRecord, IncidentRecord, IncidentCommentRecord } from "$lib/server/types/db.js";
   import { goto } from "$app/navigation";
@@ -78,6 +80,7 @@
   let addMonitorDialogOpen = $state(false);
   let selectedMonitorTag = $state("");
   let selectedMonitorImpact = $state("DOWN");
+  let alsoAddGroupMembers = $state(false);
   let addingMonitor = $state(false);
 
   // Comment inline editing/adding
@@ -575,16 +578,34 @@
     }
   }
 
-  // Add monitor to list (for new incidents, just adds to local array)
+  // Add monitor to list (synced on save for existing incidents, created on save for new incidents)
   function addMonitorToList() {
     if (!selectedMonitorTag) return;
-    incidentMonitors = [
-      ...incidentMonitors,
-      { monitor_tag: selectedMonitorTag, monitor_impact: selectedMonitorImpact }
-    ];
+    const toAdd = [{ monitor_tag: selectedMonitorTag, monitor_impact: selectedMonitorImpact }];
+    if (alsoAddGroupMembers) {
+      const existingTags = incidentMonitors.map((m) => m.monitor_tag);
+      for (const memberTag of getUnselectedGroupMemberTags(selectedMonitorTag, availableMonitors, existingTags)) {
+        toAdd.push({ monitor_tag: memberTag, monitor_impact: selectedMonitorImpact });
+      }
+    }
+    incidentMonitors = [...incidentMonitors, ...toAdd];
     addMonitorDialogOpen = false;
     selectedMonitorTag = "";
     selectedMonitorImpact = "DOWN";
+    alsoAddGroupMembers = false;
+  }
+
+  // Add all unselected member monitors of a group already on this incident
+  function addGroupMembersToList(groupTag: string, impact: string | null) {
+    const existingTags = incidentMonitors.map((m) => m.monitor_tag);
+    const missingMemberTags = getUnselectedGroupMemberTags(groupTag, availableMonitors, existingTags);
+    if (missingMemberTags.length === 0) return;
+    const memberImpact = impact || "DOWN";
+    incidentMonitors = [
+      ...incidentMonitors,
+      ...missingMemberTags.map((tag) => ({ monitor_tag: tag, monitor_impact: memberImpact }))
+    ];
+    toast.success(`Added ${missingMemberTags.length} group member${missingMemberTags.length === 1 ? "" : "s"}`);
   }
 
   // Remove monitor from list (for new incidents)
@@ -638,6 +659,25 @@
   const unassignedMonitors = $derived(
     availableMonitors.filter((m) => !incidentMonitors.some((im) => im.monitor_tag === m.tag))
   );
+
+  // Unselected member monitors of the monitor currently picked in the Add dialog
+  const selectedGroupUnselectedMembers = $derived(
+    selectedMonitorTag
+      ? getUnselectedGroupMemberTags(
+          selectedMonitorTag,
+          availableMonitors,
+          incidentMonitors.map((m) => m.monitor_tag)
+        )
+      : []
+  );
+
+  function getMissingMembersForGroup(groupTag: string): string[] {
+    return getUnselectedGroupMemberTags(
+      groupTag,
+      availableMonitors,
+      incidentMonitors.map((m) => m.monitor_tag)
+    );
+  }
 
   // Delete incident
   let deleteDialogOpen = $state(false);
@@ -860,7 +900,10 @@
                       type="single"
                       value={selectedMonitorTag}
                       onValueChange={(v) => {
-                        if (v) selectedMonitorTag = v;
+                        if (v) {
+                          selectedMonitorTag = v;
+                          alsoAddGroupMembers = false;
+                        }
                       }}
                     >
                       <Select.Trigger class="w-full">
@@ -891,6 +934,22 @@
                       </Select.Content>
                     </Select.Root>
                   </div>
+                  {#if selectedGroupUnselectedMembers.length > 0}
+                    <div class="flex items-center justify-between rounded-md border p-3">
+                      <div class="flex flex-col gap-0.5 pr-3">
+                        <Label for="add-group-members">
+                          Also add {selectedGroupUnselectedMembers.length} group member{selectedGroupUnselectedMembers.length ===
+                          1
+                            ? ""
+                            : "s"}
+                        </Label>
+                        <p class="text-muted-foreground text-xs">
+                          Adds this group's active member monitors with the same impact level.
+                        </p>
+                      </div>
+                      <Switch id="add-group-members" bind:checked={alsoAddGroupMembers} />
+                    </div>
+                  {/if}
                 </div>
                 <Dialog.Footer>
                   <Button variant="outline" onclick={() => (addMonitorDialogOpen = false)}>Cancel</Button>
@@ -904,6 +963,7 @@
           {:else}
             <div class="space-y-2">
               {#each incidentMonitors as monitor}
+                {@const missingMembers = getMissingMembersForGroup(monitor.monitor_tag)}
                 <div class="flex items-center justify-between rounded-md border p-3">
                   <div class="flex items-center gap-3">
                     <span class="font-medium">{getMonitorName(monitor.monitor_tag)}</span>
@@ -915,7 +975,18 @@
                       {monitor.monitor_impact || "Unknown"}
                     </Badge>
                   </div>
-                  <DropdownMenu.Root>
+                  <div class="flex items-center gap-2">
+                    {#if missingMembers.length > 0}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onclick={() => addGroupMembersToList(monitor.monitor_tag, monitor.monitor_impact)}
+                      >
+                        <ListPlusIcon class="size-4" />
+                        Add {missingMembers.length} member{missingMembers.length === 1 ? "" : "s"}
+                      </Button>
+                    {/if}
+                    <DropdownMenu.Root>
                     <DropdownMenu.Trigger>
                       {#snippet child({ props })}
                         <Button {...props} variant="ghost" size="icon">
@@ -963,6 +1034,7 @@
                       </DropdownMenu.Item>
                     </DropdownMenu.Content>
                   </DropdownMenu.Root>
+                  </div>
                 </div>
               {/each}
             </div>
