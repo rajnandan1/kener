@@ -378,7 +378,7 @@ The live events embed shows only the number of updates.
 
 To give the event more time:
 
-- **One-time maintenance:** Change **Duration** on the maintenance edit page. The event keeps its updates
+- **One-time maintenance:** Change **Duration** on the maintenance edit page before the event ends. The event keeps its updates
 - **One event of a recurring maintenance:** Use `PATCH /api/v4/maintenances/{maintenance_id}/events/{event_id}` with both `start_date_time` and `end_date_time`
 
 A schedule change on a recurring maintenance deletes the events that have not started, together with their updates.

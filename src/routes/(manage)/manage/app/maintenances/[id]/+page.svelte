@@ -391,7 +391,8 @@
 
   async function saveUpdate() {
     if (!updateForm || !updateMessage.trim()) return;
-    const { eventId, updateId } = updateForm;
+    const form = updateForm;
+    const { eventId, updateId } = form;
     savingUpdate = true;
     try {
       if (updateId === null) {
@@ -400,7 +401,8 @@
         await callApi("updateMaintenanceUpdate", { event_id: eventId, id: updateId, message: updateMessage });
       }
       toast.success(updateId === null ? "Update added" : "Update saved");
-      updateForm = null;
+      // Another form can be open by now, with a draft in it
+      if (updateForm === form) updateForm = null;
       await fetchUpdates();
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Failed to save update");
