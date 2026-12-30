@@ -257,7 +257,7 @@ From the maintenances list:
 
 **Warning:** Changing schedule settings affects event generation:
 
-- **One-Time:** Non-completed events deleted, new event created
+- **One-Time:** The open event moves to the new schedule
 - **Recurring:** SCHEDULED and READY events that have not started are deleted, new events generated
 
 ### Editing Schedule {#editing-schedule}
@@ -266,9 +266,8 @@ When you edit start time, RRULE, timezone, or duration:
 
 **For One-Time Maintenances:**
 
-1. All non-completed events are deleted
-2. A new event is generated with the updated schedule
-3. ONGOING or COMPLETED events are preserved
+1. The open event (SCHEDULED, READY, or ONGOING) moves to the updated schedule and keeps its page address
+2. COMPLETED and CANCELLED events are preserved as history
 
 **For Recurring Maintenances:**
 

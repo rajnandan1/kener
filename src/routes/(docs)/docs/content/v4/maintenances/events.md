@@ -461,7 +461,12 @@ Individual event times cannot be edited from the dashboard. To change event timi
 2. Update start time, RRULE, timezone, or duration
 3. Save maintenance
 
-**Result:**
+**Result for a one-time maintenance:**
+
+- The open event (SCHEDULED, READY, or ONGOING) moves to the new schedule and keeps its page address
+- COMPLETED/CANCELLED events preserved
+
+**Result for a recurring maintenance:**
 
 - SCHEDULED and READY events that have not started are deleted
 - New events generated with updated settings

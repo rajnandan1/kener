@@ -124,18 +124,23 @@ export const CreateMaintenanceEventWithNotification = async (
   end_date_time: number,
   title: string,
   description: string | null,
+  moveEventId?: number,
 ): Promise<MaintenanceEventRecord> => {
   const siteData = await GetAllSiteData();
   const notificationSettings =
     siteData.globalMaintenanceNotificationSettings || seedSiteData.globalMaintenanceNotificationSettings;
   const reminderBufferSeconds = notificationSettings.reminder_buffer_hours * 3600;
 
-  const event = await db.createMaintenanceEvent({
+  const fields = {
     maintenance_id,
     start_date_time,
     end_date_time,
     status: determineEventStatus(start_date_time, end_date_time, reminderBufferSeconds),
-  });
+  };
+  if (moveEventId) await db.updateMaintenanceEvent(moveEventId, fields);
+  const event = moveEventId
+    ? (await db.getMaintenanceEventById(moveEventId))!
+    : await db.createMaintenanceEvent(fields);
 
   try {
     if (notificationSettings.event_types.created) {
@@ -352,12 +357,24 @@ const replaceUpcomingEvents = async (maintenance: MaintenanceRecord, isOneTime: 
       ? event.status !== "COMPLETED" && event.status !== "CANCELLED"
       : (event.status === "SCHEDULED" || event.status === "READY") && event.start_date_time > now;
 
-  for (const event of await db.getMaintenanceEventsByMaintenanceId(maintenance.id)) {
-    if (isReplaced(event)) {
-      await db.deleteMaintenanceEvent(event.id);
-    }
+  const replaced = (await db.getMaintenanceEventsByMaintenanceId(maintenance.id)).filter(isReplaced);
+  // A one-time maintenance keeps its event, so the page address and the updates of the event stay.
+  const moved = isOneTime ? replaced.shift() : undefined;
+  for (const event of replaced) {
+    await db.deleteMaintenanceEvent(event.id);
   }
-  await GenerateMaintenanceEvents(maintenance);
+  if (!moved) {
+    await GenerateMaintenanceEvents(maintenance);
+    return;
+  }
+  await CreateMaintenanceEventWithNotification(
+    maintenance.id,
+    maintenance.start_date_time,
+    maintenance.start_date_time + maintenance.duration_seconds,
+    maintenance.title,
+    maintenance.description || null,
+    moved.id,
+  );
 };
 
 export const UpdateMaintenance = async (id: number, data: UpdateMaintenanceInput): Promise<number> => {
