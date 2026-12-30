@@ -308,8 +308,8 @@ Toggle between ACTIVE and INACTIVE:
 
 - Stops new event generation
 - Existing events remain (must manually cancel/delete if needed)
-- Status pages, monitor pages, and the live events embed no longer show it as ongoing or upcoming
-- Its events and their updates stay public in the lists of past maintenances, on the events page, in the RSS feed, and on their own pages. Delete an event to remove it there
+- Leaves the lists of ongoing and upcoming maintenances on status pages and monitor pages, and the live events embed
+- Its events stay public and keep their updates. They show on their own pages, on the events page, in the RSS feed, and in the day details of a monitor. Past maintenances still list the completed ones. Delete an event to remove it from all of these
 
 **INACTIVE → ACTIVE:**
 
