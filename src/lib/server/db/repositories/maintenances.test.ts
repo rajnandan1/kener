@@ -43,6 +43,12 @@ describe("MaintenancesRepository public maintenance lists with a hidden monitor"
       table.string("monitor_tag").notNullable();
       table.string("monitor_impact");
     });
+    await db.schema.createTable("maintenance_updates", (table) => {
+      table.increments("id");
+      table.integer("event_id").notNullable();
+      table.text("message").notNullable();
+      table.integer("posted_at").notNullable();
+    });
 
     await db("monitors").insert([
       { tag: "api", name: "Public API", is_hidden: "NO" },
@@ -111,6 +117,28 @@ describe("MaintenancesRepository public maintenance lists with a hidden monitor"
       { id: 13, monitors: ["api"] },
       { id: 15, monitors: ["api"] },
     ]);
+  });
+
+  it("returns each event with only its own updates, newest first", async () => {
+    await db("maintenance_updates").insert([
+      { event_id: 13, message: "First", posted_at: 900 },
+      { event_id: 15, message: "Other event", posted_at: 950 },
+      { event_id: 14, message: "Hidden event", posted_at: 960 },
+      { event_id: 13, message: "Second", posted_at: 900 },
+      { event_id: 13, message: "Third", posted_at: 910 },
+    ]);
+    try {
+      const events = await repo.getOngoingMaintenanceEventsForMonitorList(ts, ["api", "billing-db"]);
+      const messages = events.map((event) => [event.id, event.updates.map((update) => update.message)]);
+      expect(Object.fromEntries(messages)).toEqual({
+        11: [],
+        12: [],
+        13: ["Third", "Second", "First"],
+        15: ["Other event"],
+      });
+    } finally {
+      await db("maintenance_updates").del();
+    }
   });
 
   it("with a tags filter, returns only events linked to a requested monitor that is not hidden", async () => {
@@ -238,7 +266,7 @@ describe("MaintenancesRepository public maintenance lists with a hidden monitor"
     }
   });
 
-  it("runs the upcoming and past lists as one SQL statement each", async () => {
+  it("runs the upcoming and past lists as one SQL statement each, and one more for the updates", async () => {
     let queries = 0;
     const countQuery = () => {
       queries += 1;
@@ -247,12 +275,12 @@ describe("MaintenancesRepository public maintenance lists with a hidden monitor"
     try {
       queries = 0;
       const upcoming = await repo.getUpcomingMaintenanceEventsForMonitorList(ts, ["api"], 5, 1);
-      expect(queries).toBe(1);
+      expect(queries).toBe(2);
       expect(upcoming.map((event) => event.id)).toEqual([17]);
 
       queries = 0;
       const past = await repo.getPastMaintenanceEventsForMonitorList(ts, ["api"], 5, 1);
-      expect(queries).toBe(1);
+      expect(queries).toBe(2);
       expect(past.map((event) => event.id)).toEqual([19]);
     } finally {
       db.removeListener("query", countQuery);
@@ -319,6 +347,12 @@ describe("upcoming list shows a recurring maintenance once, at its next date", (
       table.integer("maintenance_id").notNullable();
       table.string("monitor_tag").notNullable();
       table.string("monitor_impact");
+    });
+    await db.schema.createTable("maintenance_updates", (table) => {
+      table.increments("id");
+      table.integer("event_id").notNullable();
+      table.text("message").notNullable();
+      table.integer("posted_at").notNullable();
     });
     await db("monitors").insert([
       { tag: "api", name: "API", is_hidden: "NO" },

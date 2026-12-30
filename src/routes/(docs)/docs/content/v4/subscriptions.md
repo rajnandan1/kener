@@ -86,6 +86,8 @@ Maintenance subscription emails are queued on maintenance event status transitio
 - `ONGOING`
 - `COMPLETED`
 
+Each new [update](/docs/v4/maintenances/events#event-updates) on a maintenance event also sends an email. An edit or a deletion of an update sends nothing, and neither does an update on an inactive maintenance.
+
 ## How emails are delivered {#how-emails-are-delivered}
 
 When an event is queued:

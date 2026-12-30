@@ -2,7 +2,6 @@ import type { MaintenanceEventRecordDetailed, MonitorAlertConfigRecord, MonitorA
 import type { AlertVariableMap, SiteDataForNotification, SubscriptionVariableMap } from "./types.js";
 import GC from "../../global-constants.js";
 import type { SiteDataTransformed } from "../controllers/siteDataController.js";
-import mdToHTML from "../..//marked.js";
 import serverResolver from "../resolver.js";
 import { parseDbTimestamp } from "../tool.js";
 
@@ -69,7 +68,7 @@ function formatMaintenanceMarkdown(
   update = update + `| **Monitors** | ${monitorNames} |\n`;
   update = update + `| **Start Time** | ${fmt(event.start_date_time)} |\n`;
   update = update + `| **End Time** | ${fmt(event.end_date_time)} |\n`;
-  return mdToHTML(update);
+  return update;
 }
 
 export function maintenanceToVariables(
@@ -84,7 +83,7 @@ export function maintenanceToVariables(
   return {
     title: `${subjectPrefix}: ${event.title}`,
     event_type: "maintenances",
-    cta_url: siteUrl + "maintenances/" + event.maintenance_id,
+    cta_url: siteUrl + "maintenances/" + event.id,
     cta_text: "View Maintenance Details",
     update_id: `maintenance_${event.id}_${updateIdSuffix}`,
     update_subject: `${subjectPrefix}: ${event.title}`,

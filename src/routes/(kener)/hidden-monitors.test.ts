@@ -147,6 +147,10 @@ beforeAll(async () => {
       { maintenance_id: id, start_date_time: now - 600, end_date_time: now + 600, status: "ONGOING" },
       { maintenance_id: id, start_date_time: now + 3600, end_date_time: now + 4200, status: "SCHEDULED" },
     ]);
+    for (const event of await knex("maintenances_events").where({ maintenance_id: id })) {
+      const message = id === maintenanceId ? "Upgrade is half done" : "Billing DB vacuum is half done";
+      await db.insertMaintenanceUpdate(event.id, message, now - 60);
+    }
   }
 
   const roleOf: Record<Viewer, string | null> = {
@@ -320,6 +324,8 @@ describe("hidden monitor billing-db, by viewer", () => {
     expect(data!.ongoingIncidents.map((e) => e.title)).toEqual(["Billing outage"]);
     expect(data!.ongoingMaintenances.map((e) => e.title)).toEqual(["DB upgrade"]);
     expect(data!.upcomingMaintenances.map((e) => e.title)).toEqual(["DB upgrade"]);
+    const shown = [...data!.ongoingMaintenances, ...data!.upcomingMaintenances].flatMap((e) => e.updates);
+    expect(shown.map((update) => update.message)).toEqual(["Upgrade is half done", "Upgrade is half done"]);
   });
 
   it.each(viewers)("notifications /dashboard-apis/notifications?tags=billing-db for %s", async (viewer) => {

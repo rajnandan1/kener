@@ -110,6 +110,21 @@ describe("maintenanceToVariables", () => {
     );
   });
 
+  it("links to the event, because the maintenance page reads the number as an event ID", () => {
+    const event = {
+      id: 9,
+      maintenance_id: 4,
+      title: "Database upgrade",
+      description: "",
+      start_date_time: 1767225600,
+      end_date_time: 1767229200,
+    } as unknown as Parameters<typeof maintenanceToVariables>[0];
+
+    const url = maintenanceToVariables(event, "api", "x", "start", "Maintenance Started", site.site_url).cta_url;
+
+    expect(url).toBe("https://status.example.com/maintenances/9");
+  });
+
   it("prints start and end in UTC with a label, whatever the server timezone is", () => {
     const event = {
       id: 3,

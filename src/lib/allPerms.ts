@@ -10,8 +10,8 @@
  * incidents.read     → getIncidents, getIncident, getComments
  * incidents.write    → createIncident, updateIncident, deleteIncident, addMonitor, removeMonitor, addComment, deleteComment, updateComment
  *
- * maintenances.read  → getMaintenances, getMaintenance, getMaintenanceEvents, getMaintenanceEvent, getMaintenanceMonitors
- * maintenances.write → createMaintenance, updateMaintenance, deleteMaintenance, createMaintenanceEvent, updateMaintenanceEvent, updateMaintenanceEventStatus, deleteMaintenanceEvent, addMonitorToMaintenance, removeMonitorFromMaintenance, updateMaintenanceMonitorImpact
+ * maintenances.read  → getMaintenances, getMaintenance, getMaintenanceEvents, getMaintenanceEvent, getMaintenanceUpdates, getMaintenanceMonitors
+ * maintenances.write → createMaintenance, updateMaintenance, deleteMaintenance, createMaintenanceEvent, updateMaintenanceEvent, updateMaintenanceEventStatus, deleteMaintenanceEvent, addMaintenanceUpdate, updateMaintenanceUpdate, deleteMaintenanceUpdate, addMonitorToMaintenance, removeMonitorFromMaintenance, updateMaintenanceMonitorImpact
  *
  * pages.read         → getPages
  * pages.write        → createPage, updatePage, deletePage, addMonitorToPage, removeMonitorFromPage, reorderPageMonitors
@@ -164,6 +164,7 @@ export const ACTION_PERMISSION_MAP: Record<string, string | null> = {
   getMaintenance: "maintenances.read",
   getMaintenanceEvents: "maintenances.read",
   getMaintenanceEvent: "maintenances.read",
+  getMaintenanceUpdates: "maintenances.read",
   getMaintenanceMonitors: "maintenances.read",
   createMaintenance: "maintenances.write",
   updateMaintenance: "maintenances.write",
@@ -172,6 +173,9 @@ export const ACTION_PERMISSION_MAP: Record<string, string | null> = {
   updateMaintenanceEvent: "maintenances.write",
   updateMaintenanceEventStatus: "maintenances.write",
   deleteMaintenanceEvent: "maintenances.write",
+  addMaintenanceUpdate: "maintenances.write",
+  updateMaintenanceUpdate: "maintenances.write",
+  deleteMaintenanceUpdate: "maintenances.write",
   addMonitorToMaintenance: "maintenances.write",
   removeMonitorFromMaintenance: "maintenances.write",
   updateMaintenanceMonitorImpact: "maintenances.write",
