@@ -1,6 +1,11 @@
 {
   "name": "Čeština",
   "mappings": {
+    "All monitors, including future monitors": "Všechny monitory včetně budoucích",
+    "Global updates are always included.": "Globální aktualizace jsou vždy zahrnuty.",
+    "Monitors": "Monitory",
+    "Monitor preferences saved": "Předvolby monitorů byly uloženy",
+    "Save monitor preferences": "Uložit předvolby monitorů",
     "%latency %metric latency": "%latency %metric latence",
     "24 Hours": "24 hodin",
     "30 Days": "30 dní",

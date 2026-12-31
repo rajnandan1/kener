@@ -1,6 +1,11 @@
 {
   "name": "Japanese",
   "mappings": {
+    "All monitors, including future monitors": "今後追加されるものを含むすべての監視対象",
+    "Global updates are always included.": "全体への更新は常に通知されます。",
+    "Monitors": "監視対象",
+    "Monitor preferences saved": "監視対象の設定を保存しました",
+    "Save monitor preferences": "監視対象の設定を保存",
     "%latency %metric latency": "%latency %metric レイテンシー",
     "Affected Monitors (%count)": "影響を受けるモニター (%count)",
     "All Systems Operational": "すべてのシステムは正常に稼働しています",

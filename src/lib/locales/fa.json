@@ -1,6 +1,11 @@
 {
   "name": "Persian",
   "mappings": {
+    "All monitors, including future monitors": "همه مانیتورها، از جمله مانیتورهای آینده",
+    "Global updates are always included.": "به‌روزرسانی‌های سراسری همیشه شامل می‌شوند.",
+    "Monitors": "مانیتورها",
+    "Monitor preferences saved": "تنظیمات مانیتورها ذخیره شد",
+    "Save monitor preferences": "ذخیره تنظیمات مانیتورها",
     "%latency %metric latency": "تأخیر %latency %metric",
     "Affected Monitors (%count)": "مانیتورهای تحت تأثیر (%count)",
     "All Systems Operational": "تمام سیستم‌ها عملیاتی هستند",

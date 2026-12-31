@@ -16,6 +16,8 @@ build
 dist
 .svelte-kit
 .docs-excluded
+database
+.vitest-attachments
 
 # Environment and secrets
 .env

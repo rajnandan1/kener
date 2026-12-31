@@ -932,6 +932,7 @@ export interface SubscriberMethodRecord {
   method_value: string;
   status: SubscriptionStatus;
   meta: string | null; // JSON for extra config
+  monitor_preferences: string | null;
   created_at: DbTimestamp;
   updated_at: DbTimestamp;
 }
@@ -942,6 +943,7 @@ export interface SubscriberMethodRecordInsert {
   method_value: string;
   status?: SubscriptionStatus;
   meta?: string | null;
+  monitor_preferences?: string | null;
 }
 
 // ============ user_subscriptions_v2 table ============

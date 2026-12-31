@@ -1,6 +1,11 @@
 {
   "name": "简体中文",
   "mappings": {
+    "All monitors, including future monitors": "所有监控项，包括将来添加的监控项",
+    "Global updates are always included.": "全局更新始终包含在内。",
+    "Monitors": "监控项",
+    "Monitor preferences saved": "监控项偏好设置已保存",
+    "Save monitor preferences": "保存监控项偏好设置",
     "%latency %metric latency": "%latency %metric 延迟",
     "Affected Monitors (%count)": "受影响的监控项 (%count)",
     "All Systems Operational": "所有系统运行正常",

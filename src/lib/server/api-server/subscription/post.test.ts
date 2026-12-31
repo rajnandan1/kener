@@ -1,9 +1,19 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const { VerifyCaptchaToken, GetSiteDataByKey, SubscriberLogin } = vi.hoisted(() => ({
+const {
+  VerifyCaptchaToken,
+  GetSiteDataByKey,
+  SubscriberLogin,
+  VerifySubscriberToken,
+  UpdateSubscriberPreferences,
+  SetSubscriberMonitorPreferences,
+} = vi.hoisted(() => ({
   VerifyCaptchaToken: vi.fn(),
   GetSiteDataByKey: vi.fn(),
   SubscriberLogin: vi.fn(),
+  VerifySubscriberToken: vi.fn(),
+  UpdateSubscriberPreferences: vi.fn(),
+  SetSubscriberMonitorPreferences: vi.fn(),
 }));
 
 vi.mock("$lib/server/controllers/captchaController", () => ({ VerifyCaptchaToken }));
@@ -11,19 +21,46 @@ vi.mock("$lib/server/controllers/siteDataController", () => ({ GetSiteDataByKey 
 vi.mock("$lib/server/controllers/userSubscriptionsController", () => ({
   SubscriberLogin,
   VerifySubscriberOTP: vi.fn(),
-  VerifySubscriberToken: vi.fn(),
-  UpdateSubscriberPreferences: vi.fn(),
+  VerifySubscriberToken,
+  UpdateSubscriberPreferences,
+  SetSubscriberMonitorPreferences,
 }));
 
 import post from "./post";
 
 const enabledConfig = { enable: true, methods: { emails: { incidents: true, maintenances: false } } };
 
-describe("POST /dashboard-apis/subscription — login action", () => {
-  afterEach(() => {
-    VerifyCaptchaToken.mockReset();
-    GetSiteDataByKey.mockReset();
-    SubscriberLogin.mockReset();
+describe("POST /dashboard-apis/subscription — monitor preferences", () => {
+  afterEach(() => vi.resetAllMocks());
+
+  it("uses the verified subscriber method when saving the selection", async () => {
+    GetSiteDataByKey.mockResolvedValue(enabledConfig);
+    UpdateSubscriberPreferences.mockResolvedValue({ success: true });
+    VerifySubscriberToken.mockResolvedValue({ success: true, method: { id: 2 } });
+    SetSubscriberMonitorPreferences.mockResolvedValue({ success: true });
+    const response = await post({
+      body: { action: "updatePreferences", token: "subscriber-token", monitors: ["web"] },
+    } as Parameters<typeof post>[0]);
+    expect(response.status).toBe(200);
+    expect(SetSubscriberMonitorPreferences).toHaveBeenCalledWith(2, ["web"]);
+  });
+
+  describe("POST /dashboard-apis/subscription — login action", () => {
+    afterEach(() => {
+      VerifyCaptchaToken.mockReset();
+      GetSiteDataByKey.mockReset();
+      SubscriberLogin.mockReset();
+    });
+    it("does not save a selection when verification fails", async () => {
+      GetSiteDataByKey.mockResolvedValue(enabledConfig);
+      UpdateSubscriberPreferences.mockResolvedValue({ success: false, error: "Invalid token" });
+      await expect(
+        post({ body: { action: "updatePreferences", token: "invalid", monitors: ["web"] } } as Parameters<
+          typeof post
+        >[0]),
+      ).rejects.toMatchObject({ status: 400 });
+      expect(SetSubscriberMonitorPreferences).not.toHaveBeenCalled();
+    });
   });
 
   it("rejects and never calls SubscriberLogin when captcha verification fails", async () => {

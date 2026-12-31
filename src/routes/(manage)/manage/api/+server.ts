@@ -122,6 +122,8 @@ import {
   AdminUpdateSubscriptionStatus,
   AdminDeleteSubscriber,
   AdminAddSubscriber,
+  GetVisibleSubscriptionMonitors,
+  SetSubscriberMonitorPreferences,
 } from "$lib/server/controllers/userSubscriptionsController.js";
 import {
   GetAllGeneralEmailTemplates,
@@ -669,6 +671,13 @@ export async function POST({ request, cookies }) {
       const page = parseInt(String(data.page)) || 1;
       const limit = parseInt(String(data.limit)) || 10;
       resp = await GetAdminSubscribersPaginated(page, limit);
+    } else if (action == "getSubscriptionMonitors") {
+      resp = await GetVisibleSubscriptionMonitors();
+    } else if (action == "adminUpdateSubscriberMonitors") {
+      const { methodId, monitors } = data;
+      if (!methodId || monitors === undefined) throw new Error("Method ID and monitor selection are required");
+      resp = await SetSubscriberMonitorPreferences(methodId, monitors);
+      if (!resp.success) throw new Error(resp.error);
     } else if (action == "adminUpdateSubscriptionStatus") {
       const { methodId, eventType, enabled } = data;
       if (!methodId || !eventType) {

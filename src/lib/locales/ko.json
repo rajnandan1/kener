@@ -1,6 +1,11 @@
 {
   "name": "Korean",
   "mappings": {
+    "All monitors, including future monitors": "앞으로 추가될 모니터를 포함한 모든 모니터",
+    "Global updates are always included.": "전체 업데이트는 항상 포함됩니다.",
+    "Monitors": "모니터",
+    "Monitor preferences saved": "모니터 설정이 저장되었습니다",
+    "Save monitor preferences": "모니터 설정 저장",
     "%latency %metric latency": "%latency %metric 대기 시간",
     "Affected Monitors (%count)": "영향을 받는 모니터(%count)",
     "All Systems Operational": "모든 시스템 정상 운영 중",

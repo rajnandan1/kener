@@ -101,6 +101,7 @@ export class SubscriptionSystemRepository extends BaseRepository {
       method_value: data.method_value.trim(),
       status: data.status || "ACTIVE",
       meta: data.meta || null,
+      monitor_preferences: data.monitor_preferences ?? null,
       created_at: this.knex.fn.now(),
       updated_at: this.knex.fn.now(),
     };
@@ -148,6 +149,7 @@ export class SubscriptionSystemRepository extends BaseRepository {
     if (data.method_value !== undefined) updateData.method_value = data.method_value.trim();
     if (data.status !== undefined) updateData.status = data.status;
     if (data.meta !== undefined) updateData.meta = data.meta;
+    if (data.monitor_preferences !== undefined) updateData.monitor_preferences = data.monitor_preferences;
 
     return await this.knex("subscriber_methods").where("id", id).update(updateData);
   }
@@ -249,7 +251,14 @@ export class SubscriptionSystemRepository extends BaseRepository {
       .join("subscriber_methods as sm", "us.subscriber_method_id", "sm.id")
       .where("us.subscriber_user_id", subscriberUserId)
       .andWhere("us.status", "ACTIVE")
-      .select("us.*", "sm.method_type", "sm.method_value", "sm.status as method_status", "sm.meta as method_meta");
+      .select(
+        "us.*",
+        "sm.method_type",
+        "sm.method_value",
+        "sm.status as method_status",
+        "sm.meta as method_meta",
+        "sm.monitor_preferences",
+      );
 
     return rows.map((row) => ({
       subscription: {
@@ -270,6 +279,7 @@ export class SubscriptionSystemRepository extends BaseRepository {
         method_value: row.method_value,
         status: row.method_status,
         meta: row.method_meta,
+        monitor_preferences: row.monitor_preferences,
         created_at: row.created_at,
         updated_at: row.updated_at,
       },
@@ -304,6 +314,7 @@ export class SubscriptionSystemRepository extends BaseRepository {
       "sm.method_value",
       "sm.status as method_status",
       "sm.meta as method_meta",
+      "sm.monitor_preferences",
       "us.id as sub_id",
       "us.event_type",
       "us.status as sub_status",
@@ -327,6 +338,7 @@ export class SubscriptionSystemRepository extends BaseRepository {
         method_value: row.method_value,
         status: row.method_status,
         meta: row.method_meta,
+        monitor_preferences: row.monitor_preferences,
         created_at: row.sub_created_at,
         updated_at: row.sub_created_at,
       },
@@ -414,6 +426,7 @@ export class SubscriptionSystemRepository extends BaseRepository {
       created_at: DbTimestamp;
       subscription_count: number;
       event_types: SubscriptionEventType[];
+      monitor_preferences: string | null;
     }>
   > {
     // Get methods of this type with their users
@@ -422,7 +435,15 @@ export class SubscriptionSystemRepository extends BaseRepository {
       .where("sm.method_type", methodType)
       .andWhere("sm.status", "ACTIVE")
       .andWhere("su.status", "ACTIVE")
-      .select("su.id as user_id", "su.email", "sm.id as method_id", "sm.method_value", "sm.status", "sm.created_at")
+      .select(
+        "su.id as user_id",
+        "su.email",
+        "sm.id as method_id",
+        "sm.method_value",
+        "sm.status",
+        "sm.created_at",
+        "sm.monitor_preferences",
+      )
       .orderBy("sm.created_at", "desc")
       .limit(limit)
       .offset((page - 1) * limit);
@@ -451,6 +472,7 @@ export class SubscriptionSystemRepository extends BaseRepository {
         created_at: method.created_at,
         subscription_count: Number(subCount?.count || 0),
         event_types: eventTypes as SubscriptionEventType[],
+        monitor_preferences: method.monitor_preferences,
       });
     }
 

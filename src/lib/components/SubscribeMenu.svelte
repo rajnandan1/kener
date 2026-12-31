@@ -20,6 +20,7 @@
   import trackEvent from "$lib/beacon";
   import ICONS from "$lib/icons";
   import Captcha from "./Captcha.svelte";
+  import SubscriptionMonitorPicker from "./SubscriptionMonitorPicker.svelte";
 
   interface Props {
     compact?: boolean;
@@ -47,6 +48,10 @@
   let subscriberEmail = $state("");
   let incidentsEnabled = $state(false);
   let maintenancesEnabled = $state(false);
+  let monitors = $state<Array<{ tag: string; name: string }>>([]);
+  let monitorPreferences = $state<string[] | null>(null);
+  let savingMonitors = $state(false);
+  let monitorsSaved = $state(false);
   let availableSubscriptions = $state<{ incidents: boolean; maintenances: boolean }>({
     incidents: false,
     maintenances: false
@@ -90,11 +95,38 @@
       subscriberEmail = data.email || "";
       incidentsEnabled = data.subscriptions?.incidents || false;
       maintenancesEnabled = data.subscriptions?.maintenances || false;
+      monitors = data.monitors;
+      monitorPreferences = data.monitorPreferences;
+      monitorsSaved = false;
       availableSubscriptions = data.availableSubscriptions || { incidents: false, maintenances: false };
       currentView = "preferences";
     } catch (err) {
       localStorage.removeItem(STORAGE_KEY);
       currentView = "login";
+    }
+  }
+
+  async function saveMonitorPreferences() {
+    const token = localStorage.getItem(STORAGE_KEY);
+    if (!token) {
+      currentView = "login";
+      return;
+    }
+    savingMonitors = true;
+    monitorsSaved = false;
+    errorMessage = "";
+    try {
+      const response = await fetch(clientResolver(resolve, "/dashboard-apis/subscription"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "updatePreferences", token, monitors: monitorPreferences })
+      });
+      if (!response.ok) throw new Error("Failed to update monitor preferences");
+      monitorsSaved = true;
+    } catch (err) {
+      errorMessage = $t("Failed to update preference");
+    } finally {
+      savingMonitors = false;
     }
   }
 
@@ -455,6 +487,17 @@
               </div>
             {/if}
           </div>
+
+          <SubscriptionMonitorPicker
+            {monitors}
+            bind:selected={monitorPreferences}
+            disabled={savingMonitors}
+            onChange={() => (monitorsSaved = false)}
+          />
+          <Button onclick={saveMonitorPreferences} disabled={savingMonitors}>{$t("Save monitor preferences")}</Button>
+          {#if monitorsSaved}
+            <p class="text-sm" role="status">{$t("Monitor preferences saved")}</p>
+          {/if}
 
           {#if errorMessage}
             <p class="text-destructive text-sm">{errorMessage}</p>

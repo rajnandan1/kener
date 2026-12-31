@@ -1,6 +1,11 @@
 {
   "name": "Norsk Bokmål",
   "mappings": {
+    "All monitors, including future monitors": "Alle monitorer, inkludert fremtidige monitorer",
+    "Global updates are always included.": "Globale oppdateringer er alltid inkludert.",
+    "Monitors": "Monitorer",
+    "Monitor preferences saved": "Monitorinnstillinger lagret",
+    "Save monitor preferences": "Lagre monitorinnstillinger",
     "%latency %metric latency": "%latency %metric forsinkelse",
     "Affected Monitors (%count)": "Berørte skjermer (%count)",
     "All Systems Operational": "Alle systemer er operative",

@@ -26,6 +26,7 @@
 
   import type { SubscriptionsConfig } from "$lib/server/types/db.js";
   import AlertCircleIcon from "@lucide/svelte/icons/octagon-alert";
+  import SubscriptionMonitorPicker from "$lib/components/SubscriptionMonitorPicker.svelte";
 
   // Config state
   let config = $state<SubscriptionsConfig>({
@@ -107,6 +108,7 @@
     maintenances_enabled: boolean;
     incidents_subscription_id: number | null;
     maintenances_subscription_id: number | null;
+    monitor_preferences: string[] | null;
     created_at: string;
   }
 
@@ -132,6 +134,54 @@
 
   // Updating toggles
   let updatingToggle = $state<Record<string, boolean>>({});
+  let editingSubscriber = $state<Subscriber | null>(null);
+  let monitorOptions = $state<Array<{ tag: string; name: string }>>([]);
+  let selectedMonitors = $state<string[] | null>(null);
+  let showMonitorDialog = $state(false);
+  let savingMonitors = $state(false);
+
+  async function editMonitors(subscriber: Subscriber) {
+    try {
+      const response = await fetch(clientResolver(resolve, "/manage/api"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "getSubscriptionMonitors" })
+      });
+      const result = await response.json();
+      if (!response.ok || !Array.isArray(result)) throw new Error(result.error || "Failed to load monitors");
+      monitorOptions = result;
+      const visible = new Set(monitorOptions.map((monitor) => monitor.tag));
+      selectedMonitors = subscriber.monitor_preferences?.filter((tag) => visible.has(tag)) ?? null;
+      editingSubscriber = subscriber;
+      showMonitorDialog = true;
+    } catch (error) {
+      toast.error("Failed to load monitors");
+    }
+  }
+
+  async function saveMonitors() {
+    if (!editingSubscriber) return;
+    savingMonitors = true;
+    try {
+      const response = await fetch(clientResolver(resolve, "/manage/api"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          action: "adminUpdateSubscriberMonitors",
+          data: { methodId: editingSubscriber.method_id, monitors: selectedMonitors }
+        })
+      });
+      const result = await response.json();
+      if (!response.ok || result.error) throw new Error(result.error || "Failed to save monitor preferences");
+      editingSubscriber.monitor_preferences = selectedMonitors;
+      showMonitorDialog = false;
+      toast.success("Monitor preferences saved");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Failed to save monitor preferences");
+    } finally {
+      savingMonitors = false;
+    }
+  }
 
   // Fetch config
   async function fetchConfig() {
@@ -437,8 +487,8 @@
                 <div class="space-y-0.5">
                   <Label for="enable-rss-feed" class="mb-0">Show RSS feed link</Label>
                   <p class="text-muted-foreground text-xs">
-                    Adds an RSS icon to the public page header. The feed routes
-                    (<code class="text-xs">/rss.xml</code>) remain reachable either way.
+                    Adds an RSS icon to the public page header. The feed routes (<code class="text-xs">/rss.xml</code>)
+                    remain reachable either way.
                   </p>
                 </div>
                 <Switch
@@ -534,6 +584,7 @@
                     <LocalTime value={subscriber.created_at} format="MMM d, yyyy" />
                   </Table.Cell>
                   <Table.Cell class="text-center">
+                    <Button variant="ghost" size="sm" onclick={() => editMonitors(subscriber)}>Monitors</Button>
                     <Button
                       variant="ghost"
                       size="icon"
@@ -586,6 +637,20 @@
     </Card.Content>
   </Card.Root>
 </div>
+
+<Dialog.Root bind:open={showMonitorDialog}>
+  <Dialog.Content class="sm:max-w-md">
+    <Dialog.Header>
+      <Dialog.Title>Monitor preferences</Dialog.Title>
+      <Dialog.Description>{editingSubscriber?.email}</Dialog.Description>
+    </Dialog.Header>
+    <SubscriptionMonitorPicker monitors={monitorOptions} bind:selected={selectedMonitors} disabled={savingMonitors} />
+    <Dialog.Footer>
+      <Button variant="outline" onclick={() => (showMonitorDialog = false)} disabled={savingMonitors}>Cancel</Button>
+      <Button onclick={saveMonitors} disabled={savingMonitors}>Save</Button>
+    </Dialog.Footer>
+  </Dialog.Content>
+</Dialog.Root>
 
 <!-- Add Subscriber Dialog -->
 <Dialog.Root bind:open={showAddDialog}>

@@ -1,6 +1,11 @@
 {
   "name": "繁體中文（台灣）",
   "mappings": {
+    "All monitors, including future monitors": "所有監控項目，包括未來新增的項目",
+    "Global updates are always included.": "全域更新一律包含在內。",
+    "Monitors": "監控項目",
+    "Monitor preferences saved": "監控項目偏好設定已儲存",
+    "Save monitor preferences": "儲存監控項目偏好設定",
     "%latency %metric latency": "%latency %metric 延遲",
     "Affected Monitors (%count)": "受影響的監控項 (%count)",
     "All Systems Operational": "所有系統運行正常",

@@ -121,6 +121,8 @@ const pushMaintenanceStatusChange = async (
   const monitorNames = visible.monitors.map((m) => `${m.monitor_name}(${m.monitor_impact})`).join(", ");
   await subscriberQueue.push(
     maintenanceToVariables(event, monitorNames, statusMessage, updateIdSuffix, subjectPrefix, siteUrl),
+    undefined,
+    { isGlobal: maintenance?.is_global === "YES", monitorTags: monitors.map((monitor) => monitor.monitor_tag) },
   );
 };
 

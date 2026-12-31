@@ -1,6 +1,11 @@
 {
   "name": "हिन्दी",
   "mappings": {
+    "All monitors, including future monitors": "सभी मॉनिटर, भविष्य के मॉनिटर सहित",
+    "Global updates are always included.": "सभी पर लागू अपडेट हमेशा शामिल होते हैं।",
+    "Monitors": "मॉनिटर",
+    "Monitor preferences saved": "मॉनिटर प्राथमिकताएँ सहेजी गईं",
+    "Save monitor preferences": "मॉनिटर प्राथमिकताएँ सहेजें",
     "%latency %metric latency": "%latency %metric latency",
     "Affected Monitors (%count)": "प्रभावित मॉनिटर (%count)",
     "All Systems Operational": "सभी सिस्टम सुचारू रूप से चल रहे हैं",
