@@ -155,7 +155,6 @@ export function IsTypeSettingsValid(
       if (!data.connectionString) return false;
       if (
         data.connectionString !== stored.connectionString &&
-        !startsWithReference(data.connectionString) &&
         !data.connectionString.startsWith("postgresql://") &&
         !data.connectionString.startsWith("mysql://")
       )
