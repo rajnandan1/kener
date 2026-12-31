@@ -1,6 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readdirSync } from "node:fs";
 import Mustache from "mustache";
-import { alertToVariables, describeError, maintenanceToVariables, siteDataToVariables } from "./notification_utils.js";
+import {
+  alertToVariables,
+  describeError,
+  formatMaintenanceTime,
+  maintenanceDetailsToVariables,
+  maintenanceFormatOptions,
+  maintenanceToVariables,
+  resolveMaintenanceLocale,
+  siteDataToVariables,
+} from "./notification_utils.js";
 import type { SiteDataTransformed } from "../controllers/siteDataController.js";
 import emailTemplate from "../templates/email_alert_template.js";
 import discordTemplate from "../templates/discord_alert_template.js";
@@ -196,5 +206,204 @@ describe("siteDataToVariables", () => {
     vi.stubEnv("KENER_BASE_PATH", "/status");
     const vars = siteDataToVariables(siteData("https://status.example.com/"));
     expect(vars.site_url).toBe("https://status.example.com/status/");
+  });
+});
+
+describe("maintenance mail variables", () => {
+  const event = {
+    id: 9,
+    maintenance_id: 12,
+    title: "Database upgrade",
+    description: "Read **only** mode",
+    start_date_time: 1768478400,
+    end_date_time: 1768482000,
+  } as unknown as Parameters<typeof maintenanceToVariables>[0];
+  const summerEvent = {
+    ...event,
+    start_date_time: 1784116800,
+    end_date_time: 1784120400,
+  } as unknown as Parameters<typeof maintenanceToVariables>[0];
+  const flags = [
+    "is_maintenance_created",
+    "is_maintenance_reminder",
+    "is_maintenance_started",
+    "is_maintenance_completed",
+    "is_maintenance_cancelled",
+  ];
+  const beforeUpdateText = (statusMessage: string) => {
+    const utc = new Intl.DateTimeFormat("en-US", { timeZone: "UTC", dateStyle: "medium", timeStyle: "medium" });
+    const fmt = (ts: number) => utc.format(new Date(ts * 1000)) + " UTC";
+    return (
+      `Maintenance **${event.title}** ${statusMessage}\n\n` +
+      `${event.description}\n\n` +
+      `| Setting | Value |\n` +
+      `| :--- | :--- |\n` +
+      `| **Monitors** | api(DOWN) |\n` +
+      `| **Start Time** | ${fmt(event.start_date_time)} |\n` +
+      `| **End Time** | ${fmt(event.end_date_time)} |\n`
+    );
+  };
+
+  it.each([
+    ["created", "is_maintenance_created"],
+    ["starting_soon", "is_maintenance_reminder"],
+    ["ongoing", "is_maintenance_started"],
+    ["completed", "is_maintenance_completed"],
+    ["cancelled", "is_maintenance_cancelled"],
+  ])("sets only the %s flag, %s", (suffix, flag) => {
+    const vars = maintenanceToVariables(event, "api(DOWN)", "msg", suffix, "Maintenance", "https://s/", {
+      now: 1768478400 - 3600,
+    }) as unknown as Record<string, unknown>;
+
+    expect(flags.filter((name) => name in vars)).toEqual([flag]);
+    expect(vars[flag]).toBe(true);
+    expect(vars).toMatchObject({
+      maintenance_title: "Database upgrade",
+      maintenance_description: "Read **only** mode",
+      maintenance_monitors: "api(DOWN)",
+      maintenance_start: "Jan 15, 2026, 12:00:00 PM UTC",
+      maintenance_end: "Jan 15, 2026, 1:00:00 PM UTC",
+      maintenance_timezone: "UTC",
+      is_maintenance: true,
+      update_subject: "Maintenance: Database upgrade",
+      update_id: `maintenance_9_${suffix}`,
+      cta_url: "https://s/maintenances/9",
+      cta_text: "View Maintenance Details",
+    });
+    expect("maintenance_starts_in_minutes" in vars).toBe(suffix === "starting_soon");
+    expect("is_maintenance_update" in vars).toBe(false);
+    expect("maintenance_update_text" in vars).toBe(false);
+  });
+
+  it("builds the six maintenance variables alone, with the description as Markdown", () => {
+    expect(
+      maintenanceDetailsToVariables(event, "api(DOWN)", { timezone: "Europe/Paris", locale: "fr", now: 0 }),
+    ).toEqual({
+      maintenance_title: "Database upgrade",
+      maintenance_description: "Read **only** mode",
+      maintenance_monitors: "api(DOWN)",
+      maintenance_start: "15 janv. 2026, 13:00:00 Europe/Paris (UTC+1)",
+      maintenance_end: "15 janv. 2026, 14:00:00 Europe/Paris (UTC+1)",
+      maintenance_timezone: "Europe/Paris",
+    });
+  });
+
+  it("counts the minutes left before a reminded maintenance starts", () => {
+    const vars = maintenanceToVariables(event, "api", "msg", "starting_soon", "Soon", "", {
+      now: 1768478400 - 45 * 60,
+    });
+
+    expect(vars.maintenance_starts_in_minutes).toBe(45);
+  });
+
+  it("leaves the description empty when the maintenance has none", () => {
+    const vars = maintenanceToVariables({ ...event, description: null }, "api", "msg", "created", "New");
+
+    expect(vars.maintenance_description).toBe("");
+  });
+
+  it("shows Europe/Paris winter time, one hour ahead of UTC, with the zone name", () => {
+    const vars = maintenanceToVariables(event, "api(DOWN)", "msg", "created", "New", "", {
+      timezone: "Europe/Paris",
+    });
+
+    expect(vars.maintenance_start).toBe("Jan 15, 2026, 1:00:00 PM Europe/Paris (UTC+1)");
+    expect(vars.maintenance_end).toBe("Jan 15, 2026, 2:00:00 PM Europe/Paris (UTC+1)");
+    expect(vars.maintenance_timezone).toBe("Europe/Paris");
+    expect(vars.update_text).toContain("Jan 15, 2026, 1:00:00 PM Europe/Paris (UTC+1)");
+    expect(vars.update_text).toContain("Jan 15, 2026, 2:00:00 PM Europe/Paris (UTC+1)");
+  });
+
+  it("shows Europe/Paris summer time, two hours ahead of UTC, with the zone name", () => {
+    const vars = maintenanceToVariables(summerEvent, "api(DOWN)", "msg", "created", "New", "", {
+      timezone: "Europe/Paris",
+    });
+
+    expect(vars.maintenance_start).toBe("Jul 15, 2026, 2:00:00 PM Europe/Paris (UTC+2)");
+    expect(vars.maintenance_end).toBe("Jul 15, 2026, 3:00:00 PM Europe/Paris (UTC+2)");
+    expect(vars.update_text).toContain("Jul 15, 2026, 2:00:00 PM Europe/Paris (UTC+2)");
+  });
+
+  it("tells the repeated America/New_York hour apart by its offset when daylight saving time ends", () => {
+    const fallBackEvent = {
+      ...event,
+      start_date_time: Date.parse("2026-11-01T05:45:00Z") / 1000,
+      end_date_time: Date.parse("2026-11-01T06:15:00Z") / 1000,
+    };
+
+    const vars = maintenanceToVariables(fallBackEvent, "api(DOWN)", "msg", "created", "New", "", {
+      timezone: "America/New_York",
+    });
+
+    expect(vars.maintenance_start).toBe("Nov 1, 2026, 1:45:00 AM America/New_York (UTC-4)");
+    expect(vars.maintenance_end).toBe("Nov 1, 2026, 1:15:00 AM America/New_York (UTC-5)");
+    expect(vars.update_text).toContain("| **Start Time** | Nov 1, 2026, 1:45:00 AM America/New_York (UTC-4) |");
+    expect(vars.update_text).toContain("| **End Time** | Nov 1, 2026, 1:15:00 AM America/New_York (UTC-5) |");
+    expect(maintenanceDetailsToVariables(fallBackEvent, "api(DOWN)", { timezone: "America/New_York" })).toMatchObject({
+      maintenance_start: vars.maintenance_start,
+      maintenance_end: vars.maintenance_end,
+    });
+  });
+
+  it("keeps the UTC time without an offset", () => {
+    expect(formatMaintenanceTime(1768478400, "UTC", "fr")).toBe("15 janv. 2026, 12:00:00 UTC");
+  });
+
+  it("writes maintenance_start in the site default language and keeps update_text in English", () => {
+    const vars = maintenanceToVariables(event, "api(DOWN)", "msg", "created", "New", "", {
+      timezone: "Europe/Paris",
+      locale: "fr",
+    });
+
+    expect(vars.maintenance_start).toBe(formatMaintenanceTime(event.start_date_time, "Europe/Paris", "fr"));
+    expect(vars.maintenance_start).toBe("15 janv. 2026, 13:00:00 Europe/Paris (UTC+1)");
+    expect(vars.update_text).toContain("Jan 15, 2026, 1:00:00 PM Europe/Paris (UTC+1)");
+  });
+
+  it.each([undefined, "", "Mars/Olympus", "not a zone", 42])(
+    "falls back to UTC for timezone %s and keeps update_text as before",
+    (timezone) => {
+      const vars = maintenanceToVariables(event, "api(DOWN)", "has started", "ongoing", "Started", "", {
+        timezone: timezone as string,
+      });
+
+      expect(vars.maintenance_timezone).toBe("UTC");
+      expect(vars.maintenance_start).toBe("Jan 15, 2026, 12:00:00 PM UTC");
+      expect(vars.update_text).toBe(beforeUpdateText("has started"));
+    },
+  );
+
+  it("keeps update_text as before when called without options", () => {
+    expect(maintenanceToVariables(event, "api(DOWN)", "has started", "ongoing", "Started").update_text).toBe(
+      beforeUpdateText("has started"),
+    );
+  });
+
+  it.each([undefined, "", "xx", "not_a_locale!"])("formats in en-US when the language %s is unknown", (locale) => {
+    expect(formatMaintenanceTime(1768478400, "UTC", locale)).toBe("Jan 15, 2026, 12:00:00 PM UTC");
+  });
+
+  it("formats in Danish for the dk language code", () => {
+    expect(formatMaintenanceTime(1768478400, "UTC", "dk")).toBe("15. jan. 2026, 12.00.00 UTC");
+  });
+
+  it("knows the language of every locale file", () => {
+    const codes = readdirSync(new URL("../../locales", import.meta.url)).map((name) => name.replace(".json", ""));
+
+    expect(codes).toContain("dk");
+    expect(codes.filter((code) => resolveMaintenanceLocale(code) === "en-US")).toEqual([]);
+  });
+
+  it("reads the timezone and default language from site data", () => {
+    const siteData = {
+      globalMaintenanceNotificationSettings: { timezone: "Europe/Paris" },
+      i18n: { defaultLocale: "fr" },
+    } as unknown as Parameters<typeof maintenanceFormatOptions>[0];
+
+    expect(maintenanceFormatOptions(siteData)).toEqual({ timezone: "Europe/Paris", locale: "fr" });
+    expect(maintenanceFormatOptions({} as Parameters<typeof maintenanceFormatOptions>[0])).toEqual({
+      timezone: undefined,
+      locale: undefined,
+    });
   });
 });

@@ -8,6 +8,8 @@ import { GetSMTPFromENV } from "../controllers/commonController.js";
 import { IsEmailSetup, IsResendSetup } from "../controllers/emailController.js";
 import mdToHTML from "../../marked.js";
 
+const markdownVariables = ["update_text", "maintenance_description", "maintenance_update_text"];
+
 function htmlToText(html: string): string {
   const $ = load(html);
   $("title, style, script").remove();
@@ -45,10 +47,12 @@ export default async function send(
   // The subject and the text part are not HTML: escaping would break their links and quotes.
   const renderText = (template: string) => Mustache.render(template, variables, {}, { escape: String });
   // update_text is Markdown. The HTML part needs it as HTML, and the text part is readable as it is.
-  const htmlVariables =
-    variables.update_text === undefined
-      ? variables
-      : { ...variables, update_text: mdToHTML(String(variables.update_text)) };
+  const htmlVariables = { ...variables };
+  for (const name of markdownVariables) {
+    if (variables[name] !== undefined) {
+      htmlVariables[name] = mdToHTML(String(variables[name]));
+    }
+  }
 
   const subject = renderText(emailSubject);
   const htmlBody = Mustache.render(emailBody, htmlVariables);

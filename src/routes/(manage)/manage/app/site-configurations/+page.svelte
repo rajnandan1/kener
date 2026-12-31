@@ -7,6 +7,10 @@
   import { Switch } from "$lib/components/ui/switch/index.js";
   import * as Card from "$lib/components/ui/card/index.js";
   import * as RadioGroup from "$lib/components/ui/radio-group/index.js";
+  import * as Popover from "$lib/components/ui/popover/index.js";
+  import * as Command from "$lib/components/ui/command/index.js";
+  import CheckIcon from "@lucide/svelte/icons/check";
+  import ChevronsUpDownIcon from "@lucide/svelte/icons/chevrons-up-down";
   import GC from "$lib/global-constants.js";
   import { ResolveEventListPlacement } from "$lib/clientTools";
   import SaveIcon from "@lucide/svelte/icons/save";
@@ -106,6 +110,9 @@
   let maintenanceNotificationSettings = $state<GlobalMaintenanceNotificationSettings>(
     structuredClone(defaultMaintenanceNotificationSettings)
   );
+  const maintenanceTimezones = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")];
+  let maintenanceTimezonePickerOpen = $state(false);
+  const maintenanceTimezone = $derived(maintenanceNotificationSettings.timezone || "UTC");
 
   const sitemapURL = $derived(
     siteData.siteURL ? siteData.siteURL.replace(/\/$/, "") + clientResolver(resolve, "/sitemap.xml") : ""
@@ -608,7 +615,8 @@
           started: maintenanceNotificationSettings.event_types.started,
           ended: maintenanceNotificationSettings.event_types.ended
         },
-        reminder_buffer_hours: Math.max(1, Math.floor(bufferHours))
+        reminder_buffer_hours: Math.max(1, Math.floor(bufferHours)),
+        timezone: maintenanceNotificationSettings.timezone || "UTC"
       };
 
       const response = await fetch(clientResolver(resolve, "/manage/api"), {
@@ -1676,6 +1684,53 @@
             </p>
           </div>
         {/if}
+
+        <div class="space-y-2">
+          <Label for="maintenance-notification-timezone">Timezone</Label>
+          <Popover.Root bind:open={maintenanceTimezonePickerOpen}>
+            <Popover.Trigger>
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  id="maintenance-notification-timezone"
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={maintenanceTimezonePickerOpen}
+                  class="w-full justify-between font-normal sm:w-[400px]"
+                >
+                  <span class="truncate">{maintenanceTimezone}</span>
+                  <ChevronsUpDownIcon class="text-muted-foreground size-4 shrink-0" />
+                </Button>
+              {/snippet}
+            </Popover.Trigger>
+            <Popover.Content class="w-[var(--bits-popover-trigger-width)] p-0" align="start">
+              <Command.Root>
+                <Command.Input placeholder="Search timezone..." />
+                <Command.List class="max-h-60">
+                  <Command.Empty>No timezone found.</Command.Empty>
+                  <Command.Group>
+                    {#each maintenanceTimezones as zone (zone)}
+                      <Command.Item
+                        value={zone}
+                        onSelect={() => {
+                          maintenanceNotificationSettings.timezone = zone;
+                          maintenanceTimezonePickerOpen = false;
+                        }}
+                      >
+                        <CheckIcon class="size-4 {maintenanceTimezone === zone ? 'opacity-100' : 'opacity-0'}" />
+                        {zone}
+                      </Command.Item>
+                    {/each}
+                  </Command.Group>
+                </Command.List>
+              </Command.Root>
+            </Popover.Content>
+          </Popover.Root>
+          <p class="text-muted-foreground text-xs">
+            Start and end times in maintenance emails are shown in this timezone, with its name and, except for UTC, its
+            UTC offset. Defaults to UTC.
+          </p>
+        </div>
       </Card.Content>
       <Card.Footer class="flex justify-end">
         <Button

@@ -21,16 +21,16 @@ Changing **Site URL** or **Navigation Menu** requires `settings.write` and [`adv
 
 ## Runtime impact map {#runtime-impact-map}
 
-| Setting area                 | Stored key                                                   | Runtime impact                                                                                  |
-| ---------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| Site name / URL / logo / nav | `siteName`, `siteURL`, `logo`, `nav`                         | Rendered in top navbar branding and nav links                                                   |
-| Favicon                      | `favicon`                                                    | Used in `<head>` as page icon                                                                   |
-| Monitor sub menu options     | `subMenuOptions`                                             | Gates monitor share actions (badges/embed) on public monitor pages                              |
-| Global page visibility       | `globalPageVisibilitySettings`                               | Controls page switcher visibility and page-scoped navigation/events                             |
-| Data retention policy        | `dataRetentionPolicy`                                        | Controls daily cleanup of old `monitoring_data`                                                 |
-| Event display settings       | `eventDisplaySettings`                                       | Controls event visibility, inline events, and where the event list shows                        |
-| Maintenance notifications    | `globalMaintenanceNotificationSettings`                      | Controls which maintenance lifecycle events notify subscribers and reminder buffer timing       |
-| Social preview & SEO         | `metaSiteTitle`, `metaSiteDescription`, `socialPreviewImage` | Default `<title>`, `og:title`, `<meta description>`, `og:description`, `og:image` for all pages |
+| Setting area                 | Stored key                                                   | Runtime impact                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------- |
+| Site name / URL / logo / nav | `siteName`, `siteURL`, `logo`, `nav`                         | Rendered in top navbar branding and nav links                                                                           |
+| Favicon                      | `favicon`                                                    | Used in `<head>` as page icon                                                                                           |
+| Monitor sub menu options     | `subMenuOptions`                                             | Gates monitor share actions (badges/embed) on public monitor pages                                                      |
+| Global page visibility       | `globalPageVisibilitySettings`                               | Controls page switcher visibility and page-scoped navigation/events                                                     |
+| Data retention policy        | `dataRetentionPolicy`                                        | Controls daily cleanup of old `monitoring_data`                                                                         |
+| Event display settings       | `eventDisplaySettings`                                       | Controls event visibility, inline events, and where the event list shows                                                |
+| Maintenance notifications    | `globalMaintenanceNotificationSettings`                      | Controls which maintenance lifecycle events notify subscribers, reminder buffer timing, and the timezone of email times |
+| Social preview & SEO         | `metaSiteTitle`, `metaSiteDescription`, `socialPreviewImage` | Default `<title>`, `og:title`, `<meta description>`, `og:description`, `og:image` for all pages                         |
 
 ## Monitor sub menu options {#monitor-sub-menu-options}
 
@@ -110,6 +110,20 @@ The event types below control only the status emails. They do not stop the email
 ### Reminder buffer {#reminder-buffer}
 
 `reminder_buffer_hours` (default `1`, minimum `1`) sets how many hours before the event start time the status transitions from SCHEDULED to READY.
+
+### Timezone {#maintenance-timezone}
+
+`timezone` (default `UTC`) is the IANA timezone, e.g. `Europe/Paris`, in which maintenance emails, status and update emails alike, show start and end times, followed by the timezone name and, except for `UTC`, its UTC offset at that time, e.g. `Europe/Paris (UTC+2)`. The offset tells apart the hour that repeats when daylight saving time ends. Pick it in the **Timezone** field of the card. A missing or unknown value falls back to `UTC`.
+
+```json
+{
+    "event_types": { "created": false, "reminder": true, "started": true, "ended": true },
+    "reminder_buffer_hours": 1,
+    "timezone": "Europe/Paris"
+}
+```
+
+The email text comes from the `maintenance_update` template, see [Email Templates](/docs/v4/guides/email-templates#maintenance-update-variables).
 
 See [Maintenance Events → Event Notifications](/docs/v4/maintenances/events#event-notifications) for the full lifecycle flow.
 

@@ -49,6 +49,20 @@ export interface SubscriptionVariableMap {
   is_down?: boolean;
   is_degraded?: boolean;
   is_maintenance?: boolean;
+  maintenance_title?: string;
+  maintenance_description?: string;
+  maintenance_monitors?: string;
+  maintenance_start?: string;
+  maintenance_end?: string;
+  maintenance_timezone?: string;
+  maintenance_starts_in_minutes?: number;
+  is_maintenance_created?: boolean;
+  is_maintenance_reminder?: boolean;
+  is_maintenance_started?: boolean;
+  is_maintenance_completed?: boolean;
+  is_maintenance_cancelled?: boolean;
+  is_maintenance_update?: boolean;
+  maintenance_update_text?: string;
 }
 
 export interface EmailCodeVariableMap {

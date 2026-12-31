@@ -761,7 +761,7 @@ describe("user and role changes need the permissions they touch", () => {
 
 describe("advanced dashboard changes", () => {
   const signInTemplates = ["forgot_password", "invite_user", "verify_email"];
-  const subscriptionTemplates = ["subscription_account_code", "subscription_update"];
+  const subscriptionTemplates = ["subscription_account_code", "subscription_update", "maintenance_update"];
   beforeAll(async () => {
     for (const template_id of [...signInTemplates, ...subscriptionTemplates]) {
       await knex("general_email_templates")

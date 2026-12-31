@@ -1021,10 +1021,93 @@ describe("maintenance updates", () => {
           cta_text: "View Maintenance Details",
           event_type: "maintenances",
           is_maintenance: true,
+          maintenance_title: "Patch window",
+          maintenance_description: "",
+          maintenance_monitors: "",
+          maintenance_start: "Jul 6, 2026, 11:50:00 AM UTC",
+          maintenance_end: "Jul 6, 2026, 12:20:00 PM UTC",
+          maintenance_timezone: "UTC",
+          is_maintenance_update: true,
+          maintenance_update_text: "Still **working**",
         },
         { deduplication: { id: `subscriber-maintenances-update-${update.id}` } },
       ],
     ]);
+  });
+
+  it("gives the update mail the maintenance variables in the mail timezone and language, without a status flag", async () => {
+    const settingsRow = await knex("site_data").where({ key: "globalMaintenanceNotificationSettings" }).first();
+    const i18nRow = await knex("site_data").where({ key: "i18n" }).first();
+    await knex("site_data")
+      .where({ key: "globalMaintenanceNotificationSettings" })
+      .update({ value: JSON.stringify({ ...JSON.parse(settingsRow.value), timezone: "Europe/Paris" }) });
+    await knex("site_data")
+      .where({ key: "i18n" })
+      .update({ value: JSON.stringify({ ...JSON.parse(i18nRow.value), defaultLocale: "fr" }) });
+    await knex("monitors").where({ tag: "patch-api" }).del();
+    await knex("monitors").insert({
+      tag: "patch-api",
+      name: "API",
+      status: "ACTIVE",
+      monitor_type: "NONE",
+      type_data: "{}",
+      cron: "* * * * *",
+      is_hidden: "NO",
+    });
+    await UpdateMaintenance(id, {
+      description: "Read **only** mode",
+      is_global: "NO",
+      monitors: [{ monitor_tag: "patch-api", monitor_impact: "DOWN" }],
+    });
+
+    try {
+      await AddMaintenanceUpdate(eventId, "We need *ten* more minutes");
+
+      expect(push).toHaveBeenCalledOnce();
+      const variables = push.mock.calls[0][0] as unknown as Record<string, unknown>;
+      expect(variables).toMatchObject({
+        update_text: "We need *ten* more minutes",
+        maintenance_update_text: "We need *ten* more minutes",
+        is_maintenance_update: true,
+        is_maintenance: true,
+        maintenance_title: "Patch window",
+        maintenance_description: "Read **only** mode",
+        maintenance_monitors: "API(DOWN)",
+        maintenance_start: "6 juil. 2026, 13:50:00 Europe/Paris (UTC+2)",
+        maintenance_end: "6 juil. 2026, 14:20:00 Europe/Paris (UTC+2)",
+        maintenance_timezone: "Europe/Paris",
+      });
+      expect(
+        Object.keys(variables).filter((name) =>
+          /^is_maintenance_(created|reminder|started|completed|cancelled)$/.test(name),
+        ),
+      ).toEqual([]);
+      expect("maintenance_starts_in_minutes" in variables).toBe(false);
+    } finally {
+      await knex("site_data")
+        .where({ key: "globalMaintenanceNotificationSettings" })
+        .update({ value: settingsRow.value });
+      await knex("site_data").where({ key: "i18n" }).update({ value: i18nRow.value });
+      await knex("maintenance_monitors").where({ maintenance_id: id }).del();
+      await knex("monitors").where({ tag: "patch-api" }).del();
+    }
+  });
+
+  it("does not mark a status mail as an update", async () => {
+    await withCreatedEmail(async () => {
+      await CreateMaintenance({
+        title: "Patch window",
+        start_date_time: seconds("2026-07-06T14:00:00Z"),
+        rrule: oneTime,
+        duration_seconds: 1800,
+      });
+    });
+
+    expect(push).toHaveBeenCalledOnce();
+    const variables = push.mock.calls[0][0] as unknown as Record<string, unknown>;
+    expect(variables).toMatchObject({ is_maintenance: true, is_maintenance_created: true });
+    expect("is_maintenance_update" in variables).toBe(false);
+    expect("maintenance_update_text" in variables).toBe(false);
   });
 
   it("sends no email when the maintenance is inactive", async () => {

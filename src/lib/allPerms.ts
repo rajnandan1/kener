@@ -107,9 +107,13 @@ export const permissions: Array<{ id: string; permission_name: string }> = [
   { id: "roles.assign_users", permission_name: "Add and remove users to and from roles" },
 ];
 
-/** Only subscription templates can be edited without advanced.write. */
+/** Only the templates of subscriber emails can be edited without advanced.write. */
 export function IsSubscriptionTemplate(templateId: string): boolean {
-  return templateId === "subscription_account_code" || templateId === "subscription_update";
+  return (
+    templateId === "subscription_account_code" ||
+    templateId === "subscription_update" ||
+    templateId === "maintenance_update"
+  );
 }
 
 export function CanEditAdvancedSettings(userPermissions: string[] | undefined): boolean {

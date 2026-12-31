@@ -180,6 +180,7 @@ const seedSiteData = {
       ended: true,
     },
     reminder_buffer_hours: 1,
+    timezone: "UTC",
   },
   oidcSettings: {
     enabled: false,

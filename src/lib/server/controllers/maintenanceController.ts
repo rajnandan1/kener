@@ -13,7 +13,13 @@ import type {
   MaintenanceEventFilter,
 } from "../types/db.js";
 import { GetMinuteStartNowTimestampUTC, GetNowTimestampUTC } from "../tool.js";
-import { maintenanceToVariables, siteDataToVariables } from "../notification/notification_utils.js";
+import {
+  maintenanceDetailsToVariables,
+  maintenanceFormatOptions,
+  maintenanceToVariables,
+  siteDataToVariables,
+  type MaintenanceFormatOptions,
+} from "../notification/notification_utils.js";
 import { GetAllSiteData } from "./controller.js";
 import subscriberQueue from "../queues/subscriberQueue.js";
 import GC from "../../global-constants";
@@ -109,18 +115,22 @@ const getMaintenanceForSubscribers = async (maintenance_id: number) => {
   return maintenance && (maintenance.is_global === "YES" || monitors.length > 0) ? { maintenance, monitors } : null;
 };
 
+const formatMonitorNames = (monitors: Array<{ monitor_name: string; monitor_impact: string }>): string =>
+  monitors.map((m) => `${m.monitor_name}(${m.monitor_impact})`).join(", ");
+
 const pushMaintenanceStatusChange = async (
   event: MaintenanceEventRecordDetailed,
   statusMessage: string,
   updateIdSuffix: string,
   subjectPrefix: string,
   siteUrl: string,
+  format: MaintenanceFormatOptions = {},
 ): Promise<void> => {
   const visible = await getMaintenanceForSubscribers(event.maintenance_id);
   if (!visible) return;
-  const monitorNames = visible.monitors.map((m) => `${m.monitor_name}(${m.monitor_impact})`).join(", ");
+  const monitorNames = formatMonitorNames(visible.monitors);
   await subscriberQueue.push(
-    maintenanceToVariables(event, monitorNames, statusMessage, updateIdSuffix, subjectPrefix, siteUrl),
+    maintenanceToVariables(event, monitorNames, statusMessage, updateIdSuffix, subjectPrefix, siteUrl, format),
   );
 };
 
@@ -169,6 +179,7 @@ export const CreateMaintenanceEventWithNotification = async (
         "created",
         "Maintenance Created",
         siteUrl,
+        maintenanceFormatOptions(siteData),
       );
     }
   } catch (err) {
@@ -574,6 +585,7 @@ export const UpdateMaintenanceEventStatus = async (id: number, status: string): 
         targetStatus === GC.COMPLETED ? "completed" : "cancelled",
         targetStatus === GC.COMPLETED ? "Maintenance Completed" : "Maintenance Cancelled",
         siteUrl,
+        maintenanceFormatOptions(siteData),
       );
     }
   } catch (err) {
@@ -615,7 +627,8 @@ const notifySubscribersOfUpdate = async (
     const visible = await getMaintenanceForSubscribers(event.maintenance_id);
     // The lists of ongoing and upcoming maintenances leave out an inactive one
     if (visible?.maintenance.status !== "ACTIVE") return;
-    const siteUrl = siteDataToVariables(await GetAllSiteData()).site_url;
+    const siteData = await GetAllSiteData();
+    const siteUrl = siteDataToVariables(siteData).site_url;
     const subject = `Maintenance Update: ${visible.maintenance.title}`;
     await subscriberQueue.push(
       {
@@ -627,6 +640,18 @@ const notifySubscribersOfUpdate = async (
         cta_text: "View Maintenance Details",
         event_type: "maintenances",
         is_maintenance: true,
+        ...maintenanceDetailsToVariables(
+          {
+            title: visible.maintenance.title,
+            description: visible.maintenance.description,
+            start_date_time: event.start_date_time,
+            end_date_time: event.end_date_time,
+          },
+          formatMonitorNames(visible.monitors),
+          maintenanceFormatOptions(siteData),
+        ),
+        is_maintenance_update: true,
+        maintenance_update_text: update.message,
       },
       { deduplication: { id: `subscriber-maintenances-update-${update.id}` } },
     );
@@ -773,6 +798,7 @@ export const UpdateMaintenanceEventStatuses = async (): Promise<void> => {
     siteData.globalMaintenanceNotificationSettings || seedSiteData.globalMaintenanceNotificationSettings;
 
   const reminderBufferSeconds = notificationSettings.reminder_buffer_hours * 3600;
+  const format = maintenanceFormatOptions(siteData);
   try {
     // 1. Mark SCHEDULED events starting within the reminder buffer as READY
     const scheduledEvents = await db.getScheduledEventsStartingSoon(currentTimestamp, reminderBufferSeconds);
@@ -790,6 +816,7 @@ export const UpdateMaintenanceEventStatuses = async (): Promise<void> => {
           "starting_soon",
           "Maintenance Starting Soon",
           siteUrl,
+          { ...format, now: currentTimestamp },
         );
       }
     }
@@ -806,6 +833,7 @@ export const UpdateMaintenanceEventStatuses = async (): Promise<void> => {
           "ongoing",
           "Maintenance In Progress",
           siteUrl,
+          format,
         );
       }
     }
@@ -822,6 +850,7 @@ export const UpdateMaintenanceEventStatuses = async (): Promise<void> => {
           "ongoing",
           "Maintenance In Progress",
           siteUrl,
+          format,
         );
       }
     }
@@ -838,6 +867,7 @@ export const UpdateMaintenanceEventStatuses = async (): Promise<void> => {
           "completed",
           "Maintenance Completed",
           siteUrl,
+          format,
         );
       }
     }
