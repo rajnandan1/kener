@@ -67,6 +67,8 @@ describe("SqlCall", () => {
     ["is empty", ""],
     ["has only spaces", "   "],
     ["has text that is not a URL", "hidden-password at db.example.com"],
+    ["has a host and port with no scheme", "localhost:5432"],
+    ["has a user and password with no scheme", "monitor:hidden-password@db.example.com:5432/app"],
   ])("is DOWN and makes no connection when the variable %s", async (_case, value) => {
     vi.stubEnv("KENER_VAR_DB_URL", value);
 

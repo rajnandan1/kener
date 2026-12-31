@@ -28,9 +28,10 @@ class SqlCall {
       }
     }
     // Knex reads text that is not a URL as a file name and connects to its default server. An unset variable, an empty
-    // one and a wrong value all give such text. The message takes the name from the stored string, never a value.
+    // one and a wrong value all give such text. localhost:5432 parses as a URL with no server, so "://" is needed too.
+    // The message takes the name from the stored string, never a value.
     const reference = /^\$(\w+)/.exec(String(this.monitor.type_data.connectionString));
-    if (reference && !URL.canParse(connection)) {
+    if (reference && !(connection.includes("://") && URL.canParse(connection))) {
       return {
         status: GC.DOWN,
         latency: null,

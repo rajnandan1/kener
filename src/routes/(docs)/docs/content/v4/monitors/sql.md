@@ -31,7 +31,7 @@ Set:
 | `timeout`          | `number`     | `5000`     | Required                                                                |
 
 > [!IMPORTANT]
-> The monitor form accepts a connection string that starts with `postgresql://`, `mysql://`, or a [`$NAME` reference](#connection-string-reference).
+> The monitor form accepts a connection string that starts with `postgresql://`, `postgres://`, `mysql://`, or a [`$NAME` reference](#connection-string-reference).
 
 A save that creates or clones an SQL monitor with another `dbType`, or changes to one, returns `400`. A monitor that an older version saved with another `dbType` can still be paused, hidden, and renamed.
 
@@ -53,9 +53,9 @@ A save that creates or clones an SQL monitor with another `dbType`, or changes t
 
 ## Connection string from a variable {#connection-string-reference}
 
-The whole connection string can be a reference. For `$DATABASE_URL`, set `KENER_VAR_DATABASE_URL` to the full `postgresql://` or `mysql://` string.
+The whole connection string can be a reference. For `$DATABASE_URL`, set `KENER_VAR_DATABASE_URL` to the full `postgresql://`, `postgres://`, or `mysql://` string.
 
-If the string starts with a reference, the text after replacement must be a URL. If the variable is not set, or the text is not a URL, the check is **DOWN** (`type: ERROR`). The error message names the variable. Kener opens no connection.
+If the string starts with a reference, the text after replacement must be a URL with `://`. If the variable is not set, or the text is not such a URL, the check is **DOWN** (`type: ERROR`). The error message names the variable. Kener opens no connection.
 
 ## Troubleshooting {#troubleshooting}
 
