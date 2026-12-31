@@ -84,8 +84,11 @@ export function IsSqlDbType(dbType: unknown): dbType is SqlDbType {
  * on, so that logins which worked with older mysql2 still work. A value that the URL already has wins.
  */
 export function MysqlURL(url: string): string {
-  if (url.includes("allowPublicKeyRetrieval=")) return url;
-  return `${url}${url.includes("?") ? "&" : "?"}allowPublicKeyRetrieval=true`;
+  // Null for text that is not a URL, and for a connection object that the API saved: both go to the driver as they are.
+  const parsed = URL.parse(url);
+  if (!parsed || parsed.searchParams.has("allowPublicKeyRetrieval")) return url;
+  parsed.searchParams.set("allowPublicKeyRetrieval", "true");
+  return parsed.href;
 }
 
 // Outbound HTTP proxy for API/Prometheus monitors (type_data.proxy). Node silently ignores a
