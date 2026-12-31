@@ -1,6 +1,6 @@
 import { GetRequiredSecrets, ReplaceAllOccurrences } from "../tool.js";
 import Mustache from "mustache";
-import striptags from "striptags";
+import { load } from "cheerio/slim";
 import { Resend, type CreateEmailOptions } from "resend";
 import type { SMTPConfiguration } from "./types.js";
 import getSMTPTransport from "./smtps.js";
@@ -9,6 +9,17 @@ import { IsEmailSetup, IsResendSetup } from "../controllers/emailController.js";
 import mdToHTML from "../../marked.js";
 
 const markdownVariables = ["update_text", "maintenance_description", "maintenance_update_text"];
+
+function htmlToText(html: string): string {
+  const $ = load(html);
+  $("title, style, script").remove();
+  $("br, p, div, li, td, th, h1, h2, h3, h4, h5, h6, pre, blockquote").before("\n").after("\n");
+  const lines = $.root().text().split("\n");
+  return lines
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+}
 
 export default async function send(
   emailBody: string,
@@ -45,7 +56,7 @@ export default async function send(
 
   const subject = renderText(emailSubject);
   const htmlBody = Mustache.render(emailBody, htmlVariables);
-  const textBody = emailTextBody ? renderText(emailTextBody) : striptags(htmlBody);
+  const textBody = emailTextBody ? renderText(emailTextBody) : htmlToText(htmlBody);
 
   try {
     let isEmailSetupDone = IsEmailSetup();
