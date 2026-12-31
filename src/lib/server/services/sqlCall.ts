@@ -1,6 +1,6 @@
 import Knex, { type Knex as KnexType } from "knex";
 import GC from "../../global-constants.js";
-import { IsSqlDbType, SQL_DB_TYPE_RULE } from "../../anywhere.js";
+import { IsSqlDbType, MysqlURL, SQL_DB_TYPE_RULE } from "../../anywhere.js";
 import { GetRequiredSecrets, ReplaceAllOccurrences } from "../tool.js";
 import { performance } from "node:perf_hooks";
 import type { SqlMonitor, MonitoringResult } from "../types/monitor.js";
@@ -37,7 +37,7 @@ class SqlCall {
       // Create database configuration
       const config = {
         client: client,
-        connection: connection,
+        connection: client === "mysql2" ? MysqlURL(connection) : connection,
         pool: { min: 0, max: 1 },
         acquireConnectionTimeout: timeout,
       };
