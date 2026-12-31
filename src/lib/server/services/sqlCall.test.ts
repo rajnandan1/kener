@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { knex } = vi.hoisted(() => ({
   knex: vi.fn((_config: Record<string, unknown>) => ({ raw: async () => [], destroy: async () => {} })),
@@ -17,6 +17,10 @@ const run = (dbType: unknown, connectionString = "postgresql://u:p@db.example.co
 
 beforeEach(() => {
   knex.mockClear();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("SqlCall", () => {
@@ -48,6 +52,55 @@ describe("SqlCall", () => {
 
     expect(result).toMatchObject({ status: "DOWN", type: "TIMEOUT" });
     expect(result.latency).toBeGreaterThan(0);
+  });
+
+  it.each([
+    ["$DB_URL", "KENER_VAR_DB_URL"],
+    ["$KENER_VAR_DB_URL/app", "KENER_VAR_DB_URL"],
+  ])("is DOWN for %s while its variable is not set, and makes no connection", async (connectionString, variable) => {
+    const result = await run("pg", connectionString);
+
+    expect(result).toEqual({
+      status: "DOWN",
+      latency: null,
+      type: "ERROR",
+      error_message: `The connection string starts with ${connectionString.split("/")[0]}, but the environment variable ${variable} is not set`,
+    });
+    expect(knex).not.toHaveBeenCalled();
+  });
+
+  it("treats an empty variable as not set", async () => {
+    vi.stubEnv("KENER_VAR_DB_URL", "");
+
+    expect(await run("pg", "$DB_URL")).toMatchObject({ status: "DOWN", type: "ERROR" });
+    expect(knex).not.toHaveBeenCalled();
+  });
+
+  it("names the reference and no value when another part of the string is replaced", async () => {
+    vi.stubEnv("KENER_VAR_DB", "value-that-must-stay-hidden");
+
+    const { error_message } = await run("pg", "$DB_URL?password=$DB");
+
+    expect(error_message).toContain("KENER_VAR_DB_URL");
+    expect(error_message).not.toContain("value-that-must-stay-hidden");
+    expect(knex).not.toHaveBeenCalled();
+  });
+
+  it("connects with the value of a set reference", async () => {
+    vi.stubEnv("KENER_VAR_DB_URL", "postgresql://u:p@db.example.com:5432/x");
+
+    expect(await run("pg", "$DB_URL")).toMatchObject({ status: "UP" });
+    expect(knex.mock.calls[0][0]).toMatchObject({ connection: "postgresql://u:p@db.example.com:5432/x" });
+  });
+
+  it.each([
+    "postgres://u:p@db.example.com/x",
+    "host=db.example.com dbname=x",
+    "./data/app.db",
+    "postgresql://u:$NOT_SET@db.example.com/x",
+  ])("passes %s to the driver as it is", async (connectionString) => {
+    expect(await run("pg", connectionString)).toMatchObject({ status: "UP" });
+    expect(knex.mock.calls[0][0]).toMatchObject({ connection: connectionString });
   });
 
   it.each(["pg", "mysql2"])("runs the query with the %s driver", async (dbType) => {

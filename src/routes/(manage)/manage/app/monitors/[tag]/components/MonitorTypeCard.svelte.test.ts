@@ -128,6 +128,16 @@ describe("SQL database type", () => {
     return { screen, typeData, trigger, save };
   };
 
+  it("saves a connection string that is changed to a reference", async () => {
+    const { screen, save } = await sqlCard("pg");
+    const input = screen.container.querySelector<HTMLInputElement>("#sql-connection")!;
+
+    await type(input, "not a connection string");
+    await expect.element(save).toBeDisabled();
+    await type(input, "$DATABASE_URL");
+    await expect.element(save).toBeEnabled();
+  });
+
   it("names a saved type that Kener does not support, and saves after a supported one is selected", async () => {
     const { screen, typeData, trigger, save } = await sqlCard("mssql");
 

@@ -1,7 +1,7 @@
 import Knex, { type Knex as KnexType } from "knex";
 import GC from "../../global-constants.js";
 import { IsSqlDbType, SQL_DB_TYPE_RULE } from "../../anywhere.js";
-import { GetRequiredSecrets, ReplaceAllOccurrences } from "../tool.js";
+import { GetRequiredSecrets, ReplaceAllOccurrences, SecretEnvName } from "../tool.js";
 import { performance } from "node:perf_hooks";
 import type { SqlMonitor, MonitoringResult } from "../types/monitor.js";
 
@@ -26,6 +26,17 @@ class SqlCall {
       if (secret.replace !== undefined) {
         connection = ReplaceAllOccurrences(connection, secret.find, secret.replace);
       }
+    }
+    // The driver reads an unreplaced reference as a file name and connects to its default server. The test is on the
+    // stored string, so the message cannot quote a part of a variable's value.
+    const reference = /^\$(\w+)/.exec(String(this.monitor.type_data.connectionString));
+    if (reference && !this.envSecrets.some((secret) => secret.find === reference[0] && secret.replace)) {
+      return {
+        status: GC.DOWN,
+        latency: null,
+        type: GC.ERROR,
+        error_message: `The connection string starts with ${reference[0]}, but the environment variable ${SecretEnvName(reference[1])} is not set`,
+      };
     }
     let query = this.monitor.type_data.query;
     let timeout = this.monitor.type_data.timeout || 5000;
