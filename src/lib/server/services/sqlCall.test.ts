@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const { knex } = vi.hoisted(() => ({
   knex: vi.fn((_config: Record<string, unknown>) => ({ raw: async () => [], destroy: async () => {} })),
@@ -17,6 +17,10 @@ const run = (dbType: unknown, connectionString: unknown = "postgresql://u:p@db.e
 
 beforeEach(() => {
   knex.mockClear();
+});
+
+afterEach(() => {
+  vi.unstubAllEnvs();
 });
 
 describe("SqlCall", () => {
@@ -48,6 +52,60 @@ describe("SqlCall", () => {
 
     expect(result).toMatchObject({ status: "DOWN", type: "TIMEOUT" });
     expect(result.latency).toBeGreaterThan(0);
+  });
+
+  const badReference = (reference: string) => ({
+    status: "DOWN",
+    latency: null,
+    type: "ERROR",
+    error_message: `The connection string starts with ${reference}, but the environment variable KENER_VAR_DB_URL is not set or does not contain a connection URL`,
+  });
+
+  // The exact message also shows that it does not quote the value.
+  it.each([
+    ["is not set", undefined],
+    ["is empty", ""],
+    ["has only spaces", "   "],
+    ["has text that is not a URL", "hidden-password at db.example.com"],
+    ["has a host and port with no scheme", "localhost:5432"],
+    ["has a user and password with no scheme", "monitor:hidden-password@db.example.com:5432/app"],
+  ])("is DOWN and makes no connection when the variable %s", async (_case, value) => {
+    vi.stubEnv("KENER_VAR_DB_URL", value);
+
+    expect(await run("pg", "$DB_URL")).toEqual(badReference("$DB_URL"));
+    expect(knex).not.toHaveBeenCalled();
+  });
+
+  it("is DOWN for a KENER_VAR_ reference with a suffix while its variable is not set", async () => {
+    expect(await run("pg", "$KENER_VAR_DB_URL/app")).toEqual(badReference("$KENER_VAR_DB_URL"));
+    expect(knex).not.toHaveBeenCalled();
+  });
+
+  it("names the reference and no value when another part of the string is replaced", async () => {
+    vi.stubEnv("KENER_VAR_DB", "value-that-must-stay-hidden");
+
+    expect(await run("pg", "$DB_URL?password=$DB")).toEqual(badReference("$DB_URL"));
+    expect(knex).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["pg", "postgresql://u:p@db.example.com:5432/x", "postgresql://u:p@db.example.com:5432/x"],
+    ["mysql2", "mysql://u:p@db.example.com/x", "mysql://u:p@db.example.com/x?allowPublicKeyRetrieval=true"],
+  ])("connects the %s driver with the value of a set reference", async (dbType, value, used) => {
+    vi.stubEnv("KENER_VAR_DB_URL", value);
+
+    expect(await run(dbType, "$DB_URL")).toMatchObject({ status: "UP" });
+    expect(knex.mock.calls[0][0]).toMatchObject({ connection: used });
+  });
+
+  it.each([
+    "postgres://u:p@db.example.com/x",
+    "host=db.example.com dbname=x",
+    "./data/app.db",
+    "postgresql://u:$NOT_SET@db.example.com/x",
+  ])("passes %s to the driver as it is", async (connectionString) => {
+    expect(await run("pg", connectionString)).toMatchObject({ status: "UP" });
+    expect(knex.mock.calls[0][0]).toMatchObject({ connection: connectionString });
   });
 
   it.each(["pg", "mysql2"])("runs the query with the %s driver", async (dbType) => {

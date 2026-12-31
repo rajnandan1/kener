@@ -7,11 +7,12 @@ Docker monitors read a container's state from the [Docker Engine API](https://do
 
 ## Minimum setup {#minimum-setup}
 
-1. Create a monitor with the type **Docker Container**.
-2. Check the connection type and the socket path or daemon address. They start on [`DOCKER_HOST`](#default-connection) when it is set.
-3. Enter the container name, or click **Browse** to pick one from the daemon.
-4. Click **Save**. Test Monitor runs against the saved settings.
-5. Click **Test Monitor**.
+1. Open **Manage → Monitors**, click **New Monitor**, and enter a tag and a name in **General Settings**.
+2. In **Configuration**, select the type **Docker Container**.
+3. Check the connection type and the socket path or daemon address. They start on [`DOCKER_HOST`](#default-connection) when it is set.
+4. Enter the container name, or click **Browse** to pick one from the daemon.
+5. Click **Test Monitor** to check the settings.
+6. Click **Create Monitor** in **General Settings**.
 
 Kener talks to the daemon from the machine it runs on. If Kener itself runs in a container, mount the socket:
 
@@ -121,7 +122,7 @@ Latency is the round-trip time of the Docker API call, so the latency chart show
 
 ## Verify {#verify}
 
-Save the monitor, then click **Test Monitor**. A healthy container returns `UP` with the API round-trip time. A stopped one returns `DOWN` with the container state and exit code.
+Click **Test Monitor**. On a new monitor, the test uses the values in the form. On a saved monitor, it uses the saved settings, so click **Save Monitor Type Settings** first. A healthy container returns `UP` with the API round-trip time. A stopped one returns `DOWN` with the container state and exit code.
 
 ## Troubleshooting {#troubleshooting}
 

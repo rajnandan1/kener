@@ -258,7 +258,9 @@ const ValidateIpAddress = function (input: string): "IP4" | "IP6" | "DOMAIN" | "
 };
 
 function IsValidHost(domain: string): boolean {
-  const regex = /^[a-zA-Z0-9]+([\-\.]{1}[a-zA-Z0-9]+)*\.[a-zA-Z]{2,}$/;
+  // Labels can hold hyphens in a row, and a Punycode top-level label starts with xn--. Each repeat starts with a
+  // separator, so the pattern matches a text in one way only and cannot backtrack for long.
+  const regex = /^[a-z0-9]+((-+|\.)[a-z0-9]+)*\.([a-z]{2,}|xn--[a-z0-9]+(-+[a-z0-9]+)*)$/i;
   return regex.test(domain);
 }
 function IsValidNameServer(nameServer: string): boolean {

@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 import type { EventDisplaySettings } from "$lib/types/site";
 import {
   IsValidDnsResolver,
+  IsValidHost,
   ParseLatency,
   ResolveSslExpiresAtMs,
   GetSslSecurityState,
@@ -12,6 +13,46 @@ import {
   ResolveMonitorValueDisplay,
   FormatMonitorValue,
 } from "./clientTools";
+
+describe("IsValidHost", () => {
+  it.each([
+    "example.com",
+    "my-site.example.org",
+    "xn--bcher-kva.de",
+    "my--host.example.com",
+    "example.xn--p1ai",
+    "EXAMPLE.XN--P1AI",
+  ])("accepts %s", (host) => {
+    expect(IsValidHost(host)).toBe(true);
+  });
+
+  it.each([
+    "",
+    "localhost",
+    "-bad.com",
+    "bad-.com",
+    "example.-com",
+    "example.com-",
+    "a..com",
+    ".example.com",
+    "example.com.",
+    "example.123",
+    "192.0.2.1",
+    "example.c-m",
+    "example.xn--",
+    "example.xn--p1ai-",
+  ])("refuses %j", (host) => {
+    expect(IsValidHost(host)).toBe(false);
+  });
+
+  // A pattern that can backtrack takes seconds on this text
+  it("answers a long text that does not match at once", () => {
+    const start = performance.now();
+    expect(IsValidHost("a-".repeat(50_000) + "!")).toBe(false);
+    expect(IsValidHost("a.".repeat(50_000) + "!")).toBe(false);
+    expect(performance.now() - start).toBeLessThan(500);
+  });
+});
 
 describe("IsValidDnsResolver", () => {
   it("accepts valid IPv4, IPv6, and hostnames", () => {

@@ -1,7 +1,7 @@
 import Knex, { type Knex as KnexType } from "knex";
 import GC from "../../global-constants.js";
 import { IsSqlDbType, MysqlURL, SQL_DB_TYPE_RULE } from "../../anywhere.js";
-import { GetRequiredSecrets, ReplaceAllOccurrences } from "../tool.js";
+import { GetRequiredSecrets, ReplaceAllOccurrences, SecretEnvName } from "../tool.js";
 import { performance } from "node:perf_hooks";
 import type { SqlMonitor, MonitoringResult } from "../types/monitor.js";
 
@@ -26,6 +26,18 @@ class SqlCall {
       if (secret.replace !== undefined) {
         connection = ReplaceAllOccurrences(connection, secret.find, secret.replace);
       }
+    }
+    // Knex reads text that is not a URL as a file name and connects to its default server. An unset variable, an empty
+    // one and a wrong value all give such text. localhost:5432 parses as a URL with no server, so "://" is needed too.
+    // The message takes the name from the stored string, never a value.
+    const reference = /^\$(\w+)/.exec(String(this.monitor.type_data.connectionString));
+    if (reference && !(connection.includes("://") && URL.canParse(connection))) {
+      return {
+        status: GC.DOWN,
+        latency: null,
+        type: GC.ERROR,
+        error_message: `The connection string starts with ${reference[0]}, but the environment variable ${SecretEnvName(reference[1])} is not set or does not contain a connection URL`,
+      };
     }
     let query = this.monitor.type_data.query;
     let timeout = this.monitor.type_data.timeout || 5000;

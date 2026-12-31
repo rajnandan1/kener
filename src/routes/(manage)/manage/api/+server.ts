@@ -62,6 +62,7 @@ import {
 } from "$lib/server/controllers/controller.js";
 
 import { ListDockerContainers } from "$lib/server/controllers/dockerController.js";
+import { RestoreMonitorSecrets, ValidateTypeDataProxy } from "$lib/server/controllers/monitorsController.js";
 import { StoredSecretError } from "$lib/server/storedSecrets.js";
 import { SqlDbTypeError } from "$lib/server/db/repositories/monitors.js";
 import { GetNowTimestampUTC } from "$lib/server/tool.js";
@@ -415,21 +416,68 @@ export async function POST({ request, cookies }) {
         throw new Error("Unsupported trigger type for testing");
       }
     } else if (action == "testMonitor") {
-      let monitorID = data.monitor_id;
-      let monitors = await GetMonitorsParsed({ id: monitorID });
-      let monitor = monitors[0];
-      if (monitor.monitor_type === "NONE") {
-        throw new Error("Tests can't be run on monitor type NONE");
+      let monitorReducedType: MonitorWithType;
+      let settingsJson: Parameters<typeof ResolveMonitorValueDisplay>[0];
+      if (data.monitor_id) {
+        let monitors = await GetMonitorsParsed({ id: data.monitor_id });
+        let monitor = monitors[0];
+        if (!monitor) {
+          throw new Error("Monitor not found");
+        }
+        if (monitor.monitor_type === "NONE") {
+          throw new Error("Tests can't be run on monitor type NONE");
+        }
+        monitorReducedType = {
+          tag: monitor.tag,
+          monitor_type: monitor.monitor_type,
+          type_data: monitor.type_data,
+          cron: monitor.cron ? monitor.cron : undefined,
+        };
+        // The test runs the saved configuration, so its value display comes from there, not from the form
+        settingsJson = monitor.monitor_settings_json;
+      } else {
+        if (!data.monitor_type || data.monitor_type === "NONE") {
+          throw new Error("Tests can't be run on monitor type NONE");
+        }
+        if (data.monitor_type === "HEARTBEAT") {
+          return json({ error: "Save the heartbeat monitor before testing it" }, { status: 400 });
+        }
+        if (data.type_data === null) {
+          return json({ error: "type_data must be a JSON object" }, { status: 400 });
+        }
+        let parsedTypeData: unknown = data.type_data ?? {};
+        if (typeof parsedTypeData === "string") {
+          try {
+            parsedTypeData = JSON.parse(parsedTypeData);
+          } catch {
+            return json({ error: "Invalid type_data JSON" }, { status: 400 });
+          }
+        }
+        if (!parsedTypeData || typeof parsedTypeData !== "object" || Array.isArray(parsedTypeData)) {
+          return json({ error: "type_data must be a JSON object" }, { status: 400 });
+        }
+        // The test runs what a save of this new monitor would store: no stored secret fills a mask, and a proxy that
+        // a save refuses is refused here
+        const typeData = RestoreMonitorSecrets(
+          { monitor_type: data.monitor_type, type_data: parsedTypeData as Record<string, unknown> },
+          undefined,
+        );
+        try {
+          ValidateTypeDataProxy({ type_data: JSON.stringify(typeData) });
+        } catch (err) {
+          return json({ error: err instanceof Error ? err.message : "Invalid proxy URL" }, { status: 400 });
+        }
+        monitorReducedType = {
+          // Not the client's tag, so a check cannot read the state of a saved monitor. The tag rule refuses this value.
+          tag: "(unsaved)",
+          monitor_type: data.monitor_type,
+          type_data: typeData,
+          cron: data.cron ? data.cron : undefined,
+        };
+        settingsJson = data.monitor_settings_json;
       }
-      const monitorReducedType: MonitorWithType = {
-        tag: monitor.tag,
-        monitor_type: monitor.monitor_type,
-        type_data: monitor.type_data,
-        cron: monitor.cron ? monitor.cron : undefined,
-      };
       const serviceClient = new Service(monitorReducedType);
-      // The test runs the saved configuration, so its value display comes from there, not from the form
-      const display = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
+      const display = ResolveMonitorValueDisplay(settingsJson);
       // A type with no check returns null, which must stay null
       const result = await serviceClient.execute();
       resp = result && { ...result, display };

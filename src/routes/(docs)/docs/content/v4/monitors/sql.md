@@ -31,7 +31,7 @@ Set:
 | `timeout`          | `number`     | `5000`     | Required                                                                |
 
 > [!IMPORTANT]
-> Current monitor form validation requires the connection string to start with `postgresql://` or `mysql://`.
+> The monitor form accepts a connection string that starts with `postgresql://`, `postgres://`, `mysql://`, or a [`$NAME` reference](#connection-string-reference).
 
 A save that creates or clones an SQL monitor with another `dbType`, or changes to one, returns `400`. A monitor that an older version saved with another `dbType` can still be paused, hidden, and renamed.
 
@@ -50,6 +50,12 @@ A save that creates or clones an SQL monitor with another `dbType`, or changes t
 ```
 
 `$DB_PASSWORD` reads the environment variable `KENER_VAR_DB_PASSWORD`. See [custom variables](/docs/v4/setup/environment-variables#custom-variables).
+
+## Connection string from a variable {#connection-string-reference}
+
+The whole connection string can be a reference. For `$DATABASE_URL`, set `KENER_VAR_DATABASE_URL` to the full `postgresql://`, `postgres://`, or `mysql://` string.
+
+If the string starts with a reference, the text after replacement must be a URL with `://`. If the variable is not set, or the text is not such a URL, the check is **DOWN** (`type: ERROR`). The error message names the variable. Kener opens no connection.
 
 ## Troubleshooting {#troubleshooting}
 
