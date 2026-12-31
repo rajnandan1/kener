@@ -150,6 +150,7 @@ describe("generate_template seed", () => {
   });
 
   it("keeps an edited maintenance_update when it runs again", async () => {
+    await seed(knex);
     await knex("general_email_templates")
       .where({ template_id: "maintenance_update" })
       .update({ template_subject: "Maintenance : {{maintenance_title}}" });
@@ -227,6 +228,7 @@ describe("generate_template seed on an instance that edited subscription_update"
 
 describe("default maintenance_update template", () => {
   it("renders the same mail as subscription_update for a maintenance", async () => {
+    await seed(knex);
     const maintenanceRow = await knex("general_email_templates").where({ template_id: "maintenance_update" }).first();
     const subscriptionRow = await knex("general_email_templates").where({ template_id: "subscription_update" }).first();
 
@@ -313,6 +315,7 @@ describe("default maintenance_update template", () => {
           frenchEventLines[suffix],
         ]);
         expect(mail.text.includes("more minutes")).toBe(suffix === "update");
+        expect(mail.text.replaceAll("**", "")).toContain("Read only mode");
         expect(mail.text).toContain("Jan 15, 2026, 12:00:00 PM UTC");
         expect(mail.text).toContain("Jan 15, 2026, 1:00:00 PM UTC");
       }

@@ -113,7 +113,7 @@ The flags let a template change its look by what the mail is about, which Mustac
 
 ### maintenance_update {#maintenance-update-variables}
 
-Sent to subscribers for each maintenance event enabled in [Maintenance notification settings](/docs/v4/setup/site-configuration#maintenance-notification-settings), and for each new [update](/docs/v4/maintenances/events#event-updates) on a maintenance event. When Kener creates this template, on a new install or on the upgrade that adds it, it copies the subject, HTML body and text body of `subscription_update` as you edited them, so maintenance mails look as they did before. Without a `subscription_update` row, it uses the default content, which renders the same mail as the default `subscription_update`, with the `{{{update_text}}}` body. Later changes to `subscription_update` do not reach `maintenance_update`.
+Sent to subscribers for each maintenance event enabled in [Maintenance notification settings](/docs/v4/setup/site-configuration#maintenance-notification-settings), and for each new [update](/docs/v4/maintenances/events#event-updates) on an event of an active maintenance. When Kener creates this template, on a new install or on the upgrade that adds it, it copies the subject, HTML body and text body of `subscription_update` as you edited them, so maintenance mails look as they did before. Without a `subscription_update` row, it uses the default content, which renders the same mail as the default `subscription_update`, with the `{{{update_text}}}` body. Later changes to `subscription_update` do not reach `maintenance_update`.
 
 It gets every `subscription_update` variable above (`{{#is_maintenance}}` is always true), plus:
 
@@ -206,6 +206,8 @@ La maintenance {{maintenance_title}} est annulée.
 Nouvelles de la maintenance {{maintenance_title}} :
 {{maintenance_update_text}}
 {{/is_maintenance_update}}
+
+{{maintenance_description}}
 
 Services concernés : {{maintenance_monitors}}
 Début : {{maintenance_start}}
