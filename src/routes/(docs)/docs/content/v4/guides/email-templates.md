@@ -125,7 +125,7 @@ It gets every `subscription_update` variable above (`{{#is_maintenance}}` is alw
 | `{{maintenance_start}}`             | Start time in the notification timezone and the site's default language, followed by the timezone name and, except for `UTC`, its UTC offset at that time, e.g. `(UTC+2)` |
 | `{{maintenance_end}}`               | End time, same format                                                                                                                                                     |
 | `{{maintenance_timezone}}`          | IANA timezone of the times, `UTC` by default                                                                                                                              |
-| `{{maintenance_starts_in_minutes}}` | Reminder only: whole minutes left before the start                                                                                                                        |
+| `{{maintenance_starts_in_minutes}}` | Reminder only: whole minutes left before the start. Test `{{#is_maintenance_reminder}}`, not this number: a section treats `0` as false                                   |
 | `{{maintenance_update_text}}`       | Update only: the text of the update. Markdown, like `update_text`: write `{{{maintenance_update_text}}}` in the HTML body                                                 |
 | `{{#is_maintenance_created}}`       | True when the maintenance event is created                                                                                                                                |
 | `{{#is_maintenance_reminder}}`      | True for the reminder sent before the start                                                                                                                               |
@@ -184,7 +184,38 @@ The subject is stored in a column of at most 255 characters, too few for a secti
 </html>
 ```
 
-With the timezone `Europe/Paris` and the default language `fr`, `{{maintenance_start}}` reads like `15 janv. 2026, 13:00:00 Europe/Paris (UTC+1)`. Replace **Text Body** too, for example with `{{maintenance_title}} : {{maintenance_start}} - {{maintenance_end}} {{maintenance_update_text}}`, where the Markdown stays as written, or leave it empty to send the text of the HTML body.
+**Text Body**:
+
+```text
+{{#is_maintenance_created}}
+Une maintenance est planifiée : {{maintenance_title}}.
+{{/is_maintenance_created}}
+{{#is_maintenance_reminder}}
+La maintenance {{maintenance_title}} commence dans {{maintenance_starts_in_minutes}} minutes.
+{{/is_maintenance_reminder}}
+{{#is_maintenance_started}}
+La maintenance {{maintenance_title}} a commencé.
+{{/is_maintenance_started}}
+{{#is_maintenance_completed}}
+La maintenance {{maintenance_title}} est terminée.
+{{/is_maintenance_completed}}
+{{#is_maintenance_cancelled}}
+La maintenance {{maintenance_title}} est annulée.
+{{/is_maintenance_cancelled}}
+{{#is_maintenance_update}}
+Nouvelles de la maintenance {{maintenance_title}} :
+{{maintenance_update_text}}
+{{/is_maintenance_update}}
+
+Services concernés : {{maintenance_monitors}}
+Début : {{maintenance_start}}
+Fin : {{maintenance_end}}
+{{cta_url}}
+```
+
+Replace **Text Body** too: the default one sends the English `update_text`. When it is empty, Kener sends the text of the HTML body.
+
+With the timezone `Europe/Paris` and the default language `fr`, `{{maintenance_start}}` reads like `15 janv. 2026, 13:00:00 Europe/Paris (UTC+1)`.
 
 ## Best practices {#best-practices}
 

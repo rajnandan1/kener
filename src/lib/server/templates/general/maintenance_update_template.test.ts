@@ -97,6 +97,16 @@ const emailTemplatesDoc = readFileSync(
 );
 const frenchSubject =
   emailTemplatesDoc.match(/Example in French[^\n]*\*\*Subject\*\*:\n\n```text\n([^\n]+)\n```/)?.[1] ?? "";
+const frenchHtmlBody = emailTemplatesDoc.match(/\*\*HTML Body\*\*:\n\n```html\n([\s\S]+?)\n```/)?.[1] ?? "";
+const frenchTextBody = emailTemplatesDoc.match(/\*\*Text Body\*\*:\n\n```text\n([\s\S]+?)\n```/)?.[1] ?? "";
+const frenchEventLines: Record<string, string> = {
+  created: "Une maintenance est planifiée : Database <upgrade>.",
+  starting_soon: "La maintenance Database <upgrade> commence dans 60 minutes.",
+  ongoing: "La maintenance Database <upgrade> a commencé.",
+  completed: "La maintenance Database <upgrade> est terminée.",
+  cancelled: "La maintenance Database <upgrade> est annulée.",
+  update: "Nouvelles de la maintenance Database <upgrade> :",
+};
 
 beforeEach(() => {
   sendMail.mockReset();
@@ -283,6 +293,31 @@ describe("default maintenance_update template", () => {
 
     expect(mail.subject).toBe(expected);
   });
+
+  it.each(Object.keys(frenchEventLines))(
+    "names the event in the documented French text body, and in the text of the HTML body, for %s",
+    async (suffix) => {
+      expect(frenchHtmlBody).not.toBe("");
+      expect(frenchTextBody).not.toBe("");
+      const variables =
+        suffix === "update" ? updateVariables() : statusVariables(suffix, "Maintenance", event.start_date_time - 3600);
+
+      for (const template_text_body of [frenchTextBody, ""]) {
+        const mail = await sendWith(
+          { template_subject: frenchSubject, template_html_body: frenchHtmlBody, template_text_body },
+          variables,
+        );
+        const lines = mail.text.split("\n");
+
+        expect(lines.filter((line) => Object.values(frenchEventLines).includes(line))).toEqual([
+          frenchEventLines[suffix],
+        ]);
+        expect(mail.text.includes("more minutes")).toBe(suffix === "update");
+        expect(mail.text).toContain("Jan 15, 2026, 12:00:00 PM UTC");
+        expect(mail.text).toContain("Jan 15, 2026, 1:00:00 PM UTC");
+      }
+    },
+  );
 
   it("renders the documented French subject and body for an update", async () => {
     const template = {
