@@ -222,6 +222,29 @@ describe("new monitor", () => {
     expect(screen.getByText(reason).elements()).toHaveLength(0);
   });
 
+  const heartbeat = { degradedRemainingMinutes: 5, downRemainingMinutes: 10, secretString: "my-alertmanager-hb-01" };
+  const heartbeatReason = "You can test a heartbeat monitor after you create it.";
+
+  it.each([
+    ["an incomplete draft", "API", { url: "", timeout: 10000 }, reason],
+    ["an incomplete heartbeat draft", "HEARTBEAT", { ...heartbeat, downRemainingMinutes: 1 }, heartbeatReason],
+    ["a complete heartbeat draft", "HEARTBEAT", { ...heartbeat }, heartbeatReason],
+  ])("points the disabled Test button of %s at the reason", async (_case, monitor_type, settings, text) => {
+    const screen = await card(monitor_type, 0, settings);
+    const test = screen.getByRole("button", { name: "Test Monitor" });
+    await expect.element(test).toBeDisabled();
+
+    const id = test.element().getAttribute("aria-describedby");
+    expect(screen.container.querySelector(`[id="${id}"]`)?.textContent?.trim()).toBe(text);
+  });
+
+  it("gives an enabled Test button no description", async () => {
+    const screen = await card("API", 0, { url: "https://example.com", timeout: 10000 });
+    const test = screen.getByRole("button", { name: "Test Monitor" });
+    await expect.element(test).toBeEnabled();
+    expect(test.element().hasAttribute("aria-describedby")).toBe(false);
+  });
+
   // The test of a saved monitor runs the saved settings, not the form
   it("tests a saved monitor whatever the form holds", async () => {
     const screen = await card("API", 1, { url: "", timeout: 10000 });

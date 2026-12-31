@@ -272,7 +272,9 @@
             {...props}
             variant="secondary"
             disabled={!canTest}
-            aria-describedby={incompleteDraft ? "test-blocked" : undefined}
+            aria-describedby={incompleteDraft || (!monitor.id && monitor.monitor_type === "HEARTBEAT")
+              ? "test-blocked"
+              : undefined}
           >
             <PlayIcon class="size-4" />
             Test Monitor
@@ -381,7 +383,7 @@
     {:else}
       <p class="text-muted-foreground self-center text-right text-xs">
         {#if monitor.monitor_type === "HEARTBEAT"}
-          You can test a heartbeat monitor after you create it.
+          <span id="test-blocked">You can test a heartbeat monitor after you create it.</span>
         {:else if incompleteDraft}
           <span id="test-blocked">To test this monitor, complete these settings.</span>
         {/if}
