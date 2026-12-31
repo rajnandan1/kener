@@ -100,7 +100,11 @@ export function IsTypeSettingsValid(
     case "DNS": {
       const data = typeData as any;
       // A record name can have underscores, as _dmarc.example.com does; a host name cannot
-      if (!data.host || !IsValidHost(String(data.host).replaceAll("_", "a"))) return false;
+      // One final dot is the DNS root: example.com. is the same name
+      const recordName = String(data.host ?? "")
+        .replaceAll("_", "a")
+        .replace(/\.$/, "");
+      if (!IsValidHost(recordName)) return false;
       const nameServer = (data.nameServer || "").trim();
       const transport = data.transport || "UDP";
       if (transport === "TLS") {
@@ -157,6 +161,7 @@ export function IsTypeSettingsValid(
         data.connectionString !== stored.connectionString &&
         !startsWithReference(data.connectionString) &&
         !data.connectionString.startsWith("postgresql://") &&
+        !data.connectionString.startsWith("postgres://") &&
         !data.connectionString.startsWith("mysql://")
       )
         return false;
