@@ -9,7 +9,7 @@ import { SQL_DB_TYPE_RULE } from "$lib/anywhere";
 import type { SqlMonitor } from "../types/monitor";
 import SqlCall from "./sqlCall";
 
-const run = (dbType: unknown, connectionString = "postgresql://u:p@db.example.com:5432/x") =>
+const run = (dbType: unknown, connectionString: unknown = "postgresql://u:p@db.example.com:5432/x") =>
   new SqlCall({
     tag: "sql",
     type_data: { dbType, connectionString, query: "SELECT 1", timeout: 1000 },
@@ -54,5 +54,18 @@ describe("SqlCall", () => {
     expect(await run(dbType)).toMatchObject({ status: "UP" });
     expect(knex).toHaveBeenCalledOnce();
     expect(knex.mock.calls[0][0]).toMatchObject({ client: dbType });
+  });
+
+  it.each([
+    ["mysql2", "mysql://u:p@db/x", "mysql://u:p@db/x?allowPublicKeyRetrieval=true"],
+    ["mysql2", "mysql://u:p@db/x?charset=utf8mb4", "mysql://u:p@db/x?charset=utf8mb4&allowPublicKeyRetrieval=true"],
+    ["mysql2", "mysql://u:p@db/x?allowPublicKeyRetrieval=false", "mysql://u:p@db/x?allowPublicKeyRetrieval=false"],
+    ["mysql2", "mysql://u:p@db/x?%61llowPublicKeyRetrieval=false", "mysql://u:p@db/x?%61llowPublicKeyRetrieval=false"],
+    ["mysql2", "mysql://u:p%23%40@db/x#label", "mysql://u:p%23%40@db/x?allowPublicKeyRetrieval=true#label"],
+    ["mysql2", { host: "db", user: "u" }, { host: "db", user: "u" }],
+    ["pg", "postgresql://u:p@db/x", "postgresql://u:p@db/x"],
+  ])("connects the %s driver of %s with %s", async (dbType, saved, used) => {
+    await run(dbType, saved);
+    expect(knex.mock.calls[0][0]).toMatchObject({ connection: used });
   });
 });

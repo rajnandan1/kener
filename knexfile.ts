@@ -1,4 +1,5 @@
 import dotenv from "dotenv";
+import { MysqlURL } from "./src/lib/anywhere.ts";
 dotenv.config();
 
 const databaseURL = process.env.DATABASE_URL || "sqlite://./database/kener.sqlite.db";
@@ -100,7 +101,7 @@ if (databaseType === "sqlite") {
 } else if (databaseType === "mysql") {
   knexOb.client = "mysql2";
   knexOb.connection = {
-    uri: databaseURL,
+    uri: MysqlURL(databaseURL),
     enableKeepAlive: keepAliveEnabled,
     keepAliveInitialDelay: 10000,
   };
