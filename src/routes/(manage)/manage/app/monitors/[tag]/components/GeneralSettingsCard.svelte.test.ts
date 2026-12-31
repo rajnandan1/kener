@@ -40,6 +40,7 @@ describe("Create Monitor", () => {
     ["PROMETHEUS", { url: "$PROM_URL", query: "up" }],
     ["SQL", { dbType: "pg", connectionString: "$DATABASE_URL", query: "SELECT 1", timeout: 5000 }],
     ["DNS", { host: "_dmarc.example.com", lookupRecord: "TXT", values: ["v=DMARC1"] }],
+    ["DNS", { host: "xn--bcher-kva.de", lookupRecord: "A", values: ["192.0.2.1"] }],
   ])("is enabled for type %j with valid settings", async (monitor_type, typeData) => {
     const { button } = await card(monitor_type, typeData);
     await expect.element(button).toBeEnabled();
