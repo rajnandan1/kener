@@ -50,6 +50,8 @@ fly launch --copy-config --no-deploy --secret KENER_SECRET_KEY=$(openssl rand -h
 
 ## Add Postgres and Redis {#add-postgres-and-redis}
 
+Fly.io's Free plan can't create Redis databases. If you're on it, upgrade from the **Billing** page in the [dashboard](https://fly.io/dashboard) first.
+
 If you have more than one Fly.io organization, pick the same one you used for the app.
 
 1. Create a [Managed Postgres](https://docs.fly.io/postgres) database in the same region.
