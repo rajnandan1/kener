@@ -69,8 +69,10 @@ export function resolveMaintenanceTimezone(timezone: unknown): string {
 
 export function resolveMaintenanceLocale(locale: unknown): string {
   if (typeof locale !== "string" || locale === "") return "en-US";
+  // Kener names its Danish locale file dk, but the language tag that Intl knows is da.
+  const tag = locale === "dk" ? "da" : locale;
   try {
-    return Intl.DateTimeFormat.supportedLocalesOf([locale]).length > 0 ? locale : "en-US";
+    return Intl.DateTimeFormat.supportedLocalesOf([tag]).length > 0 ? tag : "en-US";
   } catch {
     return "en-US";
   }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readdirSync } from "node:fs";
 import Mustache from "mustache";
 import {
   alertToVariables,
@@ -7,6 +8,7 @@ import {
   maintenanceDetailsToVariables,
   maintenanceFormatOptions,
   maintenanceToVariables,
+  resolveMaintenanceLocale,
   siteDataToVariables,
 } from "./notification_utils.js";
 import type { SiteDataTransformed } from "../controllers/siteDataController.js";
@@ -377,8 +379,19 @@ describe("maintenance mail variables", () => {
     );
   });
 
-  it.each([undefined, "", "dk", "not_a_locale!"])("formats in en-US when the language %s is unknown", (locale) => {
+  it.each([undefined, "", "xx", "not_a_locale!"])("formats in en-US when the language %s is unknown", (locale) => {
     expect(formatMaintenanceTime(1768478400, "UTC", locale)).toBe("Jan 15, 2026, 12:00:00 PM UTC");
+  });
+
+  it("formats in Danish for the dk language code", () => {
+    expect(formatMaintenanceTime(1768478400, "UTC", "dk")).toBe("15. jan. 2026, 12.00.00 UTC");
+  });
+
+  it("knows the language of every locale file", () => {
+    const codes = readdirSync(new URL("../../locales", import.meta.url)).map((name) => name.replace(".json", ""));
+
+    expect(codes).toContain("dk");
+    expect(codes.filter((code) => resolveMaintenanceLocale(code) === "en-US")).toEqual([]);
   });
 
   it("reads the timezone and default language from site data", () => {
