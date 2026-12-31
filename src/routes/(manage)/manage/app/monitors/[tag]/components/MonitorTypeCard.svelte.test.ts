@@ -175,8 +175,8 @@ describe("SQL database type", () => {
 describe("new monitor", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  const card = async (monitor_type: string, id = 0) => {
-    const typeData = $state({});
+  const card = async (monitor_type: string, id = 0, settings: Record<string, unknown> = {}) => {
+    const typeData = $state(settings);
     return render(MonitorTypeCard, {
       monitor: { id, tag: "", monitor_type } as MonitorRecord,
       typeData,
@@ -197,10 +197,96 @@ describe("new monitor", () => {
     await expect.element(screen.getByText("You can test a heartbeat monitor after you create it.")).toBeVisible();
   });
 
+  const reason = "To test this monitor, complete these settings.";
+
+  // The card is mounted with these values, so they must not pass as values that the server already has
+  it.each([
+    ["API", { url: "", timeout: 10000 }],
+    ["API", { url: "not a url", timeout: 10000 }],
+    ["SQL", { dbType: "pg", connectionString: "host=db", query: "SELECT 1", timeout: 5000 }],
+    ["DOCKER", {}],
+  ])("cannot test a new %s monitor with the settings %j, and says why", async (monitor_type, settings) => {
+    const screen = await card(monitor_type, 0, settings);
+    await expect.element(screen.getByRole("button", { name: "Test Monitor" })).toBeDisabled();
+    await expect.element(screen.getByText(reason)).toBeVisible();
+  });
+
+  it("can test a new monitor once its settings are complete", async () => {
+    const screen = await card("API");
+    const test = screen.getByRole("button", { name: "Test Monitor" });
+    await expect.element(test).toBeDisabled();
+
+    await type(screen.container.querySelector<HTMLInputElement>("#api-url")!, "https://example.com");
+
+    await expect.element(test).toBeEnabled();
+    expect(screen.getByText(reason).elements()).toHaveLength(0);
+  });
+
+  // The test of a saved monitor runs the saved settings, not the form
+  it("tests a saved monitor whatever the form holds", async () => {
+    const screen = await card("API", 1, { url: "", timeout: 10000 });
+    await expect.element(screen.getByRole("button", { name: "Test Monitor" })).toBeEnabled();
+  });
+
+  // Each call to fetch waits until the test answers it
+  const heldFetch = () => {
+    const answers: Array<(result: object) => void> = [];
+    vi.stubGlobal(
+      "fetch",
+      () => new Promise<Response>((resolve) => answers.push((result) => resolve(Response.json(result)))),
+    );
+    return answers;
+  };
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 100));
+
+  it.each([
+    ["before", [0, 1]],
+    ["after", [1, 0]],
+  ])("shows the newest test when the older one answers %s it", async (_order, order) => {
+    const answers = heldFetch();
+    const screen = await card("API", 1);
+    const test = screen.getByRole("button", { name: "Test Monitor" });
+    await test.click();
+    await screen.getByRole("button", { name: "Close" }).click();
+    await test.click();
+    await vi.waitFor(() => expect(answers).toHaveLength(2));
+    const dialog = screen.getByRole("dialog");
+    const results = [
+      { status: "UP", latency: 3 },
+      { status: "DOWN", latency: 5 },
+    ];
+
+    answers[order[0]](results[order[0]]);
+    await settle();
+    // The older answer alone leaves the newer test running
+    if (order[0] === 0) await expect.element(dialog.getByText("Please wait")).toBeVisible();
+    answers[order[1]](results[order[1]]);
+    await settle();
+
+    await expect.element(dialog.getByText("DOWN")).toBeVisible();
+    expect(dialog.getByText("UP", { exact: true }).elements()).toHaveLength(0);
+  });
+
+  // The page keeps this card when it moves from a saved monitor to the new one
+  it("drops the answer for a monitor that the page left", async () => {
+    const answers = heldFetch();
+    const screen = await card("API", 1);
+    await screen.getByRole("button", { name: "Test Monitor" }).click();
+    await vi.waitFor(() => expect(answers).toHaveLength(1));
+
+    await screen.rerender({ monitor: { id: 0, tag: "", monitor_type: "API" } as MonitorRecord });
+    answers[0]({ status: "UP", latency: 3 });
+    await settle();
+
+    const dialog = screen.getByRole("dialog");
+    expect(dialog.getByText("Please wait").elements()).toHaveLength(0);
+    expect(dialog.getByText("UP", { exact: true }).elements()).toHaveLength(0);
+  });
+
   it("tests the form values, without a tag", async () => {
     const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ status: "UP", latency: 3 }));
     vi.stubGlobal("fetch", fetch);
-    const screen = await card("DOCKER");
+    const screen = await card("DOCKER", 0, { containerName: "web" });
     await screen.getByRole("button", { name: "Test Monitor" }).click();
     await expect.element(screen.getByRole("dialog").getByText("UP")).toBeVisible();
     const { data } = JSON.parse(String(fetch.mock.calls[0][1].body));

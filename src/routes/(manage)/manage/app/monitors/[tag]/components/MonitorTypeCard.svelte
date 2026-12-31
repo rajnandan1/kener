@@ -115,9 +115,15 @@
       connectionString: storedConnectionString
     })
   );
+  // A new monitor is tested only with settings that Create Monitor accepts, so this check takes no stored values.
+  // The test of a saved monitor runs its saved settings, whatever the form holds.
+  const incompleteDraft = $derived(!monitor.id && !IsTypeSettingsValid(monitor.monitor_type, typeData));
   // A new heartbeat monitor has no tag or secret on the server, so no signal can reach it yet.
   const canTest = $derived(
-    !!monitor.monitor_type && monitor.monitor_type !== "NONE" && (!!monitor.id || monitor.monitor_type !== "HEARTBEAT")
+    !!monitor.monitor_type &&
+      monitor.monitor_type !== "NONE" &&
+      !incompleteDraft &&
+      (!!monitor.id || monitor.monitor_type !== "HEARTBEAT")
   );
 
   async function saveTypeSettings() {
@@ -153,9 +159,16 @@
     return { error_message: message, status: "NO_DATA", latency: 0, type: "error" };
   }
 
+  // An older test can answer after a newer one started
+  let latestTest = 0;
+
   async function testMonitor() {
     if (!canTest) return;
 
+    const test = ++latestTest;
+    // The page keeps this card when it moves from a saved monitor to the new one
+    const tested = monitor;
+    const isCurrent = () => test === latestTest && tested === monitor;
     testingMonitor = true;
     testResult = null;
     try {
@@ -178,11 +191,12 @@
 
       const result = await response.json();
       // Every check result has a status. A refused request has only `error`, and a type with no check returns null.
-      testResult = result?.status ? result : failedTest(result?.error);
+      if (isCurrent()) testResult = result?.status ? result : failedTest(result?.error);
     } catch (e) {
-      testResult = failedTest();
+      if (isCurrent()) testResult = failedTest();
     } finally {
-      testingMonitor = false;
+      // A test of a monitor that the page left is over too
+      if (test === latestTest) testingMonitor = false;
     }
   }
 </script>
@@ -254,7 +268,12 @@
     >
       <Dialog.Trigger>
         {#snippet child({ props })}
-          <Button {...props} variant="secondary" disabled={!canTest}>
+          <Button
+            {...props}
+            variant="secondary"
+            disabled={!canTest}
+            aria-describedby={incompleteDraft ? "test-blocked" : undefined}
+          >
             <PlayIcon class="size-4" />
             Test Monitor
           </Button>
@@ -361,8 +380,12 @@
       </Button>
     {:else}
       <p class="text-muted-foreground self-center text-right text-xs">
-        {monitor.monitor_type === "HEARTBEAT" ? "You can test a heartbeat monitor after you create it. " : ""}To save
-        these settings, click Create Monitor in General Settings.
+        {#if monitor.monitor_type === "HEARTBEAT"}
+          You can test a heartbeat monitor after you create it.
+        {:else if incompleteDraft}
+          <span id="test-blocked">To test this monitor, complete these settings.</span>
+        {/if}
+        To save these settings, click Create Monitor in General Settings.
       </p>
     {/if}
   </Card.Footer>
