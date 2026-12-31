@@ -55,7 +55,7 @@ A save that creates or clones an SQL monitor with another `dbType`, or changes t
 
 The whole connection string can be a reference. For `$DATABASE_URL`, set `KENER_VAR_DATABASE_URL` to the full `postgresql://` or `mysql://` string.
 
-If the string starts with a reference and its variable is not set or is empty, the check is **DOWN** (`type: ERROR`). The error message names the variable to set. Kener opens no connection.
+If the string starts with a reference, the text after replacement must be a URL. If the variable is not set, or the text is not a URL, the check is **DOWN** (`type: ERROR`). The error message names the variable. Kener opens no connection.
 
 ## Troubleshooting {#troubleshooting}
 

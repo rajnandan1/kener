@@ -27,15 +27,15 @@ class SqlCall {
         connection = ReplaceAllOccurrences(connection, secret.find, secret.replace);
       }
     }
-    // The driver reads an unreplaced reference as a file name and connects to its default server. The test is on the
-    // stored string, so the message cannot quote a part of a variable's value.
+    // Knex reads text that is not a URL as a file name and connects to its default server. An unset variable, an empty
+    // one and a wrong value all give such text. The message takes the name from the stored string, never a value.
     const reference = /^\$(\w+)/.exec(String(this.monitor.type_data.connectionString));
-    if (reference && !this.envSecrets.some((secret) => secret.find === reference[0] && secret.replace)) {
+    if (reference && !URL.canParse(connection)) {
       return {
         status: GC.DOWN,
         latency: null,
         type: GC.ERROR,
-        error_message: `The connection string starts with ${reference[0]}, but the environment variable ${SecretEnvName(reference[1])} is not set`,
+        error_message: `The connection string starts with ${reference[0]}, but the environment variable ${SecretEnvName(reference[1])} is not set or does not contain a connection URL`,
       };
     }
     let query = this.monitor.type_data.query;
