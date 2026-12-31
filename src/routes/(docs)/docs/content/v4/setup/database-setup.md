@@ -103,7 +103,7 @@ DATABASE_URL=mysql://kener:password@localhost:3306/kener
 
 Without TLS, Kener asks a MySQL 8 server for its public key to encrypt the password. On a network that you do not trust, connect with TLS. To refuse logins that need this key, add `?allowPublicKeyRetrieval=false` to the URL. SQL monitors work the same way.
 
-With TLS (`{"verifyIdentity":true}`, URL-encoded). Kener checks the certificate and its host name:
+With TLS (`{"verifyIdentity":true}`, URL-encoded). Kener checks the certificate and its host name, so use a host name and not an IP address:
 
 ```env
 DATABASE_URL=mysql://user:pass@host:3306/kener?ssl=%7B%22verifyIdentity%22%3Atrue%7D
