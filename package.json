@@ -1,6 +1,6 @@
 {
   "name": "kener",
-  "version": "4.3.11",
+  "version": "4.4.1",
   "type": "module",
   "private": false,
   "license": "MIT",
@@ -171,7 +171,7 @@
     "mobile-detect": "^1.4.5",
     "mode-watcher": "^1.1.0",
     "mustache": "^4.2.0",
-    "mysql2": "^3.15.3",
+    "mysql2": "^3.27.0",
     "nanoid": "^5.1.6",
     "node-cache": "^5.1.2",
     "nodemailer": "^10.3.1",
@@ -184,7 +184,6 @@
     "resend": "^6.6.0",
     "rrule": "^2.8.1",
     "sharp": "^0.35.5",
-    "striptags": "^3.2.0",
     "style-to-object": "^1.0.14",
     "svelte-codemirror-editor": "^2.1.0",
     "vite-plugin-package-version": "^1.1.0"

@@ -5,6 +5,7 @@ vi.mock("./smtps.js", () => ({ default: () => ({ sendMail }) }));
 vi.mock("../controllers/emailController.js", () => ({ IsEmailSetup: () => true, IsResendSetup: () => false }));
 vi.mock("../controllers/commonController.js", () => ({ GetSMTPFromENV: () => ({ smtp_sender: "kener@example.com" }) }));
 
+import alertEmail from "../templates/email_alert_template";
 import forgotPassword from "../templates/general/forgot_password_template";
 import subscriptionUpdate from "../templates/general/subscription_update_template";
 import send from "./email_notification";
@@ -52,4 +53,29 @@ it("still escapes the other variables in the HTML part", async () => {
 
   expect(mail.html).toBe("<p>&lt;b&gt;R&amp;D&lt;&#x2F;b&gt;</p>");
   expect(mail.text).toBe("<b>R&D</b>");
+});
+
+it("makes readable text from the HTML part when the template has no text body", async () => {
+  const variables = {
+    alert_name: "Bob's R&D <api>",
+    alert_message: 'Latency > 200 & "rising"',
+    site_name: "Bob's site",
+  };
+
+  await send(alertEmail.email_body, alertEmail.email_subject, variables, ["ann@example.com"]);
+
+  const { text } = sendMail.mock.calls[0][0] as { text: string };
+  expect(text).toContain("Alert Bob's R&D <api> for");
+  expect(text).toContain('Latency > 200 & "rising"');
+  expect(text).not.toMatch(/&#?\w+;|font-family|<\/?(?:div|td|p)\b/);
+  expect(text).not.toMatch(/^\s|\n\s/);
+});
+
+it("starts a new line for each block of the HTML part", async () => {
+  const html = "Update:<p>{{{update_text}}}</p><table><tr><td>Status</td><td>Up</td></tr></table>";
+
+  await send(html, "s", { update_text: "Line one\nLine two\n\n- rack 4\n- rack 5" }, ["ann@example.com"]);
+
+  const { text } = sendMail.mock.calls[0][0] as { text: string };
+  expect(text).toBe("Update:\nLine one\nLine two\nrack 4\nrack 5\nStatus\nUp");
 });

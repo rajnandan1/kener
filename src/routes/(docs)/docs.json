@@ -238,6 +238,10 @@
                       "content": "v4/oidc"
                     },
                     {
+                      "title": "API Authentication",
+                      "content": "v4/api-reference/authentication"
+                    },
+                    {
                       "title": "Pages",
                       "content": "v4/pages"
                     },
@@ -330,6 +334,14 @@
                   "group": "v4.x",
                   "collapsible": false,
                   "pages": [
+                    {
+                      "title": "v4.4.1",
+                      "content": "v4/changelogs/v4.4.1"
+                    },
+                    {
+                      "title": "v4.4.0",
+                      "content": "v4/changelogs/v4.4.0"
+                    },
                     {
                       "title": "v4.3.11",
                       "content": "v4/changelogs/v4.3.11"

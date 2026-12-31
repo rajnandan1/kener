@@ -101,6 +101,14 @@ Run the server with `time_zone` set to UTC (for example `--default-time-zone=+00
 DATABASE_URL=mysql://kener:password@localhost:3306/kener
 ```
 
+Without TLS, Kener asks a MySQL 8 server for its public key to encrypt the password. On a network that you do not trust, connect with TLS. To refuse logins that need this key, add `?allowPublicKeyRetrieval=false` to the URL. SQL monitors work the same way.
+
+With TLS (`{"verifyIdentity":true}`, URL-encoded). Kener checks the certificate and its host name, so use a host name and not an IP address:
+
+```env
+DATABASE_URL=mysql://user:pass@host:3306/kener?ssl=%7B%22verifyIdentity%22%3Atrue%7D
+```
+
 ## Connection pool tuning {#connection-pool-tuning}
 
 For PostgreSQL and MySQL, Kener ships fail-fast, self-healing pool defaults: no permanently-idle connections, TCP keepalive on, and 15-second connection timeouts. This protects deployments on cloud networks (Railway, Docker Swarm overlays, Kubernetes) that silently drop idle TCP connections, which otherwise causes 500s after idle periods and can require a restart after a database outage.
