@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "vitest-browser-svelte";
 import type { MonitorRecord } from "$lib/server/types/db.js";
 import type { DockerConnectionDefaults } from "$lib/types/docker.js";
@@ -159,5 +159,54 @@ describe("SQL database type", () => {
     expect(trigger.textContent?.trim()).toBe(label);
     await expect.element(screen.getByText(`Connection String for ${label}`)).toBeVisible();
     await expect.element(save).toBeEnabled();
+  });
+});
+
+describe("new monitor", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const card = async (monitor_type: string, id = 0) => {
+    const typeData = $state({});
+    return render(MonitorTypeCard, {
+      monitor: { id, tag: "", monitor_type } as MonitorRecord,
+      typeData,
+      availableMonitors: [],
+      dockerDefaults: { connectionType: "socket", daemon: "/var/run/docker.sock" } as DockerConnectionDefaults,
+    });
+  };
+
+  it("has no Save button, and says where the create button is", async () => {
+    const screen = await card("DOCKER");
+    await expect.element(screen.getByText("click Create Monitor in General Settings")).toBeVisible();
+    expect(screen.getByRole("button", { name: "Save Monitor Type Settings" }).elements()).toHaveLength(0);
+  });
+
+  it("cannot test a heartbeat monitor before it is created", async () => {
+    const screen = await card("HEARTBEAT");
+    await expect.element(screen.getByRole("button", { name: "Test Monitor" })).toBeDisabled();
+    await expect.element(screen.getByText("You can test a heartbeat monitor after you create it.")).toBeVisible();
+  });
+
+  it("tests the form values, without a tag", async () => {
+    const fetch = vi.fn(async (_url: string, _init: RequestInit) => Response.json({ status: "UP", latency: 3 }));
+    vi.stubGlobal("fetch", fetch);
+    const screen = await card("DOCKER");
+    await screen.getByRole("button", { name: "Test Monitor" }).click();
+    await expect.element(screen.getByRole("dialog").getByText("UP")).toBeVisible();
+    const { data } = JSON.parse(String(fetch.mock.calls[0][1].body));
+    expect(data).toMatchObject({ monitor_type: "DOCKER", type_data: { checkType: "container" } });
+    expect(data).not.toHaveProperty("tag");
+    expect(data).not.toHaveProperty("monitor_id");
+  });
+
+  it.each([
+    [{ error: "Monitor not found" }, 500, "Monitor not found"],
+    [null, 200, "Failed to test monitor"],
+    [{ message: "Internal Error" }, 500, "Failed to test monitor"],
+  ])("shows the reason when the answer is %j", async (answer, status, text) => {
+    vi.stubGlobal("fetch", async () => Response.json(answer, { status }));
+    const screen = await card("API", 1);
+    await screen.getByRole("button", { name: "Test Monitor" }).click();
+    await expect.element(screen.getByRole("dialog").getByText(text)).toBeVisible();
   });
 });

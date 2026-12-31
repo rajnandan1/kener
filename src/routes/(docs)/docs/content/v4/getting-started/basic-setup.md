@@ -28,17 +28,18 @@ Use this flow to add a simple HTTP/website monitor.
 3. In **General Settings**, set at least:
     - **Tag** (unique id, e.g. `homepage`)
     - **Name** (display name)
-    - **Monitor Type** = API/Website monitor
 
 ### Step 2: Configure website check {#configure-website-check}
 
-In **Configuration**, set your target URL and check interval/cron.
+In **Configuration**, set **Monitor Type** to **HTTP/API** and enter your target URL.
 
 Example target URL:
 
 ```text
 https://example.com
 ```
+
+Click **Test Monitor** to check the URL. Then click **Create Monitor** in **General Settings**, where you can also change the **Cron Schedule**.
 
 ### Step 3: Make it visible on status page {#make-monitor-visible}
 
@@ -49,8 +50,7 @@ Open **Page Visibility** and add the monitor to at least one page.
 
 ### Step 4: Verify {#verify-monitor}
 
-1. Save the monitor.
-2. Open **View** from the monitor page.
-3. Confirm it appears and starts collecting checks.
+1. Open **View** from the monitor page.
+2. Confirm it appears and starts collecting checks.
 
 For all API/website monitor options, see [API Monitors](/docs/v4/monitors/api).

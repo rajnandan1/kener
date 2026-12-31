@@ -13,24 +13,13 @@
   import type { DockerConnectionDefaults } from "$lib/types/docker.js";
   import { MONITOR_TYPES, type MonitorType } from "$lib/types/monitor.js";
   import { toast } from "svelte-sonner";
+  import { ResolveGroupMemberDisplay, FormatMonitorValue } from "$lib/clientTools";
   import {
-    ValidateIpAddress,
-    IsValidHost,
-    IsValidNameServer,
-    IsValidDnsResolver,
-    IsValidURL,
-    IsValidPort,
-    ResolveGroupMemberDisplay,
-    FormatMonitorValue
-  } from "$lib/clientTools";
-  import {
-    GAMEDIG_SOCKET_TIMEOUT,
-    DOCKER_CONNECTION_TYPES,
-    DOCKER_CHECK_TYPES,
-    IsValidProxyURL,
-    IsValidHeartbeatSecret,
-    IsSqlDbType
-  } from "$lib/anywhere";
+    GROUP_MIN_TIMEOUT_MS,
+    IsTypeSettingsValid,
+    isGroupLatencyCalculation,
+    monitorTypeLabels
+  } from "./typeSettings.js";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   // Type-specific components
@@ -60,15 +49,6 @@
   }
 
   let { monitor = $bindable(), typeData = $bindable(), availableMonitors, dockerDefaults }: Props = $props();
-
-  const GROUP_MIN_MONITORS = 2;
-  const GROUP_MIN_TIMEOUT_MS = 1000;
-  const GROUP_LATENCY_CALCULATION_OPTIONS = ["AVG", "MAX", "MIN"] as const;
-  type GroupLatencyCalculation = (typeof GROUP_LATENCY_CALCULATION_OPTIONS)[number];
-
-  function isGroupLatencyCalculation(value: unknown): value is GroupLatencyCalculation {
-    return typeof value === "string" && GROUP_LATENCY_CALCULATION_OPTIONS.includes(value as GroupLatencyCalculation);
-  }
 
   function createDefaultGroupTypeData(): GroupMonitorTypeData {
     return {
@@ -127,197 +107,18 @@
   let testingMonitor = $state(false);
   let testResult = $state<(MonitoringResult & { display?: MonitorValueDisplay | null }) | null>(null);
 
-  const monitorTypeLabels: Record<MonitorType, string> = {
-    API: "HTTP/API",
-    PING: "Ping",
-    TCP: "TCP Port",
-    DNS: "DNS",
-    NONE: "Manual",
-    GROUP: "Group",
-    SSL: "SSL Certificate",
-    SQL: "Database",
-    HEARTBEAT: "Heartbeat",
-    GAMEDIG: "Game Server",
-    GRPC: "gRPC Health",
-    PROMETHEUS: "Prometheus",
-    DOCKER: "Docker Container"
-  };
-
-  // Validation for each monitor type
-  const isTypeSettingsValid = $derived.by(() => {
-    if (!monitor.monitor_type || monitor.monitor_type === "NONE") return true;
-
-    switch (monitor.monitor_type) {
-      case "API": {
-        const data = typeData as any;
-        if (!data.url) return false;
-        if (data.url !== storedUrl && !IsValidURL(data.url)) return false;
-        if (!data.timeout || data.timeout < 1) return false;
-        if (data.proxy && data.proxy !== storedProxy && !IsValidProxyURL(data.proxy)) return false;
-        return true;
-      }
-
-      case "PING": {
-        const data = typeData as any;
-        if (!data.hosts || !Array.isArray(data.hosts) || data.hosts.length === 0) return false;
-        for (const host of data.hosts) {
-          if (!host.host) return false;
-          if (ValidateIpAddress(host.host) !== host.type) return false;
-          if (!host.timeout || host.timeout < 1) return false;
-          if (!host.count || host.count < 1) return false;
-        }
-        return true;
-      }
-
-      case "TCP": {
-        const data = typeData as any;
-        if (!data.hosts || !Array.isArray(data.hosts) || data.hosts.length === 0) return false;
-        for (const host of data.hosts) {
-          if (!host.host) return false;
-          if (ValidateIpAddress(host.host) !== host.type) return false;
-          if (!host.timeout || host.timeout < 1) return false;
-          if (!IsValidPort(host.port)) return false;
-        }
-        return true;
-      }
-
-      case "DNS": {
-        const data = typeData as any;
-        if (!data.host || !IsValidHost(data.host)) return false;
-        const nameServer = (data.nameServer || "").trim();
-        const transport = data.transport || "UDP";
-        if (transport === "TLS") {
-          if (!nameServer || !IsValidDnsResolver(nameServer)) return false;
-          const tlsPort = Number(data.tlsPort ?? 853);
-          if (!IsValidPort(String(tlsPort))) return false;
-          const tlsServername = (data.tlsServername || "").trim();
-          if (tlsServername && !IsValidHost(tlsServername)) return false;
-        } else if (nameServer && !IsValidNameServer(nameServer)) {
-          return false;
-        }
-        if (!data.lookupRecord) return false;
-        if (!data.values || !Array.isArray(data.values) || data.values.length === 0) return false;
-        const hasNonEmptyValue = data.values.some((val: string) => val && val.trim() !== "");
-        if (!hasNonEmptyValue) return false;
-        return true;
-      }
-
-      case "GROUP": {
-        const data = typeData as Partial<GroupMonitorTypeData>;
-        if (!data.monitors || !Array.isArray(data.monitors) || data.monitors.length < GROUP_MIN_MONITORS) return false;
-        if (typeof data.executionDelay !== "number" || data.executionDelay < GROUP_MIN_TIMEOUT_MS) return false;
-        if (!isGroupLatencyCalculation((data as GroupMonitorTypeData).latencyCalculation)) return false;
-        // Weights must sum to 1
-        const totalWeight = data.monitors.reduce((sum, m) => sum + (m.weight ?? 0), 0);
-        if (Math.abs(totalWeight - 1) >= 0.01) return false;
-        return true;
-      }
-
-      case "SSL": {
-        const data = typeData as any;
-        if (!data.host || ValidateIpAddress(String(data.host).trim()) === "Invalid") return false;
-        if (!IsValidPort(data.port)) return false;
-        const degraded = Number(data.degradedRemainingHours ?? NaN);
-        const down = Number(data.downRemainingHours ?? NaN);
-        if (!Number.isFinite(degraded) || degraded < 0) return false;
-        if (!Number.isFinite(down) || down < 0) return false;
-        if (degraded <= down) return false;
-        if (
-          data.timeout !== undefined &&
-          (typeof data.timeout !== "number" || !Number.isFinite(data.timeout) || data.timeout < 1)
-        )
-          return false;
-        const sslServername = (data.tlsServername || "").trim();
-        if (sslServername && !IsValidHost(sslServername)) return false;
-        return true;
-      }
-
-      case "SQL": {
-        const data = typeData as any;
-        if (!IsSqlDbType(data.dbType)) return false;
-        if (!data.connectionString) return false;
-        if (
-          data.connectionString !== storedConnectionString &&
-          !data.connectionString.startsWith("postgresql://") &&
-          !data.connectionString.startsWith("mysql://")
-        )
-          return false;
-        if (!data.timeout || data.timeout < 1) return false;
-        if (!data.query) return false;
-        return true;
-      }
-
-      case "HEARTBEAT": {
-        const data = typeData as any;
-        const down = Number(data.downRemainingMinutes);
-        if (!Number.isFinite(down)) return false;
-        if (data.disableDegraded === true) {
-          if (down < 1) return false;
-        } else {
-          const degraded = Number(data.degradedRemainingMinutes);
-          if (!(degraded >= 1) || !(down > degraded)) return false;
-        }
-        if (data.secretString !== storedHeartbeatSecret && !IsValidHeartbeatSecret(data.secretString)) return false;
-        return true;
-      }
-
-      case "GAMEDIG": {
-        const data = typeData as any;
-        if (!data.host || ValidateIpAddress(data.host) === "Invalid") return false;
-        if (!IsValidPort(data.port)) return false;
-        if (!data.gameId) return false;
-        if (!data.timeout || data.timeout < GAMEDIG_SOCKET_TIMEOUT) return false;
-        return true;
-      }
-
-      case "GRPC": {
-        const data = typeData as any;
-        if (!data.host) return false;
-        if (!data.port || data.port < 1 || data.port > 65535) return false;
-        if (!data.timeout || data.timeout < 1) return false;
-        return true;
-      }
-
-      case "PROMETHEUS": {
-        const data = typeData as any;
-        if (!data.url || (data.url !== storedUrl && !IsValidURL(data.url))) return false;
-        if (data.proxy && data.proxy !== storedProxy && !IsValidProxyURL(data.proxy)) return false;
-        if (!data.query || !data.query.trim()) return false;
-        for (const key of ["down", "degraded"] as const) {
-          const t = data[key];
-          if (t !== undefined && t !== null) {
-            const validOp = [">", ">=", "<", "<=", "==", "!="].includes(t.operator);
-            if (!validOp || typeof t.value !== "number" || !Number.isFinite(t.value)) return false;
-          }
-        }
-        if (
-          data.timeout !== undefined &&
-          (typeof data.timeout !== "number" || !Number.isFinite(data.timeout) || data.timeout < 1)
-        )
-          return false;
-        return true;
-      }
-
-      case "DOCKER": {
-        const data = typeData as any;
-        const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
-        if (!DOCKER_CONNECTION_TYPES.includes(data.connectionType)) return false;
-        if (!DOCKER_CHECK_TYPES.includes(data.checkType)) return false;
-        if (!text(data.daemon)) return false;
-        for (const key of ["tlsCa", "tlsCert", "tlsKey"]) {
-          if (data[key] != null && typeof data[key] !== "string") return false;
-        }
-        // Client certificate and key are a matched pair: both or neither.
-        if (!!text(data.tlsCert) !== !!text(data.tlsKey)) return false;
-        if (data.checkType === "container" && !text(data.containerName)) return false;
-        if (typeof data.timeout !== "number" || !Number.isFinite(data.timeout) || data.timeout < 1) return false;
-        return true;
-      }
-
-      default:
-        return true;
-    }
-  });
+  const isTypeSettingsValid = $derived(
+    IsTypeSettingsValid(monitor.monitor_type, typeData, {
+      secretString: storedHeartbeatSecret,
+      proxy: storedProxy,
+      url: storedUrl,
+      connectionString: storedConnectionString
+    })
+  );
+  // A new heartbeat monitor has no tag or secret on the server, so no signal can reach it yet.
+  const canTest = $derived(
+    !!monitor.monitor_type && monitor.monitor_type !== "NONE" && (!!monitor.id || monitor.monitor_type !== "HEARTBEAT")
+  );
 
   async function saveTypeSettings() {
     savingType = true;
@@ -348,14 +149,12 @@
     }
   }
 
+  function failedTest(message = "Failed to test monitor"): MonitoringResult {
+    return { error_message: message, status: "NO_DATA", latency: 0, type: "error" };
+  }
+
   async function testMonitor() {
-    if (
-      !monitor.monitor_type ||
-      monitor.monitor_type === "NONE" ||
-      (!monitor.id && monitor.monitor_type === "HEARTBEAT")
-    ) {
-      return;
-    }
+    if (!canTest) return;
 
     testingMonitor = true;
     testResult = null;
@@ -363,7 +162,6 @@
       const payload = monitor.id
         ? { monitor_id: monitor.id }
         : {
-            tag: monitor.tag || "unsaved-test",
             monitor_type: monitor.monitor_type,
             type_data: typeData,
             cron: monitor.cron || undefined,
@@ -379,13 +177,10 @@
       });
 
       const result = await response.json();
-      if (result && typeof result === "object" && "error" in result && result.error && !result.status) {
-        testResult = { error_message: result.error, status: "NO_DATA", latency: 0, type: "error" };
-      } else {
-        testResult = result;
-      }
+      // Every check result has a status. A refused request has only `error`, and a type with no check returns null.
+      testResult = result?.status ? result : failedTest(result?.error);
     } catch (e) {
-      testResult = { error_message: "Failed to test monitor", status: "NO_DATA", latency: 0, type: "error" };
+      testResult = failedTest();
     } finally {
       testingMonitor = false;
     }
@@ -459,13 +254,7 @@
     >
       <Dialog.Trigger>
         {#snippet child({ props })}
-          <Button
-            {...props}
-            variant="secondary"
-            disabled={!monitor.monitor_type ||
-              monitor.monitor_type === "NONE" ||
-              (!monitor.id && monitor.monitor_type === "HEARTBEAT")}
-          >
+          <Button {...props} variant="secondary" disabled={!canTest}>
             <PlayIcon class="size-4" />
             Test Monitor
           </Button>
@@ -561,16 +350,20 @@
       </Dialog.Content>
     </Dialog.Root>
 
-    <Button
-      onclick={saveTypeSettings}
-      disabled={savingType || !isTypeSettingsValid || (!monitor.id && (!monitor.tag?.trim() || !monitor.name?.trim()))}
-    >
-      {#if savingType}
-        <Loader class="size-4 animate-spin" />
-      {:else}
-        <SaveIcon class="size-4" />
-      {/if}
-      Save Monitor Type Settings
-    </Button>
+    {#if monitor.id}
+      <Button onclick={saveTypeSettings} disabled={savingType || !isTypeSettingsValid}>
+        {#if savingType}
+          <Loader class="size-4 animate-spin" />
+        {:else}
+          <SaveIcon class="size-4" />
+        {/if}
+        Save Monitor Type Settings
+      </Button>
+    {:else}
+      <p class="text-muted-foreground self-center text-right text-xs">
+        {monitor.monitor_type === "HEARTBEAT" ? "You can test a heartbeat monitor after you create it. " : ""}To save
+        these settings, click Create Monitor in General Settings.
+      </p>
+    {/if}
   </Card.Footer>
 </Card.Root>
