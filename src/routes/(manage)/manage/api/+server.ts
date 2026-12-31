@@ -468,8 +468,8 @@ export async function POST({ request, cookies }) {
           return json({ error: err instanceof Error ? err.message : "Invalid proxy URL" }, { status: 400 });
         }
         monitorReducedType = {
-          // No tag from the client: a check must not read the state of a saved monitor, and no saved tag is empty
-          tag: "",
+          // Not the client's tag, so a check cannot read the state of a saved monitor. The tag rule refuses this value.
+          tag: "(unsaved)",
           monitor_type: data.monitor_type,
           type_data: typeData,
           cron: data.cron ? data.cron : undefined,
