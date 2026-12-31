@@ -62,7 +62,7 @@ import {
 } from "$lib/server/controllers/controller.js";
 
 import { ListDockerContainers } from "$lib/server/controllers/dockerController.js";
-import { ValidateTypeDataProxy } from "$lib/server/controllers/monitorsController.js";
+import { RestoreMonitorSecrets, ValidateTypeDataProxy } from "$lib/server/controllers/monitorsController.js";
 import { StoredSecretError } from "$lib/server/storedSecrets.js";
 import { SqlDbTypeError } from "$lib/server/db/repositories/monitors.js";
 import { GetNowTimestampUTC } from "$lib/server/tool.js";
@@ -456,17 +456,22 @@ export async function POST({ request, cookies }) {
         if (!parsedTypeData || typeof parsedTypeData !== "object" || Array.isArray(parsedTypeData)) {
           return json({ error: "type_data must be a JSON object" }, { status: 400 });
         }
-        if (data.monitor_type === "API" || data.monitor_type === "PROMETHEUS") {
-          try {
-            ValidateTypeDataProxy({ type_data: JSON.stringify(parsedTypeData) });
-          } catch (err) {
-            return json({ error: err instanceof Error ? err.message : "Invalid proxy URL" }, { status: 400 });
-          }
+        // The test runs what a save of this new monitor would store: no stored secret fills a mask, and a proxy that
+        // a save refuses is refused here
+        const typeData = RestoreMonitorSecrets(
+          { monitor_type: data.monitor_type, type_data: parsedTypeData as Record<string, unknown> },
+          undefined,
+        );
+        try {
+          ValidateTypeDataProxy({ type_data: JSON.stringify(typeData) });
+        } catch (err) {
+          return json({ error: err instanceof Error ? err.message : "Invalid proxy URL" }, { status: 400 });
         }
         monitorReducedType = {
-          tag: data.tag || "unsaved-test",
+          // No tag from the client: a check must not read the state of a saved monitor, and no saved tag is empty
+          tag: "",
           monitor_type: data.monitor_type,
-          type_data: parsedTypeData as Record<string, unknown>,
+          type_data: typeData,
           cron: data.cron ? data.cron : undefined,
         };
         settingsJson = data.monitor_settings_json;

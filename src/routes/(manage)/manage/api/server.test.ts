@@ -1362,6 +1362,57 @@ describe("testMonitor value display", () => {
     }
   });
 
+  it("refuses a proxy on an unsaved monitor of any type, as a save does", async () => {
+    const draft = {
+      monitor_type: "SQL",
+      type_data: { ...SQL_TYPE_DATA, dbType: "better-sqlite3", proxy: "ftp://proxy.example.com:2121" },
+    };
+    const rule = "Proxy URL must be a valid http:// or https:// URL";
+    const saved = await post("editor", "storeMonitorData", {
+      tag: "draft-proxy",
+      name: "Draft proxy",
+      ...draft,
+      type_data: JSON.stringify(draft.type_data),
+    });
+    expect(saved.body.error).toBe(rule);
+    const tested = await post("editor", "testMonitor", draft);
+    expect(tested.status).toBe(400);
+    expect(tested.body.error).toBe(rule);
+  });
+
+  it("refuses a masked URL on an unsaved monitor, as a save does", async () => {
+    const { status, body } = await post("editor", "testMonitor", {
+      monitor_type: "API",
+      type_data: { url: `http://127.0.0.1:1/${MASK}`, method: "GET" },
+    });
+    expect(status).toBe(400);
+    expect(body.error).toContain("url");
+  });
+
+  it("does not read a saved monitor by the tag of an unsaved one", async () => {
+    await knex("monitors").insert({ tag: "other-mon", name: "Other", status: "ACTIVE", monitor_type: "NONE" });
+    await knex("monitoring_data").insert({
+      monitor_tag: "other-mon",
+      timestamp: 60,
+      status: "DOWN",
+      latency: 5,
+      type: "MANUAL",
+    });
+    // A type without a check of its own reads the last status of its tag
+    const result = await dashboard("editor", "testMonitor", {
+      tag: "other-mon",
+      monitor_type: "UNKNOWN",
+      type_data: { overrideWithLastKnownStatus: true },
+    });
+    expect(result).toBeNull();
+  });
+
+  it("refuses to test a monitor_id that does not exist", async () => {
+    const { status, body } = await post("editor", "testMonitor", { monitor_id: 999999 });
+    expect(status).toBe(500);
+    expect(body.error).toBe("Monitor not found");
+  });
+
   it("rejects testing an unsaved HEARTBEAT monitor", async () => {
     const { status, body } = await post("editor", "testMonitor", {
       monitor_type: "HEARTBEAT",
