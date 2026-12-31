@@ -20,6 +20,8 @@ image = "rajnandan1/kener:latest"
 
 [env]
 ORIGIN = "https://my-kener.fly.dev"
+DATABASE_ACQUIRE_TIMEOUT_MS = "30000"
+DATABASE_CREATE_TIMEOUT_MS = "30000"
 
 [http_service]
 internal_port = 3000
@@ -48,13 +50,15 @@ fly launch --copy-config --no-deploy --secret KENER_SECRET_KEY=$(openssl rand -h
 
 ## Add Postgres and Redis {#add-postgres-and-redis}
 
+If you have more than one Fly.io organization, pick the same one you used for the app.
+
 1. Create a [Managed Postgres](https://docs.fly.io/postgres) database in the same region.
 
 ```bash
 fly mpg create --name my-kener-db --plan dev-256 --region iad
 ```
 
-2. Attach it to your app. This sets `DATABASE_URL` for you.
+2. Attach it to your app and pick `my-kener-db` when asked. This sets `DATABASE_URL` for you.
 
 ```bash
 fly mpg attach
@@ -74,6 +78,8 @@ fly secrets set REDIS_URL="redis://..."
 
 > [!NOTE]
 > Postgres is $4 a month on the Developer plan, with up to 5GB of storage. Redis is $10 a month. The pay-as-you-go Redis plan costs more, because Kener checks its queues all the time.
+
+The Developer plan pauses when nothing is connected and takes up to 25 seconds to wake. The two `DATABASE_` timeouts in `fly.toml` give it time.
 
 ## Deploy {#deploy}
 
