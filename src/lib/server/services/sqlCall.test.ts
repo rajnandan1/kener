@@ -55,4 +55,14 @@ describe("SqlCall", () => {
     expect(knex).toHaveBeenCalledOnce();
     expect(knex.mock.calls[0][0]).toMatchObject({ client: dbType });
   });
+
+  it.each([
+    ["mysql2", "mysql://u:p@db/x", "mysql://u:p@db/x?allowPublicKeyRetrieval=true"],
+    ["mysql2", "mysql://u:p@db/x?charset=utf8mb4", "mysql://u:p@db/x?charset=utf8mb4&allowPublicKeyRetrieval=true"],
+    ["mysql2", "mysql://u:p@db/x?allowPublicKeyRetrieval=false", "mysql://u:p@db/x?allowPublicKeyRetrieval=false"],
+    ["pg", "postgresql://u:p@db/x", "postgresql://u:p@db/x"],
+  ])("connects the %s driver of %s with %s", async (dbType, saved, used) => {
+    await run(dbType, saved);
+    expect(knex.mock.calls[0][0]).toMatchObject({ connection: used });
+  });
 });

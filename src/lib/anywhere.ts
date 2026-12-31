@@ -79,6 +79,15 @@ export function IsSqlDbType(dbType: unknown): dbType is SqlDbType {
   return (SQL_DB_TYPES as readonly unknown[]).includes(dbType);
 }
 
+/**
+ * Without TLS, mysql2 3.26 and later refuse a password login to MySQL 8 unless this option is on. Kener turns it
+ * on, so that logins which worked with older mysql2 still work. A value that the URL already has wins.
+ */
+export function MysqlURL(url: string): string {
+  if (url.includes("allowPublicKeyRetrieval=")) return url;
+  return `${url}${url.includes("?") ? "&" : "?"}allowPublicKeyRetrieval=true`;
+}
+
 // Outbound HTTP proxy for API/Prometheus monitors (type_data.proxy). Node silently ignores a
 // proxy URL whose scheme is not exactly `http://` or `https://` (uppercase included) and throws
 // ERR_PROXY_INVALID_CONFIG on a malformed authority, either way at check time rather than at
