@@ -52,6 +52,9 @@ export interface StoredTypeValues {
   connectionString?: string;
 }
 
+// The server replaces a $NAME reference at each check, so a form cannot see the URL that starts with one
+const startsWithReference = (value: unknown) => /^\$\w/.test(String(value));
+
 export function IsTypeSettingsValid(
   monitorType: string | null | undefined,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -64,7 +67,7 @@ export function IsTypeSettingsValid(
     case "API": {
       const data = typeData as any;
       if (!data.url) return false;
-      if (data.url !== stored.url && !IsValidURL(data.url)) return false;
+      if (data.url !== stored.url && !startsWithReference(data.url) && !IsValidURL(data.url)) return false;
       if (!data.timeout || data.timeout < 1) return false;
       if (data.proxy && data.proxy !== stored.proxy && !IsValidProxyURL(data.proxy)) return false;
       return true;
@@ -96,7 +99,8 @@ export function IsTypeSettingsValid(
 
     case "DNS": {
       const data = typeData as any;
-      if (!data.host || !IsValidHost(data.host)) return false;
+      // A record name can have underscores, as _dmarc.example.com does; a host name cannot
+      if (!data.host || !IsValidHost(String(data.host).replaceAll("_", "a"))) return false;
       const nameServer = (data.nameServer || "").trim();
       const transport = data.transport || "UDP";
       if (transport === "TLS") {
@@ -151,6 +155,7 @@ export function IsTypeSettingsValid(
       if (!data.connectionString) return false;
       if (
         data.connectionString !== stored.connectionString &&
+        !startsWithReference(data.connectionString) &&
         !data.connectionString.startsWith("postgresql://") &&
         !data.connectionString.startsWith("mysql://")
       )
@@ -193,7 +198,8 @@ export function IsTypeSettingsValid(
 
     case "PROMETHEUS": {
       const data = typeData as any;
-      if (!data.url || (data.url !== stored.url && !IsValidURL(data.url))) return false;
+      if (!data.url) return false;
+      if (data.url !== stored.url && !startsWithReference(data.url) && !IsValidURL(data.url)) return false;
       if (data.proxy && data.proxy !== stored.proxy && !IsValidProxyURL(data.proxy)) return false;
       if (!data.query || !data.query.trim()) return false;
       for (const key of ["down", "degraded"] as const) {
