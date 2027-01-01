@@ -6,7 +6,7 @@ import version from "../../version.js";
 import { AxiosProxyConfig } from "../proxy.js";
 import { performance } from "node:perf_hooks";
 import { RunMonitorEval } from "./evalSandbox.js";
-import { GetAccessToken, TokenRequestError } from "./tokenRequest.js";
+import { FORM, GetAccessToken, TokenRequestError } from "./tokenRequest.js";
 import type { ApiMonitor, EvalResponse, MonitoringResult } from "../types/monitor.js";
 
 class ApiCall {
@@ -75,19 +75,24 @@ class ApiCall {
           url = ReplaceAllOccurrences(url, secret.find, secret.replace);
         }
       }
+      // Substitute secrets into each header key/value individually - never into a
+      // JSON blob, which a secret value could corrupt and drop the whole set.
+      axiosHeaders = { ...axiosHeaders, ...ApplySecretsToHeaders(rawHeaders, secrets) };
       if (token !== undefined) {
         // A `+` or `&` of the token would change the query of the URL
         if (url) url = ReplaceAllOccurrences(url, "{{token}}", encodeURIComponent(token));
-        if (typeof body === "string") body = ReplaceAllOccurrences(body, "{{token}}", token);
-        else if (body) {
+        const isForm = Object.entries(axiosHeaders).some(
+          ([name, value]) => name.toLowerCase() === "content-type" && value.toLowerCase().startsWith(FORM),
+        );
+        if (typeof body === "string") {
+          // The same two characters would change the fields of a form body
+          body = ReplaceAllOccurrences(body, "{{token}}", isForm ? encodeURIComponent(token) : token);
+        } else if (body) {
           const inJson = JSON.stringify(token).slice(1, -1);
           body = JSON.parse(ReplaceAllOccurrences(JSON.stringify(body), "{{token}}", inJson));
         }
       }
 
-      // Substitute secrets into each header key/value individually - never into a
-      // JSON blob, which a secret value could corrupt and drop the whole set.
-      axiosHeaders = { ...axiosHeaders, ...ApplySecretsToHeaders(rawHeaders, secrets) };
       if (token !== undefined && !tokenIsPlaced) {
         for (const name of Object.keys(axiosHeaders)) {
           if (name.toLowerCase() === "authorization") delete axiosHeaders[name];

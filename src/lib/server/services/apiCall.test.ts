@@ -181,6 +181,16 @@ describe("an API check with a token request", () => {
     expect(urls()[1]).toBe("https://example.com/page?t=a%2Bb%2Fc%3D");
   });
 
+  it.each([
+    ["encodes the token in a form body", "application/x-www-form-urlencoded; charset=utf-8", "t=a%2Bb%26c"],
+    ["keeps the token in a text body", "text/plain", "t=a+b&c"],
+  ])("%s", async (name, type, sent) => {
+    serve([], () => ({ access_token: "a+b&c" }));
+    const headers = [{ key: "content-type", value: type }];
+    await check(monitor(`https://auth.example.com/form/${name.length}`, { headers, body: "t={{token}}" }));
+    expect(optionsOf(1).data).toBe(sent);
+  });
+
   it("puts the token in a body that is a JSON object", async () => {
     serve([], () => ({ access_token: 'a"b' }));
     const body = { auth: { token: "{{token}}" } } as unknown as string;

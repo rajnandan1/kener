@@ -5,7 +5,7 @@ import { MASKED_SECRET } from "../storedSecrets.js";
 import { ApplySecretsToHeaders, GetRequiredSecrets, ReplaceAllOccurrences } from "../tool.js";
 import type { TokenRequest } from "../types/monitor.js";
 
-const FORM = "application/x-www-form-urlencoded";
+export const FORM = "application/x-www-form-urlencoded";
 /** A kept token must outlive the page request that uses it. */
 const EXPIRY_MARGIN_MS = 60_000;
 

@@ -49,7 +49,7 @@ Use this for a page that needs an access token that expires. Kener sends a `POST
 
 **Where the token goes**
 
-- Write `{{token}}` in the monitor's `url`, a header or the `body`, and Kener puts the token there. In the `url`, the token is percent-encoded.
+- Write `{{token}}` in the monitor's `url`, a header or the `body`, and Kener puts the token there. The token is percent-encoded in the `url`, and in a text `body` when a header sets `Content-Type: application/x-www-form-urlencoded`.
 - With no `{{token}}`, Kener sends `Authorization: Bearer <token>`. This replaces an `Authorization` header of the monitor.
 - When the request has an `Authorization` header, Kener leaves the `user:password@` of the `url` out, because it would replace that header.
 
