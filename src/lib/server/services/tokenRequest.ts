@@ -1,7 +1,6 @@
 import axios from "axios";
 import version from "../../version.js";
-import { AxiosProxyConfig } from "../proxy.js";
-import { MASKED_SECRET } from "../storedSecrets.js";
+import { AxiosProxyConfig, RedactErrorText } from "../proxy.js";
 import { ApplySecretsToHeaders, GetRequiredSecrets, ReplaceAllOccurrences } from "../tool.js";
 import type { TokenRequest } from "../types/monitor.js";
 
@@ -31,15 +30,6 @@ export class TokenRequestError extends Error {
   ) {
     super(`Token request failed: ${reason}`.slice(0, 200));
   }
-}
-
-/** Takes out of a reason what a proxy or a token server can repeat: `$NAME` values and the user info of a URL. */
-function redact(reason: string, values: Array<string | undefined>): string {
-  const longestFirst = values.filter((value): value is string => !!value).sort((a, b) => b.length - a.length);
-  for (const value of longestFirst) {
-    for (const form of [value, encodeURIComponent(value)]) reason = reason.split(form).join(MASKED_SECRET);
-  }
-  return reason.replace(/([a-z][a-z\d+.-]*:\/\/)[^\s/?#]*@/gi, "$1");
 }
 
 const asObject = (value: unknown) => (value && typeof value === "object" ? (value as Record<string, unknown>) : {});
@@ -85,7 +75,7 @@ export async function GetAccessToken(
 
   const fail = (reason: string, timedOut = false) => {
     const values = [...secrets, ...(connection.secrets ?? [])].map((s) => s.replace);
-    return new TokenRequestError(redact(reason, values), timedOut);
+    return new TokenRequestError(RedactErrorText(reason, values), timedOut);
   };
 
   const requestToken = async () => {
@@ -108,8 +98,6 @@ export async function GetAccessToken(
       });
     } catch (err: unknown) {
       const { code, message = "network error" } = err as { code?: string; message?: string };
-      // This message holds the proxy URL as it was typed. It need not parse, so `redact` can miss its password.
-      if (code === "ERR_PROXY_INVALID_CONFIG") throw fail("invalid proxy URL");
       const timedOut = !!signal?.aborted || code === "ECONNABORTED" || message.includes("timeout");
       throw fail(timedOut ? `no answer after ${connection.timeout}ms` : message, timedOut);
     }

@@ -3,7 +3,7 @@ import { GetRequiredSecrets, ReplaceAllOccurrences, ApplySecretsToHeaders } from
 import GC from "../../global-constants.js";
 import { DefaultAPIEval } from "../../anywhere.js";
 import version from "../../version.js";
-import { AxiosProxyConfig } from "../proxy.js";
+import { AxiosProxyConfig, RedactErrorText } from "../proxy.js";
 import { performance } from "node:perf_hooks";
 import { RunMonitorEval } from "./evalSandbox.js";
 import { FORM, GetAccessToken, TokenRequestError } from "./tokenRequest.js";
@@ -143,7 +143,11 @@ class ApiCall {
           message?: string;
           response?: { status?: number; data?: string };
         };
-        errorMessage = error.message || "Unknown error";
+        const message = RedactErrorText(
+          error.message || "",
+          this.envSecrets.map((s) => s.replace),
+        );
+        errorMessage = message || "Unknown error";
         // Better timeout detection
         if (error.code === "ECONNABORTED" || (error.message && error.message.includes("timeout"))) {
           timeoutError = true;
@@ -156,7 +160,7 @@ class ApiCall {
         if (error.response?.data !== undefined) {
           resp = error.response.data;
         } else {
-          resp = error.message || "";
+          resp = message;
         }
       } finally {
         const end = performance.now();

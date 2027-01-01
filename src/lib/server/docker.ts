@@ -1,6 +1,6 @@
 import axios, { type AxiosRequestConfig } from "axios";
 import type https from "https";
-import { AxiosProxyConfig } from "./proxy.js";
+import { AxiosProxyConfig, RedactErrorText } from "./proxy.js";
 import { performance } from "node:perf_hooks";
 import { DOCKER_CONNECTION_TYPES, DOCKER_DEFAULT_SOCKET_PATH, DOCKER_DEFAULT_TIMEOUT } from "../anywhere.js";
 import { GetRequiredSecrets, ReplaceAllOccurrences } from "./tool.js";
@@ -252,7 +252,7 @@ function describeError(err: { code?: string; message?: string }): string {
     case "ECONNREFUSED":
       return "Connection refused by the Docker daemon";
     default:
-      return err.message || "Unknown Docker API error";
+      return RedactErrorText(err.message || "") || "Unknown Docker API error";
   }
 }
 

@@ -1,5 +1,5 @@
 import axios, { type AxiosRequestConfig } from "axios";
-import { AxiosProxyConfig } from "../proxy.js";
+import { AxiosProxyConfig, RedactErrorText } from "../proxy.js";
 import GC from "../../global-constants.js";
 import version from "../../version.js";
 import { GetRequiredSecrets, ReplaceAllOccurrences, ApplySecretsToHeaders } from "../tool.js";
@@ -113,7 +113,8 @@ class PrometheusCall {
       if (error.code === "ECONNABORTED" || (error.message && error.message.includes("timeout"))) {
         return this.fail(GC.TIMEOUT, `Request timed out after ${timeout}ms`);
       }
-      return this.fail(GC.ERROR, error.message || "Network error");
+      const values = this.envSecrets.map((s) => s.replace);
+      return this.fail(GC.ERROR, RedactErrorText(error.message || "", values) || "Network error");
     }
 
     // 1b. HTTP non-2xx -> DOWN (surface the prometheus error field if present).

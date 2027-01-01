@@ -2,6 +2,7 @@ import http from "http";
 import https from "https";
 import type { ProxyEnv } from "http";
 import type { AxiosRequestConfig } from "axios";
+import { MASKED_SECRET } from "./storedSecrets.js";
 
 // Node's own --use-env-proxy startup check looks at exactly these four.
 const PROXY_VARS = ["HTTPS_PROXY", "HTTP_PROXY", "https_proxy", "http_proxy"] as const;
@@ -54,6 +55,23 @@ function ProxyEnvFor(proxy: string | undefined): ProxyEnv {
 }
 
 /**
+ * Cleans the text of a failed request before it is stored or shown: takes out the `$NAME` values and the user info of
+ * each URL. Not for a response body.
+ */
+export function RedactErrorText(text: string, values: Array<string | undefined> = []): string {
+  const longestFirst = values.filter((value): value is string => !!value).sort((a, b) => b.length - a.length);
+  for (const value of longestFirst) {
+    for (const form of [value, encodeURIComponent(value)]) text = text.split(form).join(MASKED_SECRET);
+  }
+  return (
+    text
+      // After "via" the URL is as it was typed, so its user info can hold a space
+      .replace(/(\bvia\s+[a-z][a-z\d+.-]*:\/\/)[^/?#\r\n]*@/gi, "$1")
+      .replace(/([a-z][a-z\d+.-]*:\/\/)[^\s/?#]*@/gi, "$1")
+  );
+}
+
+/**
  * Let Node agents handle proxy routing; axios detects `proxyEnv` and skips its own env lookup.
  * Do not set `proxy: false`: it also disables the agents' proxy routing in axios >= 1.21.
  */
@@ -63,8 +81,14 @@ export function AxiosProxyConfig(
   tls: https.AgentOptions = {},
 ): Pick<AxiosRequestConfig, "httpAgent" | "httpsAgent"> {
   const proxyEnv = ProxyEnvFor(proxy);
-  return {
-    httpAgent: new http.Agent({ ...agent, proxyEnv }),
-    httpsAgent: new https.Agent({ ...agent, ...tls, proxyEnv }),
-  };
+  try {
+    return {
+      httpAgent: new http.Agent({ ...agent, proxyEnv }),
+      httpsAgent: new https.Agent({ ...agent, ...tls, proxyEnv }),
+    };
+  } catch (error: unknown) {
+    // A URL that does not parse has no user info that a pattern can find, so the message leaves the URL out
+    if ((error as NodeJS.ErrnoException).code !== "ERR_PROXY_INVALID_CONFIG") throw error;
+    throw new Error("Invalid proxy URL");
+  }
 }

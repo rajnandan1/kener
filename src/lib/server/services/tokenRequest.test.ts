@@ -190,7 +190,7 @@ describe("a failed token request", () => {
     expect(error.message).toHaveLength(200);
   });
 
-  it("never repeats the proxy password of a refused tunnel", async () => {
+  it("reports a refused tunnel of the proxy", async () => {
     const proxy = http.createServer();
     proxy.on("connect", (_request, socket) => socket.end("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n"));
     const port = await realServer(proxy);
@@ -220,11 +220,10 @@ describe("a failed token request", () => {
     expect(error.message).toBe(`Token request failed: HTTP 401 ${shown}`.slice(0, 200));
   });
 
-  it("never repeats the password of a proxy URL that does not parse", async () => {
-    mockedAxios.mockRejectedValue(
-      Object.assign(new Error("Invalid proxy URL: http://user:pw@proxy:abc"), { code: "ERR_PROXY_INVALID_CONFIG" }),
-    );
-    expect((await fail("https://auth.example.com/proxy")).message).toBe("Token request failed: invalid proxy URL");
+  it("reports a proxy URL that does not parse", async () => {
+    const options = { ...connection, proxy: "http://user:pw@proxy:abc" };
+    const error = await GetAccessToken({ url: "https://auth.example.com/proxy" }, options).catch((e) => e);
+    expect(error.message).toBe("Token request failed: Invalid proxy URL");
   });
 
   it("does not need a token URL to fail cleanly", async () => {
