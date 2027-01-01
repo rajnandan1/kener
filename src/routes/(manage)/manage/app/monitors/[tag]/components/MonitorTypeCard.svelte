@@ -101,6 +101,7 @@
   const storedProxy = typeData?.proxy;
   // A stored URL can arrive masked as ********, which is not a URL. The server puts the real one back on save.
   const storedUrl = typeData?.url;
+  const storedTokenUrl = typeData?.token_request?.url;
   const storedConnectionString = typeData?.connectionString;
 
   let savingType = $state(false);
@@ -112,6 +113,7 @@
       secretString: storedHeartbeatSecret,
       proxy: storedProxy,
       url: storedUrl,
+      tokenUrl: storedTokenUrl,
       connectionString: storedConnectionString
     })
   );

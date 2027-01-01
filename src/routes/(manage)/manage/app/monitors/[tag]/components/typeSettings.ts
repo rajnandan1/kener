@@ -49,6 +49,7 @@ export interface StoredTypeValues {
   secretString?: string;
   proxy?: string;
   url?: string;
+  tokenUrl?: string;
   connectionString?: string;
 }
 
@@ -70,6 +71,11 @@ export function IsTypeSettingsValid(
       if (data.url !== stored.url && !startsWithReference(data.url) && !IsValidURL(data.url)) return false;
       if (!data.timeout || data.timeout < 1) return false;
       if (data.proxy && data.proxy !== stored.proxy && !IsValidProxyURL(data.proxy)) return false;
+      if (data.token_request) {
+        const { url } = data.token_request;
+        if (!url) return false;
+        if (url !== stored.tokenUrl && !startsWithReference(url) && !IsValidURL(url)) return false;
+      }
       return true;
     }
 

@@ -329,3 +329,15 @@ describe("new monitor", () => {
     await expect.element(screen.getByRole("dialog").getByText(text)).toBeVisible();
   });
 });
+
+it("saves a monitor again when its stored token URL is shown as a mask", async () => {
+  const typeData = $state({ url: "https://example.com", timeout: 10000, token_request: { url: "********" } });
+  const screen = await render(MonitorTypeCard, {
+    monitor: { id: 1, tag: "api-mon", monitor_type: "API" } as MonitorRecord,
+    typeData,
+    availableMonitors: [],
+    dockerDefaults: {} as DockerConnectionDefaults,
+  });
+
+  await expect.element(screen.getByRole("button", { name: "Save Monitor Type Settings" })).toBeEnabled();
+});

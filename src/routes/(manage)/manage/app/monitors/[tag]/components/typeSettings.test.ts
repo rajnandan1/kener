@@ -13,6 +13,17 @@ describe("IsTypeSettingsValid", () => {
     expect(IsTypeSettingsValid("SQL", typeData)).toBe(valid);
   });
 
+  it.each([
+    ["", undefined, false],
+    ["not a url", undefined, false],
+    ["https://auth.example.com/token", undefined, true],
+    ["$TOKEN_URL", undefined, true],
+    ["********", "********", true],
+  ])("answers for the API token URL %j with %s stored: %s", (url, tokenUrl, valid) => {
+    const typeData = { url: "https://example.com", timeout: 5000, token_request: { url } };
+    expect(IsTypeSettingsValid("API", typeData, { tokenUrl })).toBe(valid);
+  });
+
   // One final dot is the DNS root
   it.each([
     ["example.com", true],
