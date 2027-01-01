@@ -14,7 +14,7 @@ import {
   CreateUpdateMonitor,
   GetMonitorsParsed,
   MaskMonitorSecrets,
-  ValidateTypeDataProxy,
+  ValidateTypeData,
   WithValidHeartbeatSecret,
 } from "$lib/server/controllers/monitorsController";
 import { readRequestBody } from "$lib/server/requestBody";
@@ -124,7 +124,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
   let monitorToInsert: typeof monitorData;
   try {
-    ValidateTypeDataProxy(monitorData);
+    ValidateTypeData(monitorData);
     monitorToInsert = WithValidHeartbeatSecret(monitorData);
   } catch (e) {
     const errorResponse: BadRequestResponse = {

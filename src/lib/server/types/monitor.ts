@@ -28,6 +28,13 @@ export interface MonitoringResultTS {
 export interface NoneMonitorTypeData {
   overrideWithLastKnownStatus: boolean;
 }
+export interface TokenRequest {
+  url: string;
+  headers?: Array<{ key: string; value: string }>;
+  body?: string;
+  /** Where the token is in the JSON answer, with dots for nested keys. Default "access_token". */
+  token_path?: string;
+}
 export interface ApiMonitorTypeData {
   url: string;
   body?: string;
@@ -39,6 +46,8 @@ export interface ApiMonitorTypeData {
   follow_redirects?: boolean;
   max_redirects?: number;
   proxy?: string; // http(s):// proxy URL; `$SECRET` substitution applies; empty = process env proxy
+  /** Sent first, so that the check can use the access token it returns. */
+  token_request?: TokenRequest | null;
 }
 
 export interface DnsMonitorTypeData {

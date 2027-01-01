@@ -284,18 +284,29 @@ export const RestoreSavedMonitorSecrets = async (
 };
 
 /**
+ * type_data.token_request must be an object with a url.
+ *
  * type_data.proxy must be a valid http(s):// URL. Node silently ignores any other scheme and
  * throws on a malformed authority, both at check time, so save is where a typo has to fail.
  * `$SECRET` tokens are still raw here and pass. Unparseable type_data is not this check's problem.
  * A proxy equal to `storedProxy` passes, so a bad stored value does not block an unrelated change.
  */
-export function ValidateTypeDataProxy(monitor: Pick<MonitorInput, "type_data">, storedProxy?: unknown): void {
+export function ValidateTypeData(monitor: Pick<MonitorInput, "type_data">, storedProxy?: unknown): void {
   if (!monitor.type_data) return;
   let typeData: unknown;
   try {
     typeData = typeof monitor.type_data === "string" ? JSON.parse(monitor.type_data) : monitor.type_data;
   } catch {
     return;
+  }
+  // Also protects reads: the mask code returns a token_request that is not an object as it is.
+  const tokenRequest = (typeData as { token_request?: unknown } | null)?.token_request;
+  if (tokenRequest !== undefined && tokenRequest !== null) {
+    // Text, an array and any other non-object have no `url`.
+    const url = (tokenRequest as { url?: unknown }).url;
+    if (Array.isArray(tokenRequest) || typeof url !== "string" || !url.trim()) {
+      throw new Error("token_request must be an object with a url");
+    }
   }
   // type_data is parsed JSON, so `proxy` can be any type. Absent or blank means no proxy;
   // anything else - an object or a number included - has to be a proxy URL.
@@ -353,7 +364,7 @@ export const CreateUpdateMonitor = async (monitor: MonitorInput): Promise<number
     );
     monitorData.type_data = JSON.stringify(restored);
   }
-  ValidateTypeDataProxy(monitorData, storedTypeData?.proxy);
+  ValidateTypeData(monitorData, storedTypeData?.proxy);
   monitorData = WithValidHeartbeatSecret(monitorData, storedTypeData?.secretString);
   if (monitorData.id) {
     return await db.updateMonitor(monitorData as MonitorRecord);
@@ -369,7 +380,7 @@ export const CreateMonitor = async (monitor: MonitorInput): Promise<number[]> =>
     throw new Error("monitor id must be empty or 0");
   }
   validateMonitorTag(monitorData.tag);
-  ValidateTypeDataProxy(monitorData);
+  ValidateTypeData(monitorData);
   return await db.insertMonitor(monitorData);
 };
 

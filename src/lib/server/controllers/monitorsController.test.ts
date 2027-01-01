@@ -112,6 +112,26 @@ describe("monitor save: type_data.proxy scheme check", () => {
   });
 });
 
+describe("monitor save: type_data.token_request shape check", () => {
+  const rejection = "token_request must be an object with a url";
+
+  it("rejects a value that is not an object with a url", async () => {
+    for (const token_request of ["https://auth.example.com", [], {}, { url: " " }, { url: 5 }, 0, false]) {
+      await expect(CreateMonitor(apiMonitor({ token_request }))).rejects.toThrow(rejection);
+    }
+    await expect(CreateUpdateMonitor(apiMonitor({ token_request: "text" }, 7))).rejects.toThrow(rejection);
+    expect(mockedDb.insertMonitor).not.toHaveBeenCalled();
+    expect(mockedDb.updateMonitor).not.toHaveBeenCalled();
+  });
+
+  it("accepts an object with a url, null, and no token_request", async () => {
+    await CreateUpdateMonitor(apiMonitor({ token_request: { url: "$TOKEN_URL" } }));
+    await CreateUpdateMonitor(apiMonitor({ token_request: null }));
+    await CreateUpdateMonitor(apiMonitor({}));
+    expect(mockedDb.insertMonitor).toHaveBeenCalledTimes(3);
+  });
+});
+
 const heartbeatMonitor = (typeData: Record<string, unknown> | null, id?: number) => ({
   id,
   tag: "hb",

@@ -62,7 +62,7 @@ import {
 } from "$lib/server/controllers/controller.js";
 
 import { ListDockerContainers } from "$lib/server/controllers/dockerController.js";
-import { RestoreMonitorSecrets, ValidateTypeDataProxy } from "$lib/server/controllers/monitorsController.js";
+import { RestoreMonitorSecrets, ValidateTypeData } from "$lib/server/controllers/monitorsController.js";
 import { StoredSecretError } from "$lib/server/storedSecrets.js";
 import { SqlDbTypeError } from "$lib/server/db/repositories/monitors.js";
 import { GetNowTimestampUTC } from "$lib/server/tool.js";
@@ -463,7 +463,7 @@ export async function POST({ request, cookies }) {
           undefined,
         );
         try {
-          ValidateTypeDataProxy({ type_data: JSON.stringify(typeData) });
+          ValidateTypeData({ type_data: JSON.stringify(typeData) });
         } catch (err) {
           return json({ error: err instanceof Error ? err.message : "Invalid proxy URL" }, { status: 400 });
         }
