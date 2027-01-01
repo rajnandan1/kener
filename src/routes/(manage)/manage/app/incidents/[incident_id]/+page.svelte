@@ -977,7 +977,15 @@
                   {/if}
                 </div>
                 <Dialog.Footer>
-                  <Button variant="outline" onclick={() => (addMonitorDialogOpen = false)}>Cancel</Button>
+                  <Button
+                    variant="outline"
+                    onclick={() => {
+                      addMonitorDialogOpen = false;
+                      resetAddMonitorDialog();
+                    }}
+                  >
+                    Cancel
+                  </Button>
                   <Button onclick={addMonitorToList} disabled={!selectedMonitorTag}>Add Monitor</Button>
                 </Dialog.Footer>
               </Dialog.Content>
