@@ -521,7 +521,7 @@
           toast.error(result.error);
         } else {
           toast.success("Update saved");
-          await fetchIncident({ refreshMonitors: false });
+          await fetchIncident({ refreshMonitors: !hasUnsavedMonitorChanges() });
           cancelEditComment();
         }
       } else {
@@ -544,7 +544,7 @@
           toast.error(result.error);
         } else {
           toast.success("Update added");
-          await fetchIncident({ refreshMonitors: false });
+          await fetchIncident({ refreshMonitors: !hasUnsavedMonitorChanges() });
           cancelAddComment();
         }
       }
@@ -581,15 +581,27 @@
     }
   }
 
+  function hasUnsavedMonitorChanges() {
+    if (incidentMonitors.length !== originalMonitors.length) return true;
+    const originalByTag = new Map(originalMonitors.map((m) => [m.monitor_tag, m.monitor_impact]));
+    return incidentMonitors.some(
+      (m) => !originalByTag.has(m.monitor_tag) || originalByTag.get(m.monitor_tag) !== m.monitor_impact
+    );
+  }
+
+  function resetAddMonitorDialog() {
+    selectedMonitorTag = "";
+    selectedMonitorImpact = "DOWN";
+    alsoAddGroupMembers = false;
+  }
+
   // Add monitor to list (synced on save for existing incidents, created on save for new incidents)
   function addMonitorToList() {
     if (!selectedMonitorTag) return;
     const existingTags = new Set(incidentMonitors.map((m) => m.monitor_tag));
     if (existingTags.has(selectedMonitorTag)) {
       addMonitorDialogOpen = false;
-      selectedMonitorTag = "";
-      selectedMonitorImpact = "DOWN";
-      alsoAddGroupMembers = false;
+      resetAddMonitorDialog();
       return;
     }
     const toAdd = [{ monitor_tag: selectedMonitorTag, monitor_impact: selectedMonitorImpact }];
@@ -601,9 +613,7 @@
     }
     incidentMonitors = [...incidentMonitors, ...toAdd];
     addMonitorDialogOpen = false;
-    selectedMonitorTag = "";
-    selectedMonitorImpact = "DOWN";
-    alsoAddGroupMembers = false;
+    resetAddMonitorDialog();
   }
 
   // Add all unselected member monitors of a group already on this incident
@@ -889,7 +899,12 @@
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
             <Label>Affected Monitors (Optional)</Label>
-            <Dialog.Root bind:open={addMonitorDialogOpen}>
+            <Dialog.Root
+              bind:open={addMonitorDialogOpen}
+              onOpenChange={(open) => {
+                if (!open) resetAddMonitorDialog();
+              }}
+            >
               <Dialog.Trigger>
                 {#snippet child({ props })}
                   <Button {...props} size="sm" variant="outline" disabled={unassignedMonitors.length === 0}>
