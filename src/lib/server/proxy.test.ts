@@ -178,10 +178,13 @@ describe("the error of a check that goes through a proxy", () => {
   });
 
   it.each([
-    ["API", api],
+    ["API", (proxy: string) => api(proxy, undefined, { eval: "" })],
     ["Prometheus", prometheus],
-  ])("%s: a proxy URL that does not parse", async (_name, check) => {
-    await expect(check("http://user:s3cret@[bad")).rejects.toThrow(/^Invalid proxy URL$/);
+  ])("%s: a $NAME value that makes the proxy URL invalid", async (_name, check) => {
+    vi.stubEnv("KENER_VAR_PROXY_PASS", "s3/cret");
+    const result = await check(`http://user:$PROXY_PASS@${address}`);
+    expect(result).toMatchObject({ status: "DOWN", error_message: "Invalid proxy URL" });
+    expect(JSON.stringify(result)).not.toContain("s3");
   });
 
   it("Docker: an environment proxy URL that does not parse", async () => {

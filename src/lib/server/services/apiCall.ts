@@ -117,11 +117,6 @@ class ApiCall {
         validateStatus: () => true,
         maxContentLength: Infinity,
         maxBodyLength: Infinity,
-        ...AxiosProxyConfig(
-          proxy,
-          { keepAlive: true, keepAliveMsecs: 30000, maxSockets: 50, maxFreeSockets: 10, timeout },
-          { rejectUnauthorized: !this.monitor.type_data.allowSelfSignedCert },
-        ),
       };
 
       if (!!body) {
@@ -134,7 +129,13 @@ class ApiCall {
       let timeoutError = false;
       const start = performance.now();
       try {
-        let data = await axios(url, options);
+        // A proxy URL that does not parse throws here, so it fails like any other request
+        const agents = AxiosProxyConfig(
+          proxy,
+          { keepAlive: true, keepAliveMsecs: 30000, maxSockets: 50, maxFreeSockets: 10, timeout },
+          { rejectUnauthorized: !this.monitor.type_data.allowSelfSignedCert },
+        );
+        let data = await axios(url, { ...options, ...agents });
         statusCode = data.status;
         resp = data.data;
       } catch (err: unknown) {

@@ -101,13 +101,14 @@ class PrometheusCall {
       timeout,
       data: `query=${encodeURIComponent(data.query)}`,
       validateStatus: () => true, // handle non-2xx ourselves
-      ...AxiosProxyConfig(proxy, {}, { rejectUnauthorized: !data.allowSelfSignedCert }),
     };
 
     // 1. Transport errors -> DOWN.
     let response;
     try {
-      response = await axios(endpoint, options);
+      // A proxy URL that does not parse throws here, so it fails like any other request
+      const agents = AxiosProxyConfig(proxy, {}, { rejectUnauthorized: !data.allowSelfSignedCert });
+      response = await axios(endpoint, { ...options, ...agents });
     } catch (err: unknown) {
       const error = err as { code?: string; message?: string };
       if (error.code === "ECONNABORTED" || (error.message && error.message.includes("timeout"))) {
