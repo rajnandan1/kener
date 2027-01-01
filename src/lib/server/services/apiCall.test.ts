@@ -172,7 +172,32 @@ describe("an API check with a token request", () => {
     expect(r.status).toBe("UP");
     expect(optionsOf(0).headers["X-Tenant"]).toBe("7");
     expect(optionsOf(1).headers["X-Api-Version"]).toBe("2");
-    expect(optionsOf(1).data).toBe(body);
+    expect(optionsOf(1).data).toEqual(body);
+  });
+
+  it("percent-encodes the token in the URL", async () => {
+    serve([], () => ({ access_token: "a+b/c=" }));
+    await check(monitor("https://auth.example.com/encoded", { url: "https://example.com/page?t={{token}}" }));
+    expect(urls()[1]).toBe("https://example.com/page?t=a%2Bb%2Fc%3D");
+  });
+
+  it("puts the token in a body that is a JSON object", async () => {
+    serve([], () => ({ access_token: 'a"b' }));
+    const body = { auth: { token: "{{token}}" } } as unknown as string;
+    await check(monitor("https://auth.example.com/object", { body }));
+    expect(optionsOf(1).data).toEqual({ auth: { token: 'a"b' } });
+    expect(optionsOf(1).headers).not.toHaveProperty("Authorization");
+  });
+
+  it.each([
+    ["the added header", undefined, "Bearer t1"],
+    ["a header with {{token}}", [{ key: "Authorization", value: "Token {{token}}" }], "Token t1"],
+  ])("drops the user and password of the URL, which would replace %s", async (name, headers, sent) => {
+    serve();
+    const url = "https://user:p%40ss@example.com/page";
+    await check(monitor(`https://auth.example.com/userinfo/${name.length}`, { url, headers }));
+    expect(urls()[1]).toBe("https://example.com/page");
+    expect(optionsOf(1).headers.Authorization).toBe(sent);
   });
 
   it("puts the token where {{token}} is, and then adds no header", async () => {
@@ -184,7 +209,7 @@ describe("an API check with a token request", () => {
         body: "token={{token}}",
       }),
     );
-    expect(urls()[1]).toBe("https://example.com/page?t=a$b$&");
+    expect(urls()[1]).toBe("https://example.com/page?t=a%24b%24%26");
     expect(optionsOf(1).data).toBe("token=a$b$&");
     expect(optionsOf(1).headers["X-Token"]).toBe("a$b$&");
     expect(optionsOf(1).headers).not.toHaveProperty("Authorization");

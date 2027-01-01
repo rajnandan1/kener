@@ -52,7 +52,7 @@ class ApiCall {
       proxy = ReplaceAllOccurrences(proxy, secret.find, secret.replace);
     }
 
-    const tokenIsPlaced = `${rawUrl} ${rawBody} ${JSON.stringify(rawHeaders)}`.includes("{{token}}");
+    const tokenIsPlaced = [rawUrl, rawBody, rawHeaders].some((part) => JSON.stringify(part)?.includes("{{token}}"));
 
     const sendPageRequest = async (token?: string) => {
       // The token goes in last, so that a `$` in it is never read as a reference.
@@ -65,8 +65,7 @@ class ApiCall {
 
       let body = rawBody;
       let url = rawUrl;
-      for (let i = 0; i < secrets.length; i++) {
-        const secret = secrets[i];
+      for (const secret of this.envSecrets) {
         if (secret.replace === undefined) continue;
         // The API can store a JSON object as the body, which axios sends as it is
         if (typeof body === "string" && body) {
@@ -74,6 +73,15 @@ class ApiCall {
         }
         if (!!url) {
           url = ReplaceAllOccurrences(url, secret.find, secret.replace);
+        }
+      }
+      if (token !== undefined) {
+        // A `+` or `&` of the token would change the query of the URL
+        if (url) url = ReplaceAllOccurrences(url, "{{token}}", encodeURIComponent(token));
+        if (typeof body === "string") body = ReplaceAllOccurrences(body, "{{token}}", token);
+        else if (body) {
+          const inJson = JSON.stringify(token).slice(1, -1);
+          body = JSON.parse(ReplaceAllOccurrences(JSON.stringify(body), "{{token}}", inJson));
         }
       }
 
@@ -85,6 +93,10 @@ class ApiCall {
           if (name.toLowerCase() === "authorization") delete axiosHeaders[name];
         }
         axiosHeaders["Authorization"] = `Bearer ${token}`;
+      }
+      // Axios turns a `user:password@` of the URL into an Authorization header that replaces the one with the token
+      if (token !== undefined && url && Object.keys(axiosHeaders).some((n) => n.toLowerCase() === "authorization")) {
+        url = url.replace(/^(\s*https?:\/\/)[^/?#]*@/i, "$1");
       }
 
       const followRedirects = this.monitor.type_data.follow_redirects ?? true;
