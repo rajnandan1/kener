@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import http from "http";
 import https from "https";
 import type { AddressInfo } from "net";
-import { AxiosProxyConfig, InstallEnvProxy } from "./proxy";
+import { AxiosProxyConfig, InstallEnvProxy, RedactErrorText } from "./proxy";
 import ApiCall from "./services/apiCall";
 import DockerCall from "./services/dockerCall";
 import PrometheusCall from "./services/prometheusCall";
@@ -67,6 +67,17 @@ describe("InstallEnvProxy", () => {
   it("reads the lowercase spelling too", () => {
     restore = InstallEnvProxy({ https_proxy: "http://127.0.0.1:9" });
     expect(typeof restore).toBe("function");
+  });
+});
+
+describe("RedactErrorText", () => {
+  // A server decides how long the text of an error is
+  it("handles a long text in a short time", () => {
+    const parts = ["a", "a.", " ", "via ", "://", "via a://"];
+    const text = parts.map((part) => part.repeat(100_000 / part.length)).join(" ");
+    const started = performance.now();
+    RedactErrorText(`${text} via${" ".repeat(100_000)}`);
+    expect(performance.now() - started).toBeLessThan(2000);
   });
 });
 

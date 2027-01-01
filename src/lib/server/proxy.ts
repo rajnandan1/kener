@@ -58,7 +58,8 @@ const dropUserInfo = (text: string) =>
   text
     // After "via" the URL is as it was typed, so its user info can hold a space
     .replace(/(\bvia\s+[a-z][a-z\d+.-]*:\/\/)[^/?#\r\n]*@/gi, "$1")
-    .replace(/([a-z][a-z\d+.-]*:\/\/)[^\s/?#]*@/gi, "$1");
+    // Starts at "://": a pattern that starts at the scheme takes quadratic time on a long word
+    .replace(/(:\/\/)[^\s/?#]*@/g, "$1");
 
 /**
  * Cleans the text of a failed request before it is stored or shown: takes out the `$NAME` values and the user info of
