@@ -143,10 +143,8 @@ class ApiCall {
           message?: string;
           response?: { status?: number; data?: string };
         };
-        const message = RedactErrorText(
-          error.message || "",
-          this.envSecrets.map((s) => s.replace),
-        );
+        const values = [...this.envSecrets.map((s) => s.replace), token];
+        const message = RedactErrorText(error.message || "", values);
         errorMessage = message || "Unknown error";
         // Better timeout detection
         if (error.code === "ECONNABORTED" || (error.message && error.message.includes("timeout"))) {

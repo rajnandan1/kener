@@ -71,7 +71,8 @@ describe("InstallEnvProxy", () => {
 });
 
 describe("the error of a check that goes through a proxy", () => {
-  const server = http.createServer();
+  // As a forward proxy for a plain `http://` token URL, it answers with a token
+  const server = http.createServer((_request, response) => response.end('{"access_token":"tok3n"}'));
   server.on("connect", (_request, socket) => socket.end("HTTP/1.1 407 Proxy Authentication Required\r\n\r\n"));
   let address = "";
 
@@ -91,6 +92,9 @@ describe("the error of a check that goes through a proxy", () => {
   };
   const refused = (target: string) =>
     `Failed to establish tunnel to ${target} via http://${address}: HTTP/1.1 407 Proxy Authentication Required`;
+  // A newer Node names the proxy with a trailing slash
+  const stored = (result: { error_message?: string | null }) =>
+    result.error_message?.replaceAll(`${address}/: `, `${address}: `);
 
   /** Each returns the `proxy` of the monitor. */
   const proxies: Array<[string, () => string | undefined]> = [
@@ -106,9 +110,10 @@ describe("the error of a check that goes through a proxy", () => {
   ];
 
   // The eval throws what it receives, so that its input is part of the stored error too
-  const api = (proxy?: string, url = "https://target.invalid/") => {
+  const api = (proxy?: string, url = "https://target.invalid/", settings: Record<string, unknown> = {}) => {
     const evaluate = "(async function (code, time, data) { throw new Error(data); })";
-    return new ApiCall({ tag: "api", type_data: { url, proxy, eval: evaluate } } as unknown as ApiMonitor).execute();
+    const type_data = { url, proxy, eval: evaluate, ...settings };
+    return new ApiCall({ tag: "api", type_data } as unknown as ApiMonitor).execute();
   };
   const prometheus = (proxy?: string, url = "https://target.invalid") =>
     new PrometheusCall({
@@ -123,17 +128,17 @@ describe("the error of a check that goes through a proxy", () => {
   it.each(proxies)("API: %s", async (_name, proxy) => {
     const result = await api(proxy());
     const message = refused("target.invalid:443");
-    expect(result.error_message).toBe(`${message} | Eval error: ${message}`);
+    expect(stored(result)).toBe(`${message} | Eval error: ${message}`);
   });
 
   it.each(proxies)("Prometheus: %s", async (_name, proxy) => {
     const result = await prometheus(proxy());
-    expect(result.error_message).toBe(refused("target.invalid:443"));
+    expect(stored(result)).toBe(refused("target.invalid:443"));
   });
 
   it("Docker: a proxy from the environment", async () => {
     envProxy(`http://user:s3 cret@${address}`);
-    expect((await docker()).error_message).toBe(refused("target.invalid:2376"));
+    expect(stored(await docker())).toBe(refused("target.invalid:2376"));
   });
 
   it.each([
@@ -142,8 +147,23 @@ describe("the error of a check that goes through a proxy", () => {
   ])("%s: a $NAME value of the monitor", async (_name, check) => {
     vi.stubEnv("KENER_VAR_HOST", "hidden");
     const result = await check(`http://${address}`, "https://$HOST.invalid");
-    expect(result.error_message).toContain(refused("********.invalid:443"));
+    expect(stored(result)).toContain(refused("********.invalid:443"));
     expect(result.error_message).not.toContain("hidden");
+  });
+
+  it("removes the login when a $NAME value is a part of the proxy URL", async () => {
+    vi.stubEnv("KENER_VAR_WORD", "http");
+    const headers = [{ key: "X-Word", value: "$WORD" }];
+    const result = await api(`http://user:s3cret@${address}`, undefined, { headers });
+    expect(result.error_message).toContain(`via ********://${address}`);
+    expect(result.error_message).not.toContain("s3cret");
+  });
+
+  it("removes an access token from the error of the page request", async () => {
+    const token_request = { url: "http://token.invalid/token" };
+    const result = await api(`http://${address}`, "https://{{token}}.invalid/", { token_request });
+    expect(stored(result)).toContain(refused("********.invalid:443"));
+    expect(result.error_message).not.toContain("tok3n");
   });
 
   it.each([

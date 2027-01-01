@@ -54,21 +54,27 @@ function ProxyEnvFor(proxy: string | undefined): ProxyEnv {
   return p ? { HTTPS_PROXY: p, HTTP_PROXY: p } : process.env;
 }
 
+const dropUserInfo = (text: string) =>
+  text
+    // After "via" the URL is as it was typed, so its user info can hold a space
+    .replace(/(\bvia\s+[a-z][a-z\d+.-]*:\/\/)[^/?#\r\n]*@/gi, "$1")
+    .replace(/([a-z][a-z\d+.-]*:\/\/)[^\s/?#]*@/gi, "$1");
+
 /**
  * Cleans the text of a failed request before it is stored or shown: takes out the `$NAME` values and the user info of
  * each URL. Not for a response body.
  */
 export function RedactErrorText(text: string, values: Array<string | undefined> = []): string {
+  // The URLs go first: a value such as `http` would change one so that no pattern matches it
+  let out = dropUserInfo(text);
   const longestFirst = values.filter((value): value is string => !!value).sort((a, b) => b.length - a.length);
   for (const value of longestFirst) {
-    for (const form of [value, encodeURIComponent(value)]) text = text.split(form).join(MASKED_SECRET);
+    // A value that is itself a URL with a login has lost the login by now
+    for (const form of [value, encodeURIComponent(value), dropUserInfo(value)]) {
+      out = out.split(form).join(MASKED_SECRET);
+    }
   }
-  return (
-    text
-      // After "via" the URL is as it was typed, so its user info can hold a space
-      .replace(/(\bvia\s+[a-z][a-z\d+.-]*:\/\/)[^/?#\r\n]*@/gi, "$1")
-      .replace(/([a-z][a-z\d+.-]*:\/\/)[^\s/?#]*@/gi, "$1")
-  );
+  return out;
 }
 
 /**
