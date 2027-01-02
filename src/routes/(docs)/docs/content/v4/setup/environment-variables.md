@@ -248,7 +248,7 @@ BODY_SIZE_LIMIT=10M
 
 ### HTTP_PROXY / HTTPS_PROXY / NO_PROXY {#http-proxy}
 
-**Purpose**: Route Kener's outbound HTTP through a forward proxy: API and Prometheus monitor checks, webhook/Discord/Slack triggers, Resend email, and OIDC discovery. HTTPS targets are tunnelled with `CONNECT`.
+**Purpose**: Route Kener's outbound HTTP through a forward proxy: API and Prometheus monitor checks, webhook/Discord/Slack triggers, Resend and MailKite email, and OIDC discovery. HTTPS targets are tunnelled with `CONNECT`.
 
 **Default**: unset (direct connections)
 
@@ -264,7 +264,7 @@ NO_PROXY=localhost,127.0.0.1,prometheus.lan,.internal
 
 - Requires Node.js `>= 24.14`; the Docker image satisfies this.
 - Proxy credentials go in the URL: `http://user:pass@proxy.internal:3128`. Percent-encode any reserved character in the username or password (`#` &rarr; `%23`, `/` &rarr; `%2F`, `?` &rarr; `%3F`, `@` &rarr; `%40`, `:` &rarr; `%3A`); an unencoded one changes where the URL ends. The same applies to a secret substituted into a monitor's **Proxy URL** &mdash; store the value already encoded.
-- `NO_PROXY` accepts exact hosts, `host:port`, `.suffix`, `*.host`, and IPv4 ranges (`10.0.0.1-10.0.0.255`). CIDR is not supported. Put LAN Prometheus servers and Docker daemons here. Triggers, Resend and OIDC go through `fetch`, whose `NO_PROXY` matcher can differ from the monitors' on unusual entries; stick to hostnames and `.suffix` forms.
+- `NO_PROXY` accepts exact hosts, `host:port`, `.suffix`, `*.host`, and IPv4 ranges (`10.0.0.1-10.0.0.255`). CIDR is not supported. Put LAN Prometheus servers and Docker daemons here. Triggers, Resend, MailKite and OIDC go through `fetch`, whose `NO_PROXY` matcher can differ from the monitors' on unusual entries; stick to hostnames and `.suffix` forms.
 - An API or Prometheus monitor can set its own **Proxy URL** (for example `http://user:$PROXY_PASS@proxy.internal:3128`, with `$SECRET` substitution), which overrides these variables for that monitor.
 - A monitor error of `Failed to establish tunnel to host:443 via …` means the proxy refused the connection: check the proxy credentials, or add the host to `NO_PROXY`.
 
@@ -291,24 +291,33 @@ For detailed configuration of these integrations, see their dedicated documentat
 
 ### Email Configuration {#email-configuration}
 
-Kener supports two email providers:
+Kener supports three email providers:
 
-| Variable                          | Description          | Required For    |
-| :-------------------------------- | :------------------- | :-------------- |
-| `RESEND_API_KEY`                  | Resend API key       | Resend provider |
-| `RESEND_SENDER_EMAIL`             | Sender email address | Resend provider |
-| `SMTP_HOST`                       | SMTP server hostname | SMTP provider   |
-| `SMTP_PORT`                       | SMTP server port     | SMTP provider   |
-| `SMTP_USER`                       | SMTP username        | SMTP provider   |
-| `SMTP_PASS` / `SMTP_PASSWORD`     | SMTP password        | SMTP provider   |
-| `SMTP_FROM_EMAIL` / `SMTP_SENDER` | Sender email address | SMTP provider   |
-| `SMTP_SECURE`                     | Use TLS (1 or 0)     | SMTP provider   |
+| Variable                          | Description          | Required For      |
+| :-------------------------------- | :------------------- | :---------------- |
+| `RESEND_API_KEY`                  | Resend API key       | Resend provider   |
+| `RESEND_SENDER_EMAIL`             | Sender email address | Resend provider   |
+| `MAILKITE_API_KEY`                | MailKite API key     | MailKite provider |
+| `MAILKITE_SENDER_EMAIL`           | Sender email address | MailKite provider |
+| `SMTP_HOST`                       | SMTP server hostname | SMTP provider     |
+| `SMTP_PORT`                       | SMTP server port     | SMTP provider     |
+| `SMTP_USER`                       | SMTP username        | SMTP provider     |
+| `SMTP_PASS` / `SMTP_PASSWORD`     | SMTP password        | SMTP provider     |
+| `SMTP_FROM_EMAIL` / `SMTP_SENDER` | Sender email address | SMTP provider     |
+| `SMTP_SECURE`                     | Use TLS (1 or 0)     | SMTP provider     |
 
 **Example (Resend)**:
 
 ```bash
 RESEND_API_KEY=re_123abc...
 RESEND_SENDER_EMAIL=alerts@status.example.com
+```
+
+**Example (MailKite)**:
+
+```bash
+MAILKITE_API_KEY=mk_123abc...
+MAILKITE_SENDER_EMAIL=alerts@status.example.com
 ```
 
 **Example (SMTP)**:
@@ -661,7 +670,7 @@ After setting environment variables:
     ```
     ✓ KENER_SECRET_KEY is set
     ✓ Database connected: postgresql://localhost:5432/kener
-    ✓ Email configured: Resend
+    ✓ Email configured: SMTP, Resend or MailKite
     ✓ Redis connected: redis://localhost:6379
     ✓ Kener is running on port 3000!
     ```

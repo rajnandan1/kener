@@ -1,13 +1,13 @@
 ---
 title: Email Setup
-description: Configure SMTP or Resend for sending emails in Kener
+description: Configure SMTP, Resend, or MailKite for sending emails in Kener
 ---
 
-Kener supports two methods for sending emails: SMTP and Resend. You can configure either or both, though SMTP will take precedence if both are configured.
+Kener supports three methods for sending emails: SMTP, Resend, and MailKite. You can configure one or more, though SMTP will take precedence if both SMTP and Resend are configured.
 
 ## Configuration Priority {#configuration-priority}
 
-If both SMTP and Resend are configured, Kener will use **SMTP** as the primary email service. Resend will only be used if SMTP is not configured.
+If both SMTP and Resend are configured, Kener will use **SMTP** as the primary email service. Resend will only be used if SMTP is not configured. MailKite is used only when neither SMTP nor Resend is configured.
 
 ## SMTP Configuration {#smtp-configuration}
 
@@ -66,14 +66,33 @@ RESEND_SENDER_EMAIL=noreply@example.com
 
 > **Note:** Your sender email domain must be verified in your Resend account before you can send emails.
 
+## MailKite Configuration {#mailkite-configuration}
+
+To use [MailKite](https://mailkite.dev) for sending emails, configure the following environment variables:
+
+```env
+MAILKITE_API_KEY=mk_123456789
+MAILKITE_SENDER_EMAIL=noreply@example.com
+```
+
+### MailKite Variables {#mailkite-variables}
+
+| Variable                | Description                   | Required |
+| ----------------------- | ----------------------------- | -------- |
+| `MAILKITE_API_KEY`      | Your MailKite API key         | Yes      |
+| `MAILKITE_SENDER_EMAIL` | Verified sender email address | Yes      |
+
+> **Note:** Your sender domain must be verified in your MailKite account before you can send emails.
+
 ## Verification {#verification}
 
 Kener will automatically detect which email service is configured:
 
 1. If SMTP variables are set, Kener will use SMTP
 2. If only Resend variables are set, Kener will use Resend
-3. If both are configured, **SMTP takes priority**
-4. If neither is configured, email functionality will be disabled
+3. If only MailKite variables are set, Kener will use MailKite
+4. If both SMTP and Resend are configured, **SMTP takes priority**
+5. If no provider is configured, email functionality will be disabled
 
 ## Common SMTP Providers {#common-smtp-providers}
 

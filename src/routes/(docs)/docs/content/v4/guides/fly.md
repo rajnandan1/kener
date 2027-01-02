@@ -115,7 +115,7 @@ The Developer plan pauses when nothing is connected and takes up to 25 seconds t
 
 ## Email {#email}
 
-Run `fly secrets import`, paste your [SMTP or Resend settings](/docs/v4/setup/email-setup) one per line, then press Ctrl+D. For Resend:
+Run `fly secrets import`, paste your [SMTP, Resend or MailKite settings](/docs/v4/setup/email-setup) one per line, then press Ctrl+D. For Resend:
 
 ```dotenv
 RESEND_API_KEY=re_xxxxxxxxxxxxx

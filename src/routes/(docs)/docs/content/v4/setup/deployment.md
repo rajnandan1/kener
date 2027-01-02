@@ -6,7 +6,7 @@ description: Deploy Kener with Docker or Node.js and verify service health with 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/spSvic?referralCode=1Pn7vs&utm_medium=integration&utm_source=template&utm_campaign=generic)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Frajnandan1%2Fkener)
 
-Use this guide when moving from local testing to production. It includes `.env` examples for PostgreSQL, MySQL, subpath deployments, and both SMTP/Resend email providers.
+Use this guide when moving from local testing to production. It includes `.env` examples for PostgreSQL, MySQL, subpath deployments, and the SMTP/Resend/MailKite email providers.
 
 ## Quick start with Docker Compose {#quick-start-with-docker-compose}
 
@@ -94,8 +94,15 @@ RESEND_API_KEY=re_xxxxxxxxxxxxx
 RESEND_SENDER_EMAIL=status@example.com
 ```
 
+### MailKite enabled {#mailkite-enabled}
+
+```dotenv
+MAILKITE_API_KEY=mk_xxxxxxxxxxxxx
+MAILKITE_SENDER_EMAIL=status@example.com
+```
+
 > [!NOTE]
-> If SMTP and Resend are both configured, SMTP is used first. See [Email Setup](/docs/v4/setup/email-setup).
+> If SMTP and Resend are both configured, SMTP is used first. MailKite is used when neither is configured. See [Email Setup](/docs/v4/setup/email-setup).
 
 ## Using the current Docker Compose with your own DB/Redis {#using-current-docker-compose-with-your-own-db-redis}
 

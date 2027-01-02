@@ -2,8 +2,15 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 const { sendMail } = vi.hoisted(() => ({ sendMail: vi.fn() }));
 vi.mock("./smtps.js", () => ({ default: () => ({ sendMail }) }));
-vi.mock("../controllers/emailController.js", () => ({ IsEmailSetup: () => true, IsResendSetup: () => false }));
-vi.mock("../controllers/commonController.js", () => ({ GetSMTPFromENV: () => ({ smtp_sender: "kener@example.com" }) }));
+vi.mock("../controllers/emailController.js", () => ({
+  IsEmailSetup: () => true,
+  IsResendSetup: () => false,
+  IsMailKiteSetup: () => false,
+}));
+vi.mock("../controllers/commonController.js", () => ({
+  GetSMTPFromENV: () => ({ smtp_sender: "kener@example.com" }),
+  GetMailKiteFromENV: () => null,
+}));
 
 import alertEmail from "../templates/email_alert_template";
 import forgotPassword from "../templates/general/forgot_password_template";

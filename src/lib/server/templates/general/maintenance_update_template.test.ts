@@ -7,9 +7,14 @@ const { sendMail } = vi.hoisted(() => {
   return { sendMail: vi.fn() };
 });
 vi.mock("../../notification/smtps.js", () => ({ default: () => ({ sendMail }) }));
-vi.mock("../../controllers/emailController.js", () => ({ IsEmailSetup: () => true, IsResendSetup: () => false }));
+vi.mock("../../controllers/emailController.js", () => ({
+  IsEmailSetup: () => true,
+  IsResendSetup: () => false,
+  IsMailKiteSetup: () => false,
+}));
 vi.mock("../../controllers/commonController.js", () => ({
   GetSMTPFromENV: () => ({ smtp_sender: "kener@example.com" }),
+  GetMailKiteFromENV: () => null,
 }));
 vi.mock("$lib/server/db/db", async () => {
   const { default: DbImpl } = await import("$lib/server/db/dbimpl");
