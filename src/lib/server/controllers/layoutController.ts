@@ -9,7 +9,6 @@ import {
   GetAllSiteData,
   GetLoggedInSession,
   GetLocaleFromCookie,
-  GetUsersCount,
   HasRequiredEnv,
   IsEmailSetup,
 } from "./controller.js";
@@ -26,7 +25,6 @@ import {
 export interface LayoutServerData {
   isMobile: boolean;
   isSetupComplete: boolean;
-  isAdminAccountCreated: boolean;
   loggedInUser: UserRecordPublic | null;
   canSeeHiddenMonitors: boolean;
   selectedLang: string;
@@ -141,11 +139,7 @@ export async function GetLayoutServerData(cookies: Cookies, request: Request): P
   const md = new MobileDetect(userAgent);
   const isMobile = !!md.mobile();
 
-  const [loggedInUser, siteData, userCounts] = await Promise.all([
-    GetLoggedInSession(cookies),
-    GetAllSiteData(),
-    GetUsersCount(),
-  ]);
+  const [loggedInUser, siteData] = await Promise.all([GetLoggedInSession(cookies), GetAllSiteData()]);
   const canSeeHiddenMonitors = await CanSeeHiddenMonitors(loggedInUser);
 
   // Same check as IsSetupComplete, but reuses the site data fetched above
@@ -179,7 +173,6 @@ export async function GetLayoutServerData(cookies: Cookies, request: Request): P
   return {
     isMobile,
     isSetupComplete,
-    isAdminAccountCreated: userCounts ? Number(userCounts.count) > 0 : false,
     loggedInUser,
     canSeeHiddenMonitors,
     selectedLang,

@@ -30,13 +30,14 @@ export const load: PageServerLoad = async ({ parent, url }) => {
     throw redirect(302, signInReturnPath(url.searchParams));
   }
 
-  const oidcSettings = await GetOidcSettings();
+  const [oidcSettings, usersCount] = await Promise.all([GetOidcSettings(), GetUsersCount()]);
   const oidcErrorCode = url.searchParams.get("oidc_error");
   const oidcError = oidcErrorCode ? (OIDC_ERROR_MESSAGES[oidcErrorCode] ?? OIDC_ERROR_MESSAGES.auth_failed) : null;
   const forceLocalLogin = process.env.KENER_FORCE_LOCAL_LOGIN === "true";
 
   return {
     ...parentData,
+    isAdminAccountCreated: Number(usersCount?.count) > 0,
     oidc: oidcSettings
       ? {
           enabled: true,
