@@ -48,11 +48,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 ### ORIGIN {#origin}
 
-**Purpose**: The public-facing URL of your Kener instance. Required by SvelteKit for CSRF protection in production.
+**Purpose**: The public-facing URL of your Kener instance. Set it, unless you serve one instance on [several domains](#several-domains).
 
-On the first start, Kener also saves the origin of `ORIGIN` (scheme, host and port, without any path) as the Site URL. The Site URL is used in RSS links and in invitation, verification and password reset emails. Changing `ORIGIN` later does not change the saved Site URL, so update it in **Site Configurations**.
+On the first start, Kener also saves the origin of `ORIGIN` (scheme, host and port, without any path) as the Site URL, or `http://localhost:3000` when `ORIGIN` is unset. The Site URL is used in RSS links and in invitation, verification and password reset emails. Changing `ORIGIN` later does not change the saved Site URL, so update it in **Site Configurations**.
 
-**Why It's Required**: In production builds, SvelteKit validates that POST form submissions originate from the same site. Without `ORIGIN`, all form submissions (login, signup, settings, etc.) will fail with a **"Cross-site POST form submissions are forbidden"** error.
+**Why It's Required**: Kener rejects a form submission (login, signup, etc.) whose `Origin` header names another host, unless [`CSRF_TRUSTED_ORIGINS`](#several-domains) lists that origin. Without `ORIGIN` or `HOST_HEADER`, Kener shows **Set up not completed** and the admin pages stay closed.
 
 **Requirements**:
 
@@ -78,7 +78,34 @@ ORIGIN=https://example.com
 ```
 
 > [!CAUTION]
-> Without `ORIGIN`, **all form submissions will be rejected** in production. This includes login, signup, and admin panel actions. Always set this variable when deploying.
+> A wrong `ORIGIN` makes Kener reject form submissions with **"Cross-site POST form submissions are forbidden"**. Use the exact host that users open in their browser.
+
+#### Several domains on one instance {#several-domains}
+
+`ORIGIN` holds one URL. To serve one instance on several domains, for example a custom domain and the hosting platform's URL, leave `ORIGIN` unset and let Kener read the origin from each request:
+
+| Variable               | Value                   | Purpose                                                   |
+| :--------------------- | :---------------------- | :-------------------------------------------------------- |
+| `ORIGIN`               | not set                 | Turns off the fixed origin                                |
+| `PROTOCOL_HEADER`      | `x-forwarded-proto`     | Reads the scheme from the proxy header                    |
+| `HOST_HEADER`          | `x-forwarded-host`      | Reads the host from the proxy header                      |
+| `CSRF_TRUSTED_ORIGINS` | comma-separated origins | Lists more origins that may submit forms, such as sign-in |
+
+```bash
+PROTOCOL_HEADER=x-forwarded-proto
+HOST_HEADER=x-forwarded-host
+CSRF_TRUSTED_ORIGINS=https://status.example.com,https://kener.up.railway.app
+```
+
+- Leave `ORIGIN` out of your environment. Do not set it to an empty value, because the server then does not start.
+- The supplied `docker-compose.yml` does not pass these variables from `.env` to Kener. In the `environment` section of the `kener` service, remove the `ORIGIN` line and add `PROTOCOL_HEADER`, `HOST_HEADER` and `CSRF_TRUSTED_ORIGINS`.
+- Set `PROTOCOL_HEADER` and `HOST_HEADER` only behind a proxy that sets these headers on every request. A client can send them too.
+- Each `CSRF_TRUSTED_ORIGINS` entry is a full origin, such as `https://status.example.com`. The scheme and port must match the address in the browser. Kener ignores an entry without `http://` or `https://`.
+- Set `CSRF_TRUSTED_ORIGINS` when your proxy sends the same forwarded host for every domain. Cloudflare in front of Railway does this. Without it, sign-in from the other domains fails with **"Cross-site POST form submissions are forbidden"**, and the message names the origin.
+- On a single domain, leave `CSRF_TRUSTED_ORIGINS` unset.
+- Sign-in cookies are `Secure` when the proxy reports `https` in the `PROTOCOL_HEADER` header.
+- [OIDC](/docs/v4/oidc) sign-in works only on the domain that the proxy forwards. If your proxy forwards each domain's own host, register the redirect URI of each domain at your identity provider (`https://<domain>/account/oidc/callback`, with your base path before `/account` if you set one). If your proxy sends one host for every domain, OIDC sign-in from another domain ends on an error page with status 400.
+- Set the Site URL in **Site Configurations**. Email, RSS and sitemap links use it, not the domain of the request.
 
 ### REDIS_URL {#redis-url}
 

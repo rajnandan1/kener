@@ -73,7 +73,7 @@ export const load: PageServerLoad = async ({ url, cookies }) => {
   }
 
   // Clear any existing session only after confirming a valid, pending invitation
-  const { name, ...options } = CookieConfig();
+  const { name, ...options } = CookieConfig(url.protocol);
   cookies.delete(name, options);
 
   return {

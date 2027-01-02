@@ -10,7 +10,7 @@ export const load: PageServerLoad = async () => {
 };
 
 export const actions: Actions = {
-  default: async ({ cookies, request }) => {
+  default: async ({ cookies, request, url }) => {
     // "Log out everywhere" ends every session of the signed-in user. "Log out" ends only this browser's.
     // A body that cannot be read is a plain "Log out"
     if ((await request.formData().catch(() => null))?.has("everywhere")) {
@@ -18,7 +18,7 @@ export const actions: Actions = {
       if (user) await db.endUserSessions(user.id);
     }
     // The browser keeps the cookie unless Secure and the path match the ones sign-in set
-    const { name, ...options } = CookieConfig();
+    const { name, ...options } = CookieConfig(url.protocol);
     cookies.delete(name, options);
     throw redirect(302, serverResolve("/account/signin"));
   },
