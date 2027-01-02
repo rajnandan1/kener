@@ -20,6 +20,8 @@
   import MoreVerticalIcon from "@lucide/svelte/icons/more-vertical";
   import CheckIcon from "@lucide/svelte/icons/check";
   import AlertTriangleIcon from "@lucide/svelte/icons/alert-triangle";
+  import ListPlusIcon from "@lucide/svelte/icons/list-plus";
+  import { getUnselectedGroupMemberTags } from "$lib/client/group-members.js";
   import type { PageProps } from "./$types";
   import type { MonitorRecord, IncidentRecord, IncidentCommentRecord } from "$lib/server/types/db.js";
   import { goto } from "$app/navigation";
@@ -73,11 +75,13 @@
 
   // Monitors
   let availableMonitors = $state<MonitorRecord[]>([]);
+  let allMonitors = $state<MonitorRecord[]>([]);
   let incidentMonitors = $state<Array<{ monitor_tag: string; monitor_impact: string | null }>>([]);
   let originalMonitors = $state<Array<{ monitor_tag: string; monitor_impact: string | null }>>([]);
   let addMonitorDialogOpen = $state(false);
   let selectedMonitorTag = $state("");
   let selectedMonitorImpact = $state("DOWN");
+  let alsoAddGroupMembers = $state(false);
   let addingMonitor = $state(false);
 
   // Comment inline editing/adding
@@ -127,7 +131,8 @@
   const isValid = $derived(incident.title.trim() !== "" && incident.start_date_time > 0);
 
   // Fetch incident data
-  async function fetchIncident() {
+  async function fetchIncident(options: { refreshMonitors?: boolean } = {}) {
+    const { refreshMonitors = true } = options;
     if (isNew) {
       loading = false;
       return;
@@ -153,8 +158,12 @@
           state: result.state,
           is_global: result.is_global || "YES"
         };
-        // Fetch comments and monitors
-        await Promise.all([fetchComments(), fetchIncidentMonitors()]);
+        // Fetch comments (and monitors unless preserving unsaved local monitor edits)
+        if (refreshMonitors) {
+          await Promise.all([fetchComments(), fetchIncidentMonitors()]);
+        } else {
+          await fetchComments();
+        }
       } else {
         error = "Incident not found";
       }
@@ -227,6 +236,19 @@
       const result = await response.json();
       if (!result.error) {
         availableMonitors = result;
+      }
+    } catch {
+      // Ignore errors
+    }
+    try {
+      const allRes = await fetch(clientResolver(resolve, "/manage/api"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "getMonitors", data: {} })
+      });
+      const allResult = await allRes.json();
+      if (!allResult.error) {
+        allMonitors = allResult;
       }
     } catch {
       // Ignore errors
@@ -513,8 +535,7 @@
           toast.error(result.error);
         } else {
           toast.success("Update saved");
-          await fetchComments();
-          await fetchIncident();
+          await fetchIncident({ refreshMonitors: !hasUnsavedMonitorChanges() });
           cancelEditComment();
         }
       } else {
@@ -537,8 +558,7 @@
           toast.error(result.error);
         } else {
           toast.success("Update added");
-          await fetchComments();
-          await fetchIncident();
+          await fetchIncident({ refreshMonitors: !hasUnsavedMonitorChanges() });
           cancelAddComment();
         }
       }
@@ -575,16 +595,57 @@
     }
   }
 
-  // Add monitor to list (for new incidents, just adds to local array)
-  function addMonitorToList() {
-    if (!selectedMonitorTag) return;
-    incidentMonitors = [
-      ...incidentMonitors,
-      { monitor_tag: selectedMonitorTag, monitor_impact: selectedMonitorImpact }
-    ];
-    addMonitorDialogOpen = false;
+  function hasUnsavedMonitorChanges() {
+    if (incidentMonitors.length !== originalMonitors.length) return true;
+    const originalByTag = new Map(originalMonitors.map((m) => [m.monitor_tag, m.monitor_impact]));
+    return incidentMonitors.some(
+      (m) => !originalByTag.has(m.monitor_tag) || originalByTag.get(m.monitor_tag) !== m.monitor_impact
+    );
+  }
+
+  function resetAddMonitorDialog() {
     selectedMonitorTag = "";
     selectedMonitorImpact = "DOWN";
+    alsoAddGroupMembers = false;
+  }
+
+  // Add monitor to list (synced on save for existing incidents, created on save for new incidents)
+  function addMonitorToList() {
+    if (!selectedMonitorTag) return;
+    const existingTags = new Set(incidentMonitors.map((m) => m.monitor_tag));
+    if (existingTags.has(selectedMonitorTag)) {
+      addMonitorDialogOpen = false;
+      resetAddMonitorDialog();
+      return;
+    }
+    const toAdd = [{ monitor_tag: selectedMonitorTag, monitor_impact: selectedMonitorImpact }];
+    if (alsoAddGroupMembers) {
+      const excludeTags = [...existingTags, selectedMonitorTag];
+      for (const memberTag of getUnselectedGroupMemberTags(selectedMonitorTag, availableMonitors, excludeTags)) {
+        toAdd.push({ monitor_tag: memberTag, monitor_impact: selectedMonitorImpact });
+      }
+    }
+    incidentMonitors = [...incidentMonitors, ...toAdd];
+    addMonitorDialogOpen = false;
+    resetAddMonitorDialog();
+  }
+
+  // Add all unselected member monitors of a group already on this incident
+  function addGroupMembersToList(groupTag: string, impact: string | null) {
+    const existingTags = incidentMonitors.map((m) => m.monitor_tag);
+    const missingMemberTags = getUnselectedGroupMemberTags(
+      groupTag,
+      availableMonitors,
+      existingTags,
+      allMonitors.length > 0 ? allMonitors : availableMonitors
+    );
+    if (missingMemberTags.length === 0) return;
+    const memberImpact = impact || "DOWN";
+    incidentMonitors = [
+      ...incidentMonitors,
+      ...missingMemberTags.map((tag) => ({ monitor_tag: tag, monitor_impact: memberImpact }))
+    ];
+    toast.success(`Added ${missingMemberTags.length} group member${missingMemberTags.length === 1 ? "" : "s"}`);
   }
 
   // Remove monitor from list (for new incidents)
@@ -638,6 +699,25 @@
   const unassignedMonitors = $derived(
     availableMonitors.filter((m) => !incidentMonitors.some((im) => im.monitor_tag === m.tag))
   );
+
+  // Unselected member monitors of the monitor currently picked in the Add dialog
+  const selectedGroupUnselectedMembers = $derived(
+    selectedMonitorTag
+      ? getUnselectedGroupMemberTags(selectedMonitorTag, availableMonitors, [
+          ...incidentMonitors.map((m) => m.monitor_tag),
+          selectedMonitorTag
+        ])
+      : []
+  );
+
+  function getMissingMembersForGroup(groupTag: string): string[] {
+    return getUnselectedGroupMemberTags(
+      groupTag,
+      availableMonitors,
+      incidentMonitors.map((m) => m.monitor_tag),
+      allMonitors.length > 0 ? allMonitors : availableMonitors
+    );
+  }
 
   // Delete incident
   let deleteDialogOpen = $state(false);
@@ -839,7 +919,12 @@
         <div class="flex flex-col gap-2">
           <div class="flex items-center justify-between">
             <Label>Affected Monitors (Optional)</Label>
-            <Dialog.Root bind:open={addMonitorDialogOpen}>
+            <Dialog.Root
+              bind:open={addMonitorDialogOpen}
+              onOpenChange={(open) => {
+                if (!open) resetAddMonitorDialog();
+              }}
+            >
               <Dialog.Trigger>
                 {#snippet child({ props })}
                   <Button {...props} size="sm" variant="outline" disabled={unassignedMonitors.length === 0}>
@@ -860,7 +945,10 @@
                       type="single"
                       value={selectedMonitorTag}
                       onValueChange={(v) => {
-                        if (v) selectedMonitorTag = v;
+                        if (v) {
+                          selectedMonitorTag = v;
+                          alsoAddGroupMembers = false;
+                        }
                       }}
                     >
                       <Select.Trigger class="w-full">
@@ -891,9 +979,33 @@
                       </Select.Content>
                     </Select.Root>
                   </div>
+                  {#if selectedGroupUnselectedMembers.length > 0}
+                    <div class="flex items-center justify-between rounded-md border p-3">
+                      <div class="flex flex-col gap-0.5 pr-3">
+                        <Label for="add-group-members">
+                          Also add {selectedGroupUnselectedMembers.length} group member{selectedGroupUnselectedMembers.length ===
+                          1
+                            ? ""
+                            : "s"}
+                        </Label>
+                        <p class="text-muted-foreground text-xs">
+                          Adds this group's active member monitors with the same impact level.
+                        </p>
+                      </div>
+                      <Switch id="add-group-members" bind:checked={alsoAddGroupMembers} />
+                    </div>
+                  {/if}
                 </div>
                 <Dialog.Footer>
-                  <Button variant="outline" onclick={() => (addMonitorDialogOpen = false)}>Cancel</Button>
+                  <Button
+                    variant="outline"
+                    onclick={() => {
+                      addMonitorDialogOpen = false;
+                      resetAddMonitorDialog();
+                    }}
+                  >
+                    Cancel
+                  </Button>
                   <Button onclick={addMonitorToList} disabled={!selectedMonitorTag}>Add Monitor</Button>
                 </Dialog.Footer>
               </Dialog.Content>
@@ -904,6 +1016,7 @@
           {:else}
             <div class="space-y-2">
               {#each incidentMonitors as monitor}
+                {@const missingMembers = getMissingMembersForGroup(monitor.monitor_tag)}
                 <div class="flex items-center justify-between rounded-md border p-3">
                   <div class="flex items-center gap-3">
                     <span class="font-medium">{getMonitorName(monitor.monitor_tag)}</span>
@@ -915,54 +1028,67 @@
                       {monitor.monitor_impact || "Unknown"}
                     </Badge>
                   </div>
-                  <DropdownMenu.Root>
-                    <DropdownMenu.Trigger>
-                      {#snippet child({ props })}
-                        <Button {...props} variant="ghost" size="icon">
-                          <MoreVerticalIcon class="size-4" />
-                        </Button>
-                      {/snippet}
-                    </DropdownMenu.Trigger>
-                    <DropdownMenu.Content align="end">
-                      <DropdownMenu.Label>Update Impact</DropdownMenu.Label>
-                      <DropdownMenu.Group>
-                        <DropdownMenu.Item
-                          class="cursor-pointer"
-                          onclick={() => updateMonitorImpact(monitor.monitor_tag, "DOWN")}
-                        >
-                          <span class="flex items-center gap-2">
-                            {#if monitor.monitor_impact === "DOWN"}
-                              <CheckIcon class="size-4" />
-                            {:else}
-                              <span class="size-4"></span>
-                            {/if}
-                            Down
-                          </span>
-                        </DropdownMenu.Item>
-                        <DropdownMenu.Item
-                          class="cursor-pointer"
-                          onclick={() => updateMonitorImpact(monitor.monitor_tag, "DEGRADED")}
-                        >
-                          <span class="flex items-center gap-2">
-                            {#if monitor.monitor_impact === "DEGRADED"}
-                              <CheckIcon class="size-4" />
-                            {:else}
-                              <span class="size-4"></span>
-                            {/if}
-                            Degraded
-                          </span>
-                        </DropdownMenu.Item>
-                      </DropdownMenu.Group>
-                      <DropdownMenu.Separator />
-                      <DropdownMenu.Item
-                        class="text-destructive cursor-pointer"
-                        onclick={() => removeMonitorFromList(monitor.monitor_tag)}
+                  <div class="flex items-center gap-2">
+                    {#if missingMembers.length > 0}
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        disabled={saving}
+                        onclick={() => addGroupMembersToList(monitor.monitor_tag, monitor.monitor_impact)}
                       >
-                        <TrashIcon class="size-4" />
-                        Remove
-                      </DropdownMenu.Item>
-                    </DropdownMenu.Content>
-                  </DropdownMenu.Root>
+                        <ListPlusIcon class="size-4" />
+                        Add {missingMembers.length} member{missingMembers.length === 1 ? "" : "s"}
+                      </Button>
+                    {/if}
+                    <DropdownMenu.Root>
+                      <DropdownMenu.Trigger>
+                        {#snippet child({ props })}
+                          <Button {...props} variant="ghost" size="icon">
+                            <MoreVerticalIcon class="size-4" />
+                          </Button>
+                        {/snippet}
+                      </DropdownMenu.Trigger>
+                      <DropdownMenu.Content align="end">
+                        <DropdownMenu.Label>Update Impact</DropdownMenu.Label>
+                        <DropdownMenu.Group>
+                          <DropdownMenu.Item
+                            class="cursor-pointer"
+                            onclick={() => updateMonitorImpact(monitor.monitor_tag, "DOWN")}
+                          >
+                            <span class="flex items-center gap-2">
+                              {#if monitor.monitor_impact === "DOWN"}
+                                <CheckIcon class="size-4" />
+                              {:else}
+                                <span class="size-4"></span>
+                              {/if}
+                              Down
+                            </span>
+                          </DropdownMenu.Item>
+                          <DropdownMenu.Item
+                            class="cursor-pointer"
+                            onclick={() => updateMonitorImpact(monitor.monitor_tag, "DEGRADED")}
+                          >
+                            <span class="flex items-center gap-2">
+                              {#if monitor.monitor_impact === "DEGRADED"}
+                                <CheckIcon class="size-4" />
+                              {:else}
+                                <span class="size-4"></span>
+                              {/if}
+                              Degraded
+                            </span>
+                          </DropdownMenu.Item>
+                        </DropdownMenu.Group>
+                        <DropdownMenu.Separator />
+                        <DropdownMenu.Item
+                          class="text-destructive cursor-pointer"
+                          onclick={() => removeMonitorFromList(monitor.monitor_tag)}
+                        >
+                          <TrashIcon class="size-4" />
+                          Remove
+                        </DropdownMenu.Item>
+                      </DropdownMenu.Content>
+                    </DropdownMenu.Root>
+                  </div>
                 </div>
               {/each}
             </div>
