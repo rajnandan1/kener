@@ -1,4 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import Knex from "knex";
+import { MonitoringRepository } from "$lib/server/db/repositories/monitoring";
 
 vi.mock("$lib/server/db/db", () => ({
   default: {
@@ -141,5 +143,33 @@ describe("GET /dashboard-apis/monitor-bars current value", () => {
     const body = await (await get(request("tags=a&days=1"))).json();
 
     expect(body.data.a.currentLatency).toBe(text);
+  });
+});
+
+describe("GET /dashboard-apis/monitor-bars after a heartbeat", () => {
+  it("keeps the value of the newest check and shows the heartbeat's status", async () => {
+    const knex = Knex({ client: "better-sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+    await knex.schema.createTable("monitoring_data", (table) => {
+      table.string("monitor_tag");
+      table.integer("timestamp");
+      table.string("status");
+      table.float("latency");
+      table.string("type");
+    });
+    await knex("monitoring_data").insert([
+      { monitor_tag: "hb", timestamp: 60, status: "DOWN", latency: 42000, type: "REALTIME" },
+      { monitor_tag: "hb", timestamp: 61, status: "UP", latency: null, type: "SIGNAL" },
+    ]);
+    vi.mocked(db.getMonitors).mockResolvedValueOnce([
+      { tag: "hb", name: "hb", monitor_type: "HEARTBEAT", monitor_settings_json: null },
+    ] as never);
+    vi.mocked(GetLatestMonitoringDataAllActive).mockImplementationOnce((tags) =>
+      new MonitoringRepository(knex).getLatestMonitoringDataAllActive(tags),
+    );
+
+    const body = await (await get(request("tags=hb&days=1"))).json();
+
+    expect(body.data.hb).toMatchObject({ currentStatus: "UP", currentLatency: "42.00s" });
+    await knex.destroy();
   });
 });
