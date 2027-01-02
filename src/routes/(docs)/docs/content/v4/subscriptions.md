@@ -8,7 +8,7 @@ Use subscriptions to let users receive email updates for **incidents** and **mai
 ## How subscriptions work {#how-subscriptions-work}
 
 1. Admin enables subscriptions in dashboard settings.
-2. Email must be configured (SMTP/Resend) so verification and update emails can be sent.
+2. Email must be configured (SMTP/Resend/MailKite) so verification and update emails can be sent.
 3. User subscribes from the public status page using email + OTP verification.
 4. User enables incidents and/or maintenances preferences.
 5. When events are triggered, Kener sends emails to active subscribers for that event type.

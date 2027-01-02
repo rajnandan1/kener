@@ -4,8 +4,8 @@ import { load } from "cheerio/slim";
 import { Resend, type CreateEmailOptions } from "resend";
 import type { SMTPConfiguration } from "./types.js";
 import getSMTPTransport from "./smtps.js";
-import { GetSMTPFromENV } from "../controllers/commonController.js";
-import { IsEmailSetup, IsResendSetup } from "../controllers/emailController.js";
+import { GetSMTPFromENV, GetMailKiteFromENV } from "../controllers/commonController.js";
+import { IsEmailSetup, IsResendSetup, IsMailKiteSetup } from "../controllers/emailController.js";
 import mdToHTML from "../../marked.js";
 
 const markdownVariables = ["update_text", "maintenance_description", "maintenance_update_text"];
@@ -61,9 +61,11 @@ export default async function send(
   try {
     let isEmailSetupDone = IsEmailSetup();
     if (!isEmailSetupDone) {
-      throw new Error("Email not configured properly. Please check SMTP or Resend configuration.");
+      throw new Error("Email not configured properly. Please check SMTP, Resend or MailKite configuration.");
     }
     let isResend = IsResendSetup();
+    let isMailKite = IsMailKiteSetup();
+    let mailKiteData = GetMailKiteFromENV();
     let mySMTPData = GetSMTPFromENV();
     if (isResend) {
       //check if triggerRecord is of type ResendAPIConfiguration
@@ -91,8 +93,28 @@ export default async function send(
         html: htmlBody, // HTML body (if any)
       };
       return await transport.sendMail(mailOptions);
+    } else if (isMailKite && mailKiteData) {
+      const response = await fetch("https://api.mailkite.dev/v1/send", {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${mailKiteData.mailkite_api_key}`,
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          from: from || mailKiteData.mailkite_sender_email,
+          to: to,
+          subject: subject,
+          html: htmlBody,
+          text: textBody,
+        }),
+      });
+      if (!response.ok) {
+        const errorBody = await response.text().catch(() => "");
+        throw new Error(`MailKite API error: ${response.status}${errorBody ? ` ${errorBody}` : ""}`);
+      }
+      return await response.json();
     } else {
-      throw new Error("No valid email configuration found. Please check your SMTP or Resend settings.");
+      throw new Error("No valid email configuration found. Please check your SMTP, Resend or MailKite settings.");
     }
   } catch (error) {
     console.error("Error sending email", error);

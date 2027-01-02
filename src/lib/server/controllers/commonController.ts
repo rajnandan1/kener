@@ -78,7 +78,7 @@ export const VerifyPassword = async (plainTextPassword: string, hashedPassword: 
   }
 };
 import type { TokenPayload } from "$lib/server/types/auth.js";
-import type { SMTPConfiguration } from "../notification/types";
+import type { SMTPConfiguration, MailKiteConfiguration } from "../notification/types";
 
 export const VerifyToken = async (token: string): Promise<TokenPayload | undefined> => {
   try {
@@ -113,6 +113,19 @@ export const GetSMTPFromENV = (): SMTPConfiguration | null => {
     smtp_sender: fromEmail,
     smtp_pass: smtpPassword,
     smtp_secure: !!Number(process.env.SMTP_SECURE),
+  };
+};
+
+export const GetMailKiteFromENV = (): MailKiteConfiguration | null => {
+  const apiKey = process.env.MAILKITE_API_KEY;
+  const senderEmail = process.env.MAILKITE_SENDER_EMAIL;
+  if (!apiKey || !senderEmail) {
+    return null;
+  }
+
+  return {
+    mailkite_api_key: apiKey,
+    mailkite_sender_email: senderEmail,
   };
 };
 

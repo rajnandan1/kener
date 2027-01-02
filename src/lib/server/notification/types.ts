@@ -85,4 +85,9 @@ export interface ResendAPIConfiguration {
   resend_sender_email: string;
 }
 
+export interface MailKiteConfiguration {
+  mailkite_api_key: string;
+  mailkite_sender_email: string;
+}
+
 export type TemplateVariableMap = SubscriptionVariableMap | AlertVariableMap | EmailCodeVariableMap;
