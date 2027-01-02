@@ -224,10 +224,10 @@ const addWorker = () => {
         // Trigger alert if not already active for this monitor
         if (!activeAlert) {
           const templateSiteVars = siteDataToVariables(await GetAllSiteData());
-          alertChanged = true;
           activeAlert = await CreateMonitorAlertV2(monitor_alerts_configured.id, monitor_tag, latestAlert?.id ?? 0);
           // Another evaluation created an alert, the dashboard reopened one, or the monitor is no longer in the config
           if (!activeAlert) return;
+          alertChanged = true;
           if (monitor_alerts_configured.create_incident === GC.YES) {
             let newIncidentNumber = await createNewIncident(
               activeAlert,
@@ -283,10 +283,10 @@ const addWorker = () => {
 
           const templateSiteVars = siteDataToVariables(await GetAllSiteData());
           //resolve the alert
-          alertChanged = true;
           activeAlert = await ResolveMonitorAlertV2(activeAlert.id);
           // Another evaluation resolved the alert, and that one notifies
           if (!activeAlert) return;
+          alertChanged = true;
 
           // If alert has an incident, add closure comment
           if (activeAlert.incident_id) {

@@ -271,14 +271,17 @@ describe("the reads of a check", () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
     });
 
-    it("run again and send each message once", async () => {
-      vi.spyOn(db, "getAllSiteData").mockRejectedValueOnce(lost);
+    it.each([
+      ["the site data cannot be read", "getAllSiteData", "getAllSiteData"],
+      ["the alert cannot be saved", "insertMonitorAlertV2", "updateMonitorAlertV2Status"],
+    ] as const)("run again and send each message once when %s", async (_name, onTrigger, onResolve) => {
+      vi.spyOn(db, onTrigger).mockRejectedValueOnce(lost);
       await expect(check("DOWN")).rejects.toThrow(lost);
       expect(await alertStatuses()).toEqual([]);
       await again("DOWN");
       expect(await alertStatuses()).toEqual(["TRIGGERED"]);
 
-      vi.spyOn(db, "getAllSiteData").mockRejectedValueOnce(lost);
+      vi.spyOn(db, onResolve).mockRejectedValueOnce(lost);
       await expect(check("UP")).rejects.toThrow(lost);
       expect(await alertStatuses()).toEqual(["TRIGGERED"]);
       await again("UP");
