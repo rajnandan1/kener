@@ -228,22 +228,24 @@
   // Fetch available monitors
   async function fetchAvailableMonitors() {
     try {
-      const [activeRes, allRes] = await Promise.all([
-        fetch(clientResolver(resolve, "/manage/api"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "getMonitors", data: { status: "ACTIVE" } })
-        }),
-        fetch(clientResolver(resolve, "/manage/api"), {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "getMonitors", data: {} })
-        })
-      ]);
-      const result = await activeRes.json();
+      const response = await fetch(clientResolver(resolve, "/manage/api"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "getMonitors", data: { status: "ACTIVE" } })
+      });
+      const result = await response.json();
       if (!result.error) {
         availableMonitors = result;
       }
+    } catch {
+      // Ignore errors
+    }
+    try {
+      const allRes = await fetch(clientResolver(resolve, "/manage/api"), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "getMonitors", data: {} })
+      });
       const allResult = await allRes.json();
       if (!allResult.error) {
         allMonitors = allResult;
