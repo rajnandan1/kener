@@ -7,16 +7,19 @@
   import { Button } from "$lib/components/ui/button/index.js";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
-  import { format } from "date-fns";
   import { onMount } from "svelte";
+  import LocalTime from "$lib/components/LocalTime.svelte";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
+  import { FormatMonitorValue } from "$lib/clientTools";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
 
   interface Props {
     monitor_tag: string;
+    display?: MonitorValueDisplay | null;
   }
 
-  let { monitor_tag }: Props = $props();
+  let { monitor_tag, display = null }: Props = $props();
 
   // Types
   interface MonitoringData {
@@ -73,16 +76,6 @@
     }
   }
 
-  // Format timestamp to date string
-  function formatTimestamp(timestamp: number): string {
-    try {
-      const date = new Date(timestamp * 1000);
-      return format(date, "yyyy-MM-dd HH:mm:ss");
-    } catch {
-      return String(timestamp);
-    }
-  }
-
   onMount(() => {
     fetchLogs();
   });
@@ -127,7 +120,7 @@
             <Table.Row>
               <Table.Head class="w-44">Timestamp</Table.Head>
               <Table.Head class="w-20">Status</Table.Head>
-              <Table.Head class="w-20">Latency</Table.Head>
+              <Table.Head class="w-20">{display ? (display.label ?? "Value") : "Latency"}</Table.Head>
               <Table.Head class="w-20">Type</Table.Head>
               <Table.Head>Error</Table.Head>
             </Table.Row>
@@ -136,7 +129,7 @@
             {#each logs as log (log.timestamp)}
               <Table.Row class="hover:bg-muted/50">
                 <Table.Cell>
-                  <span class="text-muted-foreground text-sm">{formatTimestamp(log.timestamp)}</span>
+                  <span class="text-muted-foreground text-sm"><LocalTime value={log.timestamp} /></span>
                 </Table.Cell>
                 <Table.Cell>
                   <Badge variant={getStatusBadgeVariant(log.status)}>
@@ -145,7 +138,11 @@
                 </Table.Cell>
                 <Table.Cell>
                   {#if log.latency !== null}
-                    <span class="text-sm">{log.latency} ms</span>
+                    <span class="text-sm"
+                      >{display?.unit !== undefined
+                        ? FormatMonitorValue(log.latency, display)
+                        : `${log.latency} ms`}</span
+                    >
                   {:else}
                     <span class="text-muted-foreground text-sm">—</span>
                   {/if}

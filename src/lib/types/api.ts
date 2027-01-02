@@ -1,7 +1,7 @@
 // Types for request/response payloads.
 // Keep these decoupled from DB models (DTOs) so you can evolve DB without breaking the API.
 
-import type { MonitorRecordTyped } from "$lib/server/types/db";
+import type { MonitorRecordTyped, MonitorValueDisplay } from "$lib/server/types/db";
 import type { MonitorPublicView } from "$lib/types/monitor";
 import type GC from "$lib/global-constants";
 
@@ -72,6 +72,7 @@ export interface BadRequestResponse {
 export interface MonitorSettings {
   uptime_formula_numerator?: string;
   uptime_formula_denominator?: string;
+  value_display?: MonitorValueDisplay;
 }
 
 export interface MonitorTypeData {
@@ -305,6 +306,7 @@ export interface MaintenanceResponse {
   description: string | null;
   start_date_time: number;
   rrule: string;
+  timezone: string | null;
   duration_seconds: number;
   status: "ACTIVE" | "INACTIVE";
   monitors: MaintenanceMonitor[];
@@ -332,6 +334,7 @@ export interface CreateMaintenanceRequest {
   description?: string | null;
   start_date_time: number;
   rrule: string;
+  timezone?: string | null;
   duration_seconds: number;
   monitors?: MaintenanceMonitor[];
 }
@@ -345,6 +348,7 @@ export interface UpdateMaintenanceRequest {
   description?: string | null;
   start_date_time?: number;
   rrule?: string;
+  timezone?: string | null;
   duration_seconds?: number;
   status?: "ACTIVE" | "INACTIVE";
   monitors?: MaintenanceMonitor[];
@@ -394,6 +398,46 @@ export interface UpdateMaintenanceEventResponse {
 }
 
 export interface DeleteMaintenanceEventResponse {
+  message: string;
+}
+
+/** A message on one maintenance event */
+export interface MaintenanceUpdateResponse {
+  id: number;
+  maintenance_id: number;
+  event_id: number;
+  message: string;
+  /** Unix timestamp (seconds) of the posting; clients cannot set it */
+  timestamp: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GetMaintenanceUpdatesListResponse {
+  updates: MaintenanceUpdateResponse[];
+}
+
+export interface CreateMaintenanceUpdateRequest {
+  message: string;
+}
+
+export interface CreateMaintenanceUpdateResponse {
+  update: MaintenanceUpdateResponse;
+}
+
+export interface GetMaintenanceUpdateResponse {
+  update: MaintenanceUpdateResponse;
+}
+
+export interface UpdateMaintenanceUpdateRequest {
+  message: string;
+}
+
+export interface UpdateMaintenanceUpdateResponse {
+  update: MaintenanceUpdateResponse;
+}
+
+export interface DeleteMaintenanceUpdateResponse {
   message: string;
 }
 
@@ -570,4 +614,27 @@ export interface UpdatePageResponse {
 
 export interface DeletePageResponse {
   message: string;
+}
+
+// Image API types
+export interface UploadImageRequest {
+  base64: string;
+  mime_type: string;
+  file_name?: string;
+  max_width?: number;
+  max_height?: number;
+  force_dimensions?: boolean;
+}
+
+export interface ImageResponse {
+  id: string;
+  url: string;
+  mime_type: string;
+  width: number;
+  height: number;
+  size: number;
+}
+
+export interface UploadImageResponse {
+  image: ImageResponse;
 }

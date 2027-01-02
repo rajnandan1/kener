@@ -8,6 +8,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ArrowUp from "@lucide/svelte/icons/arrow-up";
   import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
+  import type { GroupMemberDisplay } from "$lib/server/types/monitor";
   import { Button } from "$lib/components/ui/button";
   import { t } from "$lib/stores/i18n";
   import { selectedTimezone } from "$lib/stores/timezone";
@@ -24,9 +25,18 @@
     class?: string;
     maxDays?: number;
     groupTags?: string[];
+    groupMemberDisplay?: GroupMemberDisplay;
+    groupHiddenCount?: number;
   }
 
-  let { monitorTag, class: className = "", maxDays = 90, groupTags = [] }: Props = $props();
+  let {
+    monitorTag,
+    class: className = "",
+    maxDays = 90,
+    groupTags = [],
+    groupMemberDisplay,
+    groupHiddenCount = 0
+  }: Props = $props();
 
   // State
   let loading = $state(true);
@@ -68,36 +78,50 @@
   // Data for calendar/chart comes directly from API
   let displayData = $derived(overviewData?.uptimeData ?? []);
 
+  // Set for a monitor whose value is not a latency; its name then replaces "latency" in the texts below
+  let display = $derived(overviewData?.display ?? null);
+  let valueName = $derived(display?.label ?? $t("Value"));
+
   // Latency metric label map
-  const metricLabels: Record<string, string> = {
-    average: $t("Avg Latency"),
-    maximum: $t("Max Latency"),
-    minimum: $t("Min Latency")
-  };
+  let metricLabels = $derived<Record<string, string>>({
+    average: display ? `${valueName} (${$t("Average")})` : $t("Avg Latency"),
+    maximum: display ? `${valueName} (${$t("Maximum")})` : $t("Max Latency"),
+    minimum: display ? `${valueName} (${$t("Minimum")})` : $t("Min Latency")
+  });
 
   // Transform uptimeData into chart-ready points based on selected metric
   let latencyChartData = $derived.by(() => {
     if (!displayData) return [];
     return displayData.map((d) => ({
       date: new Date(d.ts * 1000),
-      value: latencyMetric === "maximum" ? d.maxLatency : latencyMetric === "minimum" ? d.minLatency : d.avgLatency
+      value:
+        d.latencyCount === 0
+          ? null
+          : latencyMetric === "maximum"
+            ? d.maxLatency
+            : latencyMetric === "minimum"
+              ? d.minLatency
+              : d.avgLatency
     }));
   });
 
   let latencyChartLabel = $derived(metricLabels[latencyMetric] ?? metricLabels.average);
 
   // Fetch data with days parameter
+  let latestRequest = 0;
   async function fetchData(days: number) {
+    const request = ++latestRequest;
     loading = true;
     error = null;
 
     try {
-      overviewData = await requestMonitorBar(monitorTag, days, endOfDayTodayAtTz);
+      const data = await requestMonitorBar(monitorTag, days, endOfDayTodayAtTz, $selectedTimezone);
+      if (request === latestRequest) overviewData = data;
     } catch (e) {
       console.error("Failed to fetch monitor data:", e);
-      error = e instanceof Error ? e.message : "Failed to load data";
+      if (request === latestRequest) error = e instanceof Error ? e.message : "Failed to load data";
     } finally {
-      loading = false;
+      if (request === latestRequest) loading = false;
     }
   }
 
@@ -138,7 +162,7 @@
       <div>
         <Card.Title class="text-base font-medium">{dayOptions[selectedDayIndex].text}</Card.Title>
         <Card.Description class="text-xs">
-          {$t("Status history and latency trend")}
+          {display ? $t("Status history and trend") : $t("Status history and latency trend")}
         </Card.Description>
       </div>
       {#if !loading && overviewData}
@@ -199,7 +223,7 @@
 
       <!-- Status Bar Calendar -->
       <div class="flex flex-col gap-1">
-        <StatusBarCalendar data={displayData} {monitorTag} barHeight={40} radius={8} />
+        <StatusBarCalendar data={displayData} {display} {monitorTag} barHeight={40} radius={8} />
 
         <!-- Date labels -->
         <div class="flex justify-between">
@@ -216,24 +240,33 @@
         </div>
       </div>
       <!-- Add group GroupMonitorPopover here -->
-      {#if groupTags.length > 0}
+      {#if groupTags.length + groupHiddenCount > 0}
         <div class="flex justify-center">
-          <GroupMonitorPopover tags={groupTags} days={selectedDays} {endOfDayTodayAtTz}>
-            {$t("Included Monitors (%count)", { count: String(groupTags.length) })}
-            <ArrowUp class="size-3" />
+          <GroupMonitorPopover
+            tags={groupTags}
+            hiddenCount={groupHiddenCount}
+            days={selectedDays}
+            {endOfDayTodayAtTz}
+            display={groupMemberDisplay}
+          >
+            {$t("Included Monitors (%count)", { count: String(groupTags.length + groupHiddenCount) })}
+            {#if groupMemberDisplay !== "INLINE"}
+              <ArrowUp class="size-3" />
+            {/if}
           </GroupMonitorPopover>
         </div>
       {/if}
 
       <!-- Latency Chart -->
       <div class="pt-2">
-        <p class="text-muted-foreground mb-2 text-sm font-medium">
-          {$t("Latency Trend")}
+        <p class="text-muted-foreground mb-2 text-sm font-medium wrap-anywhere">
+          <!-- With a value display, the link alone names the value -->
+          {display ? "" : $t("Latency Trend")}
           <Popover.Root>
             <Popover.Trigger class="text-foreground cursor-pointer underline">{latencyChartLabel}</Popover.Trigger>
             <Popover.Content class="flex w-fit flex-col gap-2">
               <p class="text-muted-foreground text-xs font-medium">
-                {$t("Select latency metric to display")}
+                {display ? $t("Select the value to display") : $t("Select latency metric to display")}
               </p>
               <ToggleGroup.Root
                 type="single"
@@ -243,33 +276,40 @@
                 onValueChange={(v) => {
                   if (v) latencyMetric = v;
                 }}
-                class="flex justify-between"
+                orientation={display ? "vertical" : "horizontal"}
+                class={display ? "flex flex-col items-start" : "flex justify-between"}
               >
-                <ToggleGroup.Item value="average" aria-label="Average latency">{$t("Avg Latency")}</ToggleGroup.Item>
-                <ToggleGroup.Item value="maximum" aria-label="Maximum latency">{$t("Max Latency")}</ToggleGroup.Item>
-                <ToggleGroup.Item value="minimum" aria-label="Minimum latency">{$t("Min Latency")}</ToggleGroup.Item>
+                <ToggleGroup.Item value="average" aria-label={display ? metricLabels.average : "Average latency"}>
+                  {metricLabels.average}
+                </ToggleGroup.Item>
+                <ToggleGroup.Item value="maximum" aria-label={display ? metricLabels.maximum : "Maximum latency"}>
+                  {metricLabels.maximum}
+                </ToggleGroup.Item>
+                <ToggleGroup.Item value="minimum" aria-label={display ? metricLabels.minimum : "Minimum latency"}>
+                  {metricLabels.minimum}
+                </ToggleGroup.Item>
               </ToggleGroup.Root>
             </Popover.Content>
           </Popover.Root>
         </p>
 
         <!-- Latency Stats -->
-        <div class="mb-3 flex justify-between gap-4">
+        <div class="mb-3 flex justify-between gap-4 wrap-anywhere">
           <div class="flex flex-col items-start gap-1">
             <p class="text-lg font-semibold">{displayMinLatency}</p>
-            <p class="text-muted-foreground text-xs">{$t("Minimum Latency")}</p>
+            <p class="text-muted-foreground text-xs">{display ? metricLabels.minimum : $t("Minimum Latency")}</p>
           </div>
           <div class="flex flex-col items-center gap-1">
             <p class="text-lg font-semibold">{displayAvgLatency}</p>
-            <p class="text-muted-foreground text-xs">{$t("Average Latency")}</p>
+            <p class="text-muted-foreground text-xs">{display ? metricLabels.average : $t("Average Latency")}</p>
           </div>
           <div class="flex flex-col items-end gap-1">
             <p class="text-lg font-semibold">{displayMaxLatency}</p>
-            <p class="text-muted-foreground text-xs">{$t("Maximum Latency")}</p>
+            <p class="text-muted-foreground text-xs">{display ? metricLabels.maximum : $t("Maximum Latency")}</p>
           </div>
         </div>
 
-        <LatencyTrendChart data={latencyChartData} label={latencyChartLabel} height={128} />
+        <LatencyTrendChart data={latencyChartData} {display} label={latencyChartLabel} height={128} />
       </div>
     {/if}
   </Card.Content>

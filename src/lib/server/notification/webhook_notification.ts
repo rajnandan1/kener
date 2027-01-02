@@ -1,4 +1,5 @@
 import type { WebhookTemplateJson } from "../types/db";
+import { describeError } from "./notification_utils.js";
 import { GetRequiredSecrets, ReplaceAllOccurrences } from "../tool.js";
 import Mustache from "mustache";
 import type { SiteDataForNotification, TemplateVariableMap } from "./types.js";
@@ -9,6 +10,7 @@ export default async function send(
   variables: Record<string, string | number | boolean>,
   webhookURL: string,
   headers?: string,
+  responseContains?: string,
 ) {
   // Process trigger meta for environment secrets
   let envSecrets = GetRequiredSecrets(webhookBody + headers + webhookURL);
@@ -73,9 +75,16 @@ export default async function send(
     }
 
     const responseData = await response.text();
+    // Some APIs answer HTTP 200 to a request they refuse, and put the error in the body.
+    const expected = responseContains?.trim();
+    if (expected && !responseData.includes(expected)) {
+      const error = `Webhook answered HTTP ${response.status}, but the response does not contain: ${expected}. Response: ${responseData.slice(0, 200)}`;
+      console.error(error);
+      return { error, details: responseData };
+    }
     return { success: true, status: response.status, data: responseData };
   } catch (error) {
     console.error("Error sending webhook", error);
-    return { error: "Error sending webhook", details: error };
+    return { error: `Error sending webhook: ${describeError(error)}`, details: error };
   }
 }

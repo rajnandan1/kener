@@ -85,6 +85,7 @@ Monitor execution logic lives in `src/lib/server/services/`. Each monitor type h
 | `sqlCall.ts`       | SQL          | Database query monitoring           |
 | `heartbeatCall.ts` | HEARTBEAT    | Passive push-based monitoring       |
 | `gamedigCall.ts`   | GAMEDIG      | Game server monitoring              |
+| `dockerCall.ts`    | DOCKER       | Docker container/daemon health      |
 | `groupCall.ts`     | GROUP        | Aggregates status of child monitors |
 
 The `service.ts` factory dispatches to the correct implementation based on the monitor's `monitor_type` field.
@@ -154,7 +155,7 @@ All database access goes through the singleton: `import db from "$lib/server/db/
 
 ### Migrations {#migrations}
 
-Migrations are stored in `migrations/` and run automatically on startup via `db.migrate.latest()`. They cover schema changes for monitors, incidents, subscriptions, maintenances, alerting, and more.
+Migrations are stored in `migrations/` and run automatically on startup via `migrateToLatest()` in `src/lib/server/db/migrate.ts`. They cover schema changes for monitors, incidents, subscriptions, maintenances, alerting, and more. `npm run migrate` uses the same function.
 
 ## Build System {#build-system}
 
@@ -199,7 +200,7 @@ This ensures in-flight jobs complete and no data is lost during deployments or r
 
 ## Next Steps {#next-steps}
 
-- [Environment Variables](/docs/setup/environment-variables) — required and optional configuration
-- [Database Setup](/docs/setup/database-setup) — choosing and configuring your database
-- [Redis Setup](/docs/setup/redis-setup) — configuring Redis for BullMQ queues
-- [Monitors](/docs/monitors/overview) — understanding monitor types and configuration
+- [Environment Variables](/docs/v4/setup/environment-variables) — required and optional configuration
+- [Database Setup](/docs/v4/setup/database-setup) — choosing and configuring your database
+- [Redis Setup](/docs/v4/setup/redis-setup) — configuring Redis for BullMQ queues
+- [Monitors](/docs/v4/monitors/overview) — understanding monitor types and configuration

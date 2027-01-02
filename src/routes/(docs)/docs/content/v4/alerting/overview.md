@@ -14,7 +14,7 @@ Monitor result -> Alert configuration evaluation -> Alert event -> Trigger deliv
 ## Alert types {#alert-types}
 
 - **STATUS**: evaluates monitor status (`DOWN` or `DEGRADED` targets)
-- **LATENCY**: evaluates latency threshold in milliseconds
+- **LATENCY**: compares the number that the check stores with the threshold: milliseconds for a time, else the unit of the value (see [Value display](/docs/v4/monitors/overview#value-display))
 - **UPTIME**: evaluates uptime percentage threshold
 
 ## Trigger lifecycle {#trigger-lifecycle}
@@ -22,7 +22,7 @@ Monitor result -> Alert configuration evaluation -> Alert event -> Trigger deliv
 Each alert event is sent as:
 
 - `TRIGGERED` when failure threshold is reached
-- `RESOLVED` when success threshold is reached
+- `RESOLVED` when success threshold is reached (`UPTIME` alerts have [their own rule](/docs/v4/alerting/alert-configurations#threshold-behavior))
 
 If incident creation is enabled on the configuration, Kener can also create/update incidents from alert events.
 
@@ -39,11 +39,11 @@ Current runtime supports:
 
 Trigger templates render with alert and site variables (for example `{{alert_name}}`, `{{alert_status}}`, `{{site_name}}`, `{{site_url}}`).
 
-Use [Templates](/docs/alerting/templates) for the canonical variable list.
+Use [Templates](/docs/v4/alerting/templates) for the canonical variable list.
 
 ## Secret interpolation {#secret-interpolation}
 
-Secrets are interpolated from environment variables using `$VAR_NAME` syntax (not `{{env.VAR_NAME}}`).
+Secrets are interpolated from environment variables using `$VAR_NAME` syntax (not `{{env.VAR_NAME}}`). `$API_TOKEN` reads `KENER_VAR_API_TOKEN`; see [custom variables](/docs/v4/setup/environment-variables#custom-variables).
 
 Example:
 
@@ -53,7 +53,7 @@ Authorization: Bearer $API_TOKEN
 
 ## Next steps {#next-steps}
 
-- [Alert Configurations](/docs/alerting/alert-configurations)
-- [Triggers](/docs/alerting/triggers)
-- [Templates](/docs/alerting/templates)
-- [Webhook Examples](/docs/alerting/webhook-examples)
+- [Alert Configurations](/docs/v4/alerting/alert-configurations)
+- [Triggers](/docs/v4/alerting/triggers)
+- [Templates](/docs/v4/alerting/templates)
+- [Webhook Examples](/docs/v4/alerting/webhook-examples)

@@ -2,13 +2,23 @@
 
 import type { PingHost, PingMonitorTypeData } from "$lib/types/ping.js";
 import type { TcpHost, TcpMonitorTypeData } from "$lib/types/tcp.js";
+import type { DockerMonitorTypeData } from "$lib/types/docker.js";
 
 export interface MonitoringResult {
   status: string;
-  latency: number;
+  /** null when the check got no reading. */
+  latency: number | null;
   type: string;
   error_message?: string;
   raw_status?: string;
+  /** Absolute SSL certificate expiry (ISO), present for SSL monitor checks only. */
+  expiry_at?: string;
+  /** Certificate issuer Common Name (CN), SSL checks only. */
+  issuer_cn?: string | null;
+  /** Certificate issuer Organization (O), SSL checks only. */
+  issuer_o?: string | null;
+  /** False when the certificate failed chain or host name verification, SSL checks only. */
+  cert_trusted?: boolean;
 }
 
 export interface MonitoringResultTS {
@@ -17,6 +27,13 @@ export interface MonitoringResultTS {
 
 export interface NoneMonitorTypeData {
   overrideWithLastKnownStatus: boolean;
+}
+export interface TokenRequest {
+  url: string;
+  headers?: Array<{ key: string; value: string }>;
+  body?: string;
+  /** Where the token is in the JSON answer, with dots for nested keys. Default "access_token". */
+  token_path?: string;
 }
 export interface ApiMonitorTypeData {
   url: string;
@@ -28,6 +45,9 @@ export interface ApiMonitorTypeData {
   allowSelfSignedCert?: boolean;
   follow_redirects?: boolean;
   max_redirects?: number;
+  proxy?: string; // http(s):// proxy URL; `$SECRET` substitution applies; empty = process env proxy
+  /** Sent first, so that the check can use the access token it returns. */
+  token_request?: TokenRequest | null;
 }
 
 export interface DnsMonitorTypeData {
@@ -50,6 +70,12 @@ export interface SslMonitorTypeData {
   port?: string;
   degradedRemainingHours: number;
   downRemainingHours: number;
+  /** TLS handshake timeout in ms (default 10000). */
+  timeout?: number;
+  /** Override SNI; useful when `host` is an IP. */
+  tlsServername?: string;
+  /** When true, a certificate that fails verification does not make the check DOWN. */
+  allowSelfSignedCert?: boolean;
 }
 
 export interface SqlMonitorTypeData {
@@ -63,6 +89,7 @@ export interface HeartbeatMonitorTypeData {
   downRemainingMinutes: number;
   degradedRemainingMinutes: number;
   secretString: string;
+  disableDegraded?: boolean;
 }
 
 export interface GroupMonitorMember {
@@ -71,10 +98,13 @@ export interface GroupMonitorMember {
   weight: number;
 }
 
+export type GroupMemberDisplay = "INLINE" | "DRAWER";
+
 export interface GroupMonitorTypeData extends Record<string, unknown> {
   monitors: GroupMonitorMember[];
   executionDelay: number;
   latencyCalculation: "AVG" | "MAX" | "MIN";
+  memberDisplay?: GroupMemberDisplay;
 }
 
 export interface GamedigMonitorTypeData {
@@ -96,6 +126,29 @@ export interface GrpcMonitorTypeData {
   timeout?: number;
 }
 
+export interface PrometheusThreshold {
+  operator: ">" | ">=" | "<" | "<=" | "==" | "!=";
+  value: number;
+}
+
+export interface PrometheusMonitorTypeData {
+  url: string; // Prometheus base URL, e.g. https://prom.example.com or https://host/prom
+  query: string; // PromQL instant query
+  down?: PrometheusThreshold; // matches when `metricValue <operator> value` -> DOWN
+  degraded?: PrometheusThreshold; // matches when `metricValue <operator> value` -> DEGRADED
+  noDataStatus?: "UP" | "DEGRADED" | "DOWN"; // empty-result status, default "DOWN"
+  // Status for "Prometheus did not answer": transport failure, timeout, non-2xx, or a
+  // malformed/non-success payload. Default "DOWN". Distinct from noDataStatus, which covers a
+  // successful query that matched nothing — a lost scrape and an empty result mean different
+  // things, and a monitor charting a capacity metric usually wants the former to read DEGRADED
+  // rather than announce a false outage.
+  errorStatus?: "UP" | "DEGRADED" | "DOWN";
+  headers?: { key: string; value: string }[]; // optional; secret substitution applies
+  timeout?: number; // ms, default 10000
+  allowSelfSignedCert?: boolean; // default false
+  proxy?: string; // as ApiMonitorTypeData.proxy
+}
+
 export type MonitorTypeData =
   | ApiMonitorTypeData
   | DnsMonitorTypeData
@@ -106,7 +159,9 @@ export type MonitorTypeData =
   | HeartbeatMonitorTypeData
   | GroupMonitorTypeData
   | GamedigMonitorTypeData
-  | GrpcMonitorTypeData;
+  | GrpcMonitorTypeData
+  | PrometheusMonitorTypeData
+  | DockerMonitorTypeData;
 
 export interface Monitor<T = MonitorTypeData> {
   tag: string;
@@ -125,6 +180,8 @@ export type HeartbeatMonitor = Monitor<HeartbeatMonitorTypeData>;
 export type GroupMonitor = Monitor<GroupMonitorTypeData>;
 export type GamedigMonitor = Monitor<GamedigMonitorTypeData>;
 export type GrpcMonitor = Monitor<GrpcMonitorTypeData>;
+export type PrometheusMonitor = Monitor<PrometheusMonitorTypeData>;
+export type DockerMonitor = Monitor<DockerMonitorTypeData>;
 
 export interface EvalResponse {
   status?: string;

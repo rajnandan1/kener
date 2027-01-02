@@ -15,10 +15,11 @@
   import KeyIcon from "@lucide/svelte/icons/key";
   import Trash2 from "@lucide/svelte/icons/trash-2";
   import { toast } from "svelte-sonner";
-  import { format } from "date-fns";
+  import LocalTime from "$lib/components/LocalTime.svelte";
   import { onMount } from "svelte";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
+  import { permissions } from "$lib/allPerms.js";
   import { page } from "$app/state";
   interface ApiKey {
     id: number;
@@ -27,6 +28,8 @@
     status: string;
     created_at: string;
   }
+
+  let canIssueKeys = $derived(permissions.every((p) => page.data.userPermissions?.includes(p.id)));
 
   // State
   let apiKeys = $state<ApiKey[]>([]);
@@ -163,14 +166,6 @@
     }
   }
 
-  function formatDate(dateStr: string): string {
-    try {
-      return format(new Date(dateStr), "MMM d, yyyy HH:mm");
-    } catch {
-      return dateStr;
-    }
-  }
-
   function dismissNewKey() {
     newKeyResp = {};
   }
@@ -184,8 +179,13 @@
   <!-- Breadcrumb -->
 
   <!-- Header with Create Button -->
-  <div class="flex items-center justify-end">
-    <Button onclick={() => (showCreateDialog = true)}>
+  <div class="flex items-center justify-end gap-4">
+    {#if !canIssueKeys}
+      <p class="text-muted-foreground text-sm">
+        To create a key or turn one back on, you must hold every permission, as the admin role does.
+      </p>
+    {/if}
+    <Button disabled={!canIssueKeys} onclick={() => (showCreateDialog = true)}>
       <Plus class="h-4 w-4" />
       Create New API Key
     </Button>
@@ -260,14 +260,18 @@
                   </code>
                 </Table.Cell>
                 <Table.Cell class="text-muted-foreground text-sm">
-                  {formatDate(apiKey.created_at)}
+                  <LocalTime value={apiKey.created_at} format="MMM d, yyyy HH:mm" />
                 </Table.Cell>
                 <Table.Cell class="pr-4 text-right">
                   <div class="flex items-center justify-end gap-2">
                     <span class="text-muted-foreground text-xs">
                       {apiKey.status === "ACTIVE" ? "Active" : "Inactive"}
                     </span>
-                    <Switch checked={apiKey.status === "ACTIVE"} onCheckedChange={() => updateStatus(apiKey)} />
+                    <Switch
+                      checked={apiKey.status === "ACTIVE"}
+                      disabled={apiKey.status !== "ACTIVE" && !canIssueKeys}
+                      onCheckedChange={() => updateStatus(apiKey)}
+                    />
                   </div>
                 </Table.Cell>
                 <Table.Cell class="pr-4 text-right">

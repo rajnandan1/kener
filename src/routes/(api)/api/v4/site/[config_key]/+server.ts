@@ -1,12 +1,15 @@
 import { json, type RequestHandler } from "@sveltejs/kit";
 import db from "$lib/server/db/db";
 import { siteDataKeys } from "$lib/server/controllers/siteDataKeys";
+import { StoredSecretError } from "$lib/server/storedSecrets";
+import { GetSiteDataByKey, InsertKeyValue, MaskSiteDataSecret } from "$lib/server/controllers/siteDataController";
 import type {
   GetSiteDataKeyResponse,
   UpdateSiteDataKeyResponse,
   NotFoundResponse,
   BadRequestResponse,
 } from "$lib/types/api";
+import { readRequestBody } from "$lib/server/requestBody";
 
 export const GET: RequestHandler = async ({ params }) => {
   const configKey = params.config_key as string;
@@ -47,7 +50,7 @@ export const GET: RequestHandler = async ({ params }) => {
 
   const response: GetSiteDataKeyResponse = {
     key: data.key,
-    value: data.data_type === "object" ? JSON.parse(data.value) : data.value,
+    value: MaskSiteDataSecret(data.key, data.data_type === "object" ? JSON.parse(data.value) : data.value),
     data_type: data.data_type,
   };
 
@@ -79,18 +82,8 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
     return json(errorResponse, { status: 404 });
   }
 
-  let body: { value: unknown };
-  try {
-    body = await request.json();
-  } catch {
-    const errorResponse: BadRequestResponse = {
-      error: {
-        code: "BAD_REQUEST",
-        message: "Invalid JSON body",
-      },
-    };
-    return json(errorResponse, { status: 400 });
-  }
+  const body = await readRequestBody<{ value: unknown }>(request, "PATCH /api/v4/site/{config_key}");
+  if (body instanceof Response) return body;
 
   if (body.value === undefined) {
     const errorResponse: BadRequestResponse = {
@@ -116,12 +109,17 @@ export const PATCH: RequestHandler = async ({ params, request }) => {
     return json(errorResponse, { status: 400 });
   }
 
-  // Insert or update the value
-  await db.insertOrUpdateSiteData(configKey, valueToStore, keyConfig.data_type);
+  try {
+    await InsertKeyValue(configKey, valueToStore);
+  } catch (e) {
+    if (!(e instanceof StoredSecretError)) throw e;
+    const errorResponse: BadRequestResponse = { error: { code: "BAD_REQUEST", message: e.message } };
+    return json(errorResponse, { status: 400 });
+  }
 
   const response: UpdateSiteDataKeyResponse = {
     key: configKey,
-    value: keyConfig.data_type === "object" ? body.value : valueToStore,
+    value: MaskSiteDataSecret(configKey, await GetSiteDataByKey(configKey)),
     data_type: keyConfig.data_type,
   };
 

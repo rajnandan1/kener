@@ -1,8 +1,11 @@
+import { IsValidCustomCSS, IsValidFontFamily } from "./validators.js";
+import type { SiteFont } from "$lib/types/site.js";
 import MobileDetect from "mobile-detect";
 import type { Cookies } from "@sveltejs/kit";
 import type { UserRecordPublic } from "$lib/server/types/db";
 import seedSiteData from "$lib/server/db/seedSiteData";
 import {
+  CanSeeHiddenMonitors,
   GetAllSiteData,
   GetLoggedInSession,
   GetLocaleFromCookie,
@@ -11,12 +14,21 @@ import {
   IsEmailSetup,
 } from "./controller.js";
 import type { EventDisplaySettings, GlobalPageVisibilitySettings, SiteDateTimeFormat } from "$lib/types/site.js";
+import serverResolve from "../resolver.js";
+import { ResolveEventListPlacement } from "$lib/clientTools";
+import {
+  ResolveStatusBarLayout,
+  ResolveStatusBarStyle,
+  type StatusBarLayout,
+  type StatusBarStyle,
+} from "$lib/statusBarLayout";
 
 export interface LayoutServerData {
   isMobile: boolean;
   isSetupComplete: boolean;
   isAdminAccountCreated: boolean;
   loggedInUser: UserRecordPublic | null;
+  canSeeHiddenMonitors: boolean;
   selectedLang: string;
   siteStatusColors: {
     UP: string;
@@ -74,6 +86,8 @@ export interface LayoutServerData {
   dateAndTimeFormat: SiteDateTimeFormat;
   metaSiteTitle?: string;
   metaSiteDescription?: string;
+  barLayout: StatusBarLayout;
+  barStyle: StatusBarStyle;
 }
 
 function NormalizeEventDisplaySettings(settings?: Partial<EventDisplaySettings>): EventDisplaySettings {
@@ -82,6 +96,7 @@ function NormalizeEventDisplaySettings(settings?: Partial<EventDisplaySettings>)
   return {
     showInlineEvents:
       typeof settings?.showInlineEvents === "boolean" ? settings.showInlineEvents : defaults.showInlineEvents,
+    eventListPlacement: ResolveEventListPlacement(settings),
     incidents: {
       ...defaults.incidents,
       ...settings?.incidents,
@@ -113,6 +128,14 @@ function NormalizeEventDisplaySettings(settings?: Partial<EventDisplaySettings>)
   };
 }
 
+// Validate inline styles on every render. Existing stylesheet hosts remain usable until the next save.
+export function ResolveLayoutFont(font?: SiteFont): SiteFont {
+  return {
+    family: IsValidFontFamily(font?.family) ? font.family : "",
+    cssSrc: typeof font?.cssSrc === "string" ? font.cssSrc : "",
+  };
+}
+
 export async function GetLayoutServerData(cookies: Cookies, request: Request): Promise<LayoutServerData> {
   const userAgent = request.headers.get("user-agent") ?? "";
   const md = new MobileDetect(userAgent);
@@ -123,6 +146,7 @@ export async function GetLayoutServerData(cookies: Cookies, request: Request): P
     GetAllSiteData(),
     GetUsersCount(),
   ]);
+  const canSeeHiddenMonitors = await CanSeeHiddenMonitors(loggedInUser);
 
   // Same check as IsSetupComplete, but reuses the site data fetched above
   // instead of querying it a second time on every request
@@ -151,13 +175,13 @@ export async function GetLayoutServerData(cookies: Cookies, request: Request): P
   const isTimezoneEnabled = !!siteData.tzToggle && siteData.tzToggle !== "NO";
   const isThemeToggleEnabled = !!siteData.themeToggle && siteData.themeToggle !== "NO";
   const defaultSiteTheme = siteData.theme || "system";
-  const font = siteData.font || { cssSrc: "", family: "" };
   const canSendEmail = IsEmailSetup();
   return {
     isMobile,
     isSetupComplete,
     isAdminAccountCreated: userCounts ? Number(userCounts.count) > 0 : false,
     loggedInUser,
+    canSeeHiddenMonitors,
     selectedLang,
     siteStatusColors,
     siteStatusColorsDark,
@@ -165,7 +189,10 @@ export async function GetLayoutServerData(cookies: Cookies, request: Request): P
     siteName: siteData.siteName || "Kener",
     siteUrl: siteData.siteURL || "",
     logo: siteData.logo,
-    favicon: siteData.favicon,
+    // Browsers fetch <link rel="icon"> from the SSR HTML before hydration.
+    // SvelteKit's resolve() uses a relative base on the app-root page, so
+    // prefix KENER_BASE_PATH here instead of in the layout.
+    favicon: siteData.favicon ? serverResolve(siteData.favicon) : siteData.favicon,
     footerHTML: siteData.footerHTML || "",
     isSubsEnabled,
     languageSetting,
@@ -173,15 +200,17 @@ export async function GetLayoutServerData(cookies: Cookies, request: Request): P
     isTimezoneEnabled,
     isThemeToggleEnabled,
     defaultSiteTheme,
-    font,
+    font: ResolveLayoutFont(siteData.font),
     canSendEmail,
     announcement: siteData.announcement,
     eventDisplaySettings: NormalizeEventDisplaySettings(siteData.eventDisplaySettings),
     socialPreviewImage: siteData.socialPreviewImage,
-    customCSS: siteData.customCSS,
+    customCSS: IsValidCustomCSS(siteData.customCSS) ? siteData.customCSS : undefined,
     globalPageVisibilitySettings: siteData.globalPageVisibilitySettings || seedSiteData.globalPageVisibilitySettings,
     dateAndTimeFormat: siteData.dateAndTimeFormat || seedSiteData.dateAndTimeFormat,
     metaSiteTitle: siteData.metaSiteTitle,
     metaSiteDescription: siteData.metaSiteDescription,
+    barLayout: ResolveStatusBarLayout(siteData.barLayout),
+    barStyle: ResolveStatusBarStyle(siteData.barStyle),
   };
 }

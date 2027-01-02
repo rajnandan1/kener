@@ -5,13 +5,13 @@
  * Mapping from actions → permissions:
  *
  * monitors.read      → getMonitors, getMonitoringDataPaginated
- * monitors.write     → storeMonitorData, updateMonitoringData, deleteMonitor, deleteMonitorData, cloneMonitor, testMonitor
+ * monitors.write     → storeMonitorData, updateMonitoringData, deleteMonitor, deleteMonitorData, cloneMonitor, testMonitor, listDockerContainers
  *
  * incidents.read     → getIncidents, getIncident, getComments
  * incidents.write    → createIncident, updateIncident, deleteIncident, addMonitor, removeMonitor, addComment, deleteComment, updateComment
  *
- * maintenances.read  → getMaintenances, getMaintenance, getMaintenanceEvents, getMaintenanceEvent, getMaintenanceMonitors
- * maintenances.write → createMaintenance, updateMaintenance, deleteMaintenance, createMaintenanceEvent, updateMaintenanceEvent, updateMaintenanceEventStatus, deleteMaintenanceEvent, addMonitorToMaintenance, removeMonitorFromMaintenance, updateMaintenanceMonitorImpact
+ * maintenances.read  → getMaintenances, getMaintenance, getMaintenanceEvents, getMaintenanceEvent, getMaintenanceUpdates, getMaintenanceMonitors
+ * maintenances.write → createMaintenance, updateMaintenance, deleteMaintenance, createMaintenanceEvent, updateMaintenanceEvent, updateMaintenanceEventStatus, deleteMaintenanceEvent, addMaintenanceUpdate, updateMaintenanceUpdate, deleteMaintenanceUpdate, addMonitorToMaintenance, removeMonitorFromMaintenance, updateMaintenanceMonitorImpact
  *
  * pages.read         → getPages
  * pages.write        → createPage, updatePage, deletePage, addMonitorToPage, removeMonitorFromPage, reorderPageMonitors
@@ -21,6 +21,10 @@
  *
  * alerts.read        → getMonitorAlertConfig, getMonitorAlertConfigById, getMonitorAlertConfigsByMonitorTag, getAlertConfigsPaginated, getAllAlertsPaginated
  * alerts.write       → createMonitorAlertConfig, updateMonitorAlertConfig, deleteMonitorAlertConfig, toggleMonitorAlertConfigStatus, deleteMonitorAlertV2, updateMonitorAlertV2Status
+ *
+ * Checked inside the action, on top of the permission above:
+ * incidents.write    → deleteMonitorAlertV2 with deleteIncident
+ * triggers.read      → without it, the alert configuration answers give only the id and name of each trigger
  *
  * api_keys.read      → getAPIKeys
  * api_keys.write     → createNewApiKey, updateApiKeyStatus
@@ -74,6 +78,13 @@ export const permissions: Array<{ id: string; permission_name: string }> = [
   { id: "users.read", permission_name: "View users" },
   { id: "users.write", permission_name: "Manage users, invitations, and verification" },
 
+  // Additional permission for selected dashboard settings and sign-in email templates
+  {
+    id: "advanced.write",
+    permission_name:
+      "Change the site URL, navigation, announcements, footer HTML, analytics, and sign-in emails. Give only to trusted users.",
+  },
+
   // Settings (site data + subscriptions config)
   { id: "settings.read", permission_name: "View site settings and subscriptions config" },
   { id: "settings.write", permission_name: "Update site settings and subscriptions config" },
@@ -95,6 +106,19 @@ export const permissions: Array<{ id: string; permission_name: string }> = [
   { id: "roles.assign_permissions", permission_name: "Add and remove permissions from roles" },
   { id: "roles.assign_users", permission_name: "Add and remove users to and from roles" },
 ];
+
+/** Only the templates of subscriber emails can be edited without advanced.write. */
+export function IsSubscriptionTemplate(templateId: string): boolean {
+  return (
+    templateId === "subscription_account_code" ||
+    templateId === "subscription_update" ||
+    templateId === "maintenance_update"
+  );
+}
+
+export function CanEditAdvancedSettings(userPermissions: string[] | undefined): boolean {
+  return !!userPermissions?.includes("settings.write") && userPermissions.includes("advanced.write");
+}
 
 export const ACTION_PERMISSION_MAP: Record<string, string | null> = {
   // Self-actions — no permission needed beyond being logged in
@@ -124,6 +148,7 @@ export const ACTION_PERMISSION_MAP: Record<string, string | null> = {
   deleteMonitorData: "monitors.write",
   cloneMonitor: "monitors.write",
   testMonitor: "monitors.write",
+  listDockerContainers: "monitors.write",
 
   // Incidents
   getIncidents: "incidents.read",
@@ -143,6 +168,7 @@ export const ACTION_PERMISSION_MAP: Record<string, string | null> = {
   getMaintenance: "maintenances.read",
   getMaintenanceEvents: "maintenances.read",
   getMaintenanceEvent: "maintenances.read",
+  getMaintenanceUpdates: "maintenances.read",
   getMaintenanceMonitors: "maintenances.read",
   createMaintenance: "maintenances.write",
   updateMaintenance: "maintenances.write",
@@ -151,6 +177,9 @@ export const ACTION_PERMISSION_MAP: Record<string, string | null> = {
   updateMaintenanceEvent: "maintenances.write",
   updateMaintenanceEventStatus: "maintenances.write",
   deleteMaintenanceEvent: "maintenances.write",
+  addMaintenanceUpdate: "maintenances.write",
+  updateMaintenanceUpdate: "maintenances.write",
+  deleteMaintenanceUpdate: "maintenances.write",
   addMonitorToMaintenance: "maintenances.write",
   removeMonitorFromMaintenance: "maintenances.write",
   updateMaintenanceMonitorImpact: "maintenances.write",
@@ -221,6 +250,13 @@ export const ACTION_PERMISSION_MAP: Record<string, string | null> = {
   updateRolePermissions: "roles.assign_permissions",
   addUserToRole: "roles.assign_users",
   removeUserFromRole: "roles.assign_users",
+
+  // OIDC
+  getOidcGroupRoleMappings: "settings.read",
+  upsertOidcGroupRoleMapping: "settings.write",
+  deleteOidcGroupRoleMapping: "settings.write",
+  testOidcConnection: "settings.write",
+  getOidcSettingsMasked: "settings.read",
 };
 
 export const ROUTE_PERMISSION_MAP: Record<string, string | null> = {
@@ -261,6 +297,7 @@ export const ROUTE_PERMISSION_MAP: Record<string, string | null> = {
   "/(manage)/manage/app/customizations": "settings.read",
   "/(manage)/manage/app/internationalization": "settings.read",
   "/(manage)/manage/app/analytics-providers": "settings.read",
+  "/(manage)/manage/app/captcha-providers": "settings.read",
   "/(manage)/manage/app/badges": "settings.read",
   "/(manage)/manage/app/embed": "settings.read",
 
@@ -272,4 +309,7 @@ export const ROUTE_PERMISSION_MAP: Record<string, string | null> = {
 
   // Roles
   "/(manage)/manage/app/roles": "roles.read",
+
+  // OIDC
+  "/(manage)/manage/app/oidc": "settings.read",
 };

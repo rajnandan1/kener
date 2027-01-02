@@ -20,12 +20,11 @@ Kener is built and maintained by [Rajnandan1](https://www.rajnandan.com). It is 
 4. Discussions - [discuss](https://github.com/rajnandan1/kener/discussions)
 5. Roadmap - [view](https://github.com/users/rajnandan1/projects/4)
 6. Discord - [join](https://discord.gg/uSTpnuK9XR)
-7. Contribution - [contribute](/docs/v4/getting-started/contributing)
+7. Contribution - [contribute](https://github.com/rajnandan1/kener/blob/main/.github/CONTRIBUTING.md)
 
 ## One Click Deployment {#one-click-deployment}
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/spSvic?referralCode=1Pn7vs&utm_medium=integration&utm_source=template&utm_campaign=generic)
-[![Deploy on Zeabur](https://zeabur.com/button.svg)](https://zeabur.com/templates/1YRTMI?referralCode=rajnandan1)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Frajnandan1%2Fkener)
 
 Ready to get started? Head over to the [Quick Start](/docs/v4/getting-started/quick-start) guide.

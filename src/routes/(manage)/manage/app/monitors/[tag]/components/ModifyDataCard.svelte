@@ -10,12 +10,18 @@
   import { toast } from "svelte-sonner";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
 
   interface Props {
     monitorTag: string;
+    display?: MonitorValueDisplay | null;
   }
 
-  let { monitorTag }: Props = $props();
+  let { monitorTag, display = null }: Props = $props();
+
+  // With a value display, the value has its own name and unit in place of latency and ms
+  let name = $derived(display ? (display.label ?? "Value") : "Latency");
+  let unit = $derived(display?.unit === undefined ? " (ms)" : display.unit ? ` (${display.unit})` : "");
 
   let modifyingData = $state(false);
   let modifyDataError = $state<string | null>(null);
@@ -48,7 +54,7 @@
     }
 
     if (modifyDataForm.latency < 0) {
-      modifyDataError = "Latency must be non-negative";
+      modifyDataError = `${name} must be non-negative`;
       return;
     }
     if (modifyDataForm.deviation < 0) {
@@ -130,17 +136,21 @@
           </Select.Root>
         </div>
         <div class="space-y-2">
-          <Label for="latency">Latency (ms)</Label>
+          <Label for="latency">{name}{unit}</Label>
           <Input id="latency" type="number" min="0" bind:value={modifyDataForm.latency} placeholder="100" />
         </div>
         <div class="space-y-2">
-          <Label for="deviation">Deviation (ms)</Label>
+          <Label for="deviation">Deviation{unit}</Label>
           <Input id="deviation" type="number" min="0" bind:value={modifyDataForm.deviation} placeholder="0" />
         </div>
       </div>
       <p class="text-muted-foreground text-xs">
-        Latency will be randomly generated as latency ± deviation for each data point. Set deviation to 0 for a fixed
-        latency value.
+        {#if display}
+          {name} will be randomly generated as value ± deviation for each data point. Set deviation to 0 for a fixed value.
+        {:else}
+          Latency will be randomly generated as latency ± deviation for each data point. Set deviation to 0 for a fixed
+          latency value.
+        {/if}
       </p>
       {#if modifyDataError}
         <p class="text-destructive text-sm">{modifyDataError}</p>

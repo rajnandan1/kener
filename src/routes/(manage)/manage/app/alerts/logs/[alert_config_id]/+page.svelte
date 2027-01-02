@@ -15,8 +15,8 @@
   import ExternalLinkIcon from "@lucide/svelte/icons/external-link";
   import BellOffIcon from "@lucide/svelte/icons/bell-off";
   import TrashIcon from "@lucide/svelte/icons/trash";
-  import { format } from "date-fns";
   import { toast } from "svelte-sonner";
+  import LocalTime from "$lib/components/LocalTime.svelte";
   import type { MonitorAlertConfigWithTriggers, MonitorAlertV2WithConfig } from "$lib/server/types/db";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
@@ -130,8 +130,7 @@
           action: "deleteMonitorAlertV2",
           data: {
             id: alertToDelete.id,
-            deleteIncident: deleteIncident,
-            incident_id: alertToDelete.incident_id
+            deleteIncident: deleteIncident
           }
         })
       });
@@ -147,16 +146,6 @@
     } finally {
       deleteDialogOpen = false;
       alertToDelete = null;
-    }
-  }
-
-  // Format date
-  function formatDate(dateStr: string | Date): string {
-    try {
-      const date = typeof dateStr === "string" ? new Date(dateStr) : dateStr;
-      return format(date, "yyyy-MM-dd HH:mm:ss");
-    } catch {
-      return String(dateStr);
     }
   }
 
@@ -278,8 +267,8 @@
                   <span class="text-muted-foreground text-sm">—</span>
                 {/if}
               </Table.Cell>
-              <Table.Cell class="text-muted-foreground text-sm">{formatDate(alert.created_at)}</Table.Cell>
-              <Table.Cell class="text-muted-foreground text-sm">{formatDate(alert.updated_at)}</Table.Cell>
+              <Table.Cell class="text-muted-foreground text-sm"><LocalTime value={alert.created_at} /></Table.Cell>
+              <Table.Cell class="text-muted-foreground text-sm"><LocalTime value={alert.updated_at} /></Table.Cell>
               <Table.Cell class="text-right">
                 <Button variant="destructive" size="sm" class="text-xs" onclick={() => openDeleteDialog(alert)}>
                   <TrashIcon class="size-3" /> Delete
@@ -333,7 +322,7 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
 
-    {#if alertToDelete?.incident_id}
+    {#if alertToDelete?.incident_id && data.userPermissions.includes("incidents.write")}
       <div class="flex items-center gap-3 py-2">
         <Checkbox id="delete-incident" bind:checked={deleteIncident} />
         <label for="delete-incident" class="text-sm">

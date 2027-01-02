@@ -1,8 +1,9 @@
-import { AllRecordTypes } from "../clientTools.js";
+import { AllRecordTypes, ValidateIpAddress, IsValidNameServer } from "../clientTools.js";
 import knexOb from "../../../knexfile.js";
 import crypto from "crypto";
 import GC from "../global-constants.js";
-import { ParseLatency } from "$lib/clientTools.js";
+import { FormatMonitorValue, IsReading } from "$lib/clientTools.js";
+import type { MonitorValueDisplay } from "./types/db.js";
 import dotenv from "dotenv";
 import type { TimestampStatusCount, UptimeCalculatorResult } from "./db/dbimpl.js";
 dotenv.config();
@@ -122,28 +123,6 @@ const BeginningOfMinute = (options: { date?: Date; timeZone?: string } = {}): nu
   const dt = new Date(1000 * Math.floor((date.getTime() - second * 1000) / 1000));
   return dt.getTime() / 1000;
 };
-const ValidateIpAddress = function (input: string): string {
-  // Check if input is a valid IPv4 address
-  const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
-  if (ipv4Regex.test(input)) {
-    return "IPv4";
-  }
-
-  // Check if input is a valid IPv6 address
-  const ipv6Regex = /^([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}$/;
-  if (ipv6Regex.test(input)) {
-    return "IPv6";
-  }
-
-  // Check if input is a valid domain name
-  const domainRegex = /^[a-zA-Z0-9]+([\-\.]{1}[a-zA-Z0-9]+)*\.[a-zA-Z]{2,}$/;
-  if (domainRegex.test(input)) {
-    return "Domain Name";
-  }
-
-  // If none of the above conditions match, the input is invalid
-  return "Invalid";
-};
 function checkIfDuplicateExists(arr: unknown[]): boolean {
   return new Set(arr).size !== arr.length;
 }
@@ -173,11 +152,6 @@ const ParseUptime = function (up: number, all: number): string {
   return String(parseFloat(((up / all) * 100).toFixed(4)));
 };
 
-//unparse percentage string to float
-const UnparsePercentage = function (str: string): number {
-  if (str === "-") return NaN;
-  return parseFloat(str);
-};
 const ParsePercentage = function (n: number): string {
   if (isNaN(n)) return "-";
   if (n == 0) {
@@ -195,35 +169,74 @@ function IsValidHost(domain: string): boolean {
   return regex.test(domain);
 }
 
-//valid nameserver
-function IsValidNameServer(nameServer: string): boolean {
-  //8.8.8.8 example
-  const regex = /^([0-9]{1,3}\.){3}[0-9]{1,3}$/;
-  return regex.test(nameServer);
-}
-
 //valid dns record type
 function IsValidRecordType(recordType: string): boolean {
   return AllRecordTypes.hasOwnProperty(recordType);
 }
 function ReplaceAllOccurrences(originalString: string, searchString: string, replacement: string): string {
-  const regex = new RegExp(`\\${searchString}`, "g");
-  const replacedString = originalString.replace(regex, replacement);
+  const wholeName = /\w$/.test(searchString) ? "(?!\\w)" : "";
+  const regex = new RegExp(`\\${searchString}${wholeName}`, "g");
+  // Use a function replacer so replacement metacharacters ($&, $1, $$, ...) in
+  // secret values are inserted literally instead of being expanded.
+  const replacedString = originalString.replace(regex, () => replacement);
   return replacedString;
 }
 
+const SECRET_ENV_PREFIX = "KENER_VAR_";
+const warnedSecretNames = new Set<string>();
+
+/** The one environment variable that `$NAME` reads. */
+function SecretEnvName(name: string): string {
+  return name.startsWith(SECRET_ENV_PREFIX) ? name : SECRET_ENV_PREFIX + name;
+}
+
+/**
+ * Resolves each `$NAME` in `str` from the environment variable `KENER_VAR_NAME`, or from `NAME` when it already starts
+ * with `KENER_VAR_`. No other variable is read, so a stored value cannot pull out `KENER_SECRET_KEY` or any host secret.
+ */
 function GetRequiredSecrets(str: string): Array<{ find: string; replace: string | undefined }> {
-  let envSecrets: Array<{ find: string; replace: string | undefined }> = [];
-  const requiredSecrets = GetWordsStartingWithDollar(str).map((x: string) => x.substr(1));
-  for (const [key, value] of Object.entries(process.env)) {
-    if (requiredSecrets.indexOf(key) !== -1) {
-      envSecrets.push({
-        find: `$${key}`,
-        replace: value,
-      });
+  const names = new Set(GetWordsStartingWithDollar(str).map((word) => word.slice(1)));
+  return [...names].flatMap((name) => {
+    const envName = SecretEnvName(name);
+    const value = process.env[envName];
+    if (value !== undefined) return [{ find: `$${name}`, replace: value }];
+    if (process.env[name] !== undefined && name !== envName && !warnedSecretNames.has(name)) {
+      warnedSecretNames.add(name);
+      console.warn(`$${name} is not replaced: Kener reads only ${envName}, never ${name}.`);
     }
+    return [];
+  });
+}
+
+/**
+ * Build a request header map from structured key/value pairs, substituting env
+ * secrets into each key and value individually.
+ *
+ * Secrets MUST be applied to the parsed fields, never to a JSON-serialized blob
+ * of the headers: a secret whose value contains a quote, backslash, or newline
+ * would corrupt the JSON, and the whole header set (often the auth header) would
+ * be silently dropped when the blob is parsed back. Headers with an empty key
+ * are skipped; unresolved secrets are left as-is.
+ */
+function ApplySecretsToHeaders(
+  headers: Array<{ key: string; value: string }> | null | undefined,
+  secrets: Array<{ find: string; replace: string | undefined }>,
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  if (!Array.isArray(headers)) return out;
+  for (const header of headers) {
+    if (!header || !header.key) continue;
+    // A stored header can hold a number, which has no `replace`
+    let key = String(header.key);
+    let value = String(header.value ?? "");
+    for (const secret of secrets) {
+      if (secret.replace === undefined) continue;
+      key = ReplaceAllOccurrences(key, secret.find, secret.replace);
+      value = ReplaceAllOccurrences(value, secret.find, secret.replace);
+    }
+    out[key] = value;
   }
-  return envSecrets;
+  return out;
 }
 
 function ValidateMonitorAlerts(
@@ -304,7 +317,9 @@ function MaskString(str: string): string {
   }
   return "*".repeat(str.length - 4) + str.slice(-4);
 }
-
+function IsMaskedString(str: string): boolean {
+  return /^\*+.{0,4}$/.test(str);
+}
 function GetDbType() {
   //sqlite, postgresql, mysql
   return knexOb.databaseType;
@@ -470,40 +485,12 @@ function SafeEvaluateExpression(expression: string): number {
   return result;
 }
 
-function UptimeCalculator(
-  data: TimestampStatusCount[],
+// The two numbers behind an uptime: the formulas (custom or default) applied to the status counts.
+function EvaluateUptimeFormulas(
+  { up, degraded, down, maintenance }: { up: number; degraded: number; down: number; maintenance: number },
   numeratorStr?: string,
   denominatorStr?: string,
-): UptimeCalculatorResult {
-  let up = 0;
-  let degraded = 0;
-  let down = 0;
-  let maintenance = 0;
-  let latencySum = 0;
-  let latencyCount = 0;
-  let maxLatency = -Infinity;
-  let minLatency = Infinity;
-
-  for (let i = 0; i < data.length; i++) {
-    const element = data[i];
-    up += element.countOfUp;
-    degraded += element.countOfDegraded;
-    down += element.countOfDown;
-    maintenance += element.countOfMaintenance;
-    latencySum += element.avgLatency;
-
-    if (element.avgLatency > 0) {
-      latencyCount += 1;
-    }
-
-    if (!!element.maxLatency && element.maxLatency > maxLatency) {
-      maxLatency = element.maxLatency;
-    }
-    if (!!element.minLatency && element.minLatency < minLatency) {
-      minLatency = element.minLatency;
-    }
-  }
-
+): [numerator: number, denominator: number] {
   // Default formulas
   const defaultNumeratorStr = GC.defaultNumeratorStr;
   const defaultDenominatorStr = GC.defaultDenominatorStr;
@@ -525,19 +512,93 @@ function UptimeCalculator(
   const numeratorExpr = replaceVariables(numFormula);
   const denominatorExpr = replaceVariables(denFormula);
 
-  const numerator = SafeEvaluateExpression(numeratorExpr);
-  const denominator = SafeEvaluateExpression(denominatorExpr);
+  return [SafeEvaluateExpression(numeratorExpr), SafeEvaluateExpression(denominatorExpr)];
+}
+
+function UptimeCalculator(
+  data: TimestampStatusCount[],
+  numeratorStr?: string,
+  denominatorStr?: string,
+  display?: MonitorValueDisplay | null,
+): UptimeCalculatorResult {
+  let up = 0;
+  let degraded = 0;
+  let down = 0;
+  let maintenance = 0;
+  let latencySum = 0;
+  let latencyCount = 0;
+  let maxLatency = -Infinity;
+  let minLatency = Infinity;
+
+  for (let i = 0; i < data.length; i++) {
+    const element = data[i];
+    up += element.countOfUp;
+    degraded += element.countOfDegraded;
+    down += element.countOfDown;
+    maintenance += element.countOfMaintenance;
+
+    // latencyCount is the number of readings: without one, the three values are placeholders.
+    if (element.latencyCount > 0) {
+      if (IsReading(element.avgLatency, display)) {
+        latencySum += element.avgLatency * element.latencyCount;
+        latencyCount += element.latencyCount;
+      }
+      if (IsReading(element.maxLatency, display) && element.maxLatency > maxLatency) {
+        maxLatency = element.maxLatency;
+      }
+      if (IsReading(element.minLatency, display) && element.minLatency < minLatency) {
+        minLatency = element.minLatency;
+      }
+    }
+  }
+
+  const [numerator, denominator] = EvaluateUptimeFormulas(
+    { up, degraded, down, maintenance },
+    numeratorStr,
+    denominatorStr,
+  );
   return {
     uptime: ParseUptime(numerator, denominator),
-    avgLatency: latencyCount > 0 ? ParseLatency(latencySum / latencyCount) : "",
-    maxLatency: latencyCount > 0 && maxLatency !== -Infinity ? ParseLatency(maxLatency) : "",
-    minLatency: latencyCount > 0 && minLatency !== Infinity ? ParseLatency(minLatency) : "",
+    avgLatency: latencyCount > 0 ? FormatMonitorValue(latencySum / latencyCount, display) : "",
+    maxLatency: latencyCount > 0 && maxLatency !== -Infinity ? FormatMonitorValue(maxLatency, display) : "",
+    minLatency: latencyCount > 0 && minLatency !== Infinity ? FormatMonitorValue(minLatency, display) : "",
   };
 }
 
+function GenerateRandomHexString(length: number = 32): string {
+  return crypto
+    .randomBytes(Math.ceil(length / 2))
+    .toString("hex")
+    .slice(0, length);
+}
+
+/**
+ * Parse an audit column (created_at/updated_at) into a Date regardless of driver.
+ * pg/mysql return Date; SQLite returns naive UTC text "YYYY-MM-DD HH:mm:ss",
+ * or epoch ms when a Date was bound on insert.
+ */
+function parseDbTimestamp(value: Date | string | number): Date {
+  if (value instanceof Date) return value;
+  if (typeof value === "number") return new Date(value);
+  if (/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) return new Date(value.replace(" ", "T") + "Z");
+  return new Date(value);
+}
+
+// Ids in URLs are PostgreSQL `integer` columns; a larger id makes the query fail.
+const MAX_ID = 2147483647;
+
+/** The id in a URL parameter, or undefined when it is not a whole number up to MAX_ID. */
+function parseId(value: string): number | undefined {
+  const id = /^\d+$/.test(value) ? Number(value) : NaN;
+  return id <= MAX_ID ? id : undefined;
+}
+
 export {
+  parseId,
+  parseDbTimestamp,
   IsValidURL,
   UptimeCalculator,
+  EvaluateUptimeFormulas,
   IsValidHTTPMethod,
   GetMinuteStartTimestampUTC,
   GetNowTimestampUTC,
@@ -550,6 +611,7 @@ export {
   ValidateIpAddress,
   checkIfDuplicateExists,
   GetWordsStartingWithDollar,
+  ApplySecretsToHeaders,
   StatusObj,
   ParseUptime,
   ParsePercentage,
@@ -558,17 +620,19 @@ export {
   IsValidNameServer,
   ReplaceAllOccurrences,
   GetRequiredSecrets,
+  SecretEnvName,
   ValidateMonitorAlerts,
   GenerateRandomColor,
   BeginningOfMinute,
   Wait,
   MaskString,
+  IsMaskedString,
   GetDbType,
   HashString,
   ValidateEmail,
   ValidateURL,
   GenerateRandomNumber,
   IsValidUptimeFormula,
-  UnparsePercentage,
   GetNowTimestampUTCInMs,
+  GenerateRandomHexString,
 };

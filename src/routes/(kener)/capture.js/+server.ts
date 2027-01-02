@@ -6,10 +6,13 @@ import pl from "$lib/snippets/capture/plausible.js?raw";
 import mscl from "$lib/snippets/capture/clarity.js?raw";
 import um from "$lib/snippets/capture/umami.js?raw";
 import ph from "$lib/snippets/capture/posthog.js?raw";
+import op from "$lib/snippets/capture/openpanel.js?raw";
 import { GetAllAnalyticsData } from "$lib/server/controllers/siteDataController.js";
 
 import type { RequestHandler } from "./$types";
 
+// no-cache: the script is built from saved settings, and a CDN default TTL for .js (Cloudflare: 4h)
+// would keep serving the old provider config after an admin changes it (#857).
 export const GET: RequestHandler = async ({ params, url }) => {
   let analyticsData = await GetAllAnalyticsData();
 
@@ -18,6 +21,7 @@ export const GET: RequestHandler = async ({ params, url }) => {
     return new Response("//no data", {
       headers: {
         "Content-Type": "application/javascript",
+        "Cache-Control": "no-cache",
       },
     });
   }
@@ -27,6 +31,16 @@ export const GET: RequestHandler = async ({ params, url }) => {
     acc[item.key] = item.value;
     return acc;
   }, {});
+
+  // Every requirement is spliced into a double-quoted JS string literal inside a snippet.
+  // Escape once here so a pasted quote, backslash or newline can't turn /capture.js into a
+  // SyntaxError for every enabled provider.
+  for (const key in analyticsData) {
+    const req = analyticsData[key].requirements || {};
+    for (const name in req) {
+      req[name] = JSON.stringify(String(req[name] ?? "")).slice(1, -1);
+    }
+  }
 
   let captureScript = "";
 
@@ -86,9 +100,23 @@ export const GET: RequestHandler = async ({ params, url }) => {
     captureScript = captureScript + ";\n" + ph.replaceAll("{{api_key}}", api_key).replaceAll("{{api_host}}", api_host);
   }
 
+  if (!!analyticsData["analytics.openpanel"]) {
+    let client_id = analyticsData["analytics.openpanel"].requirements["Client ID"];
+    let api_url = analyticsData["analytics.openpanel"].requirements["API URL"];
+    let script_url = analyticsData["analytics.openpanel"].requirements["Script URL"];
+    captureScript =
+      captureScript +
+      ";\n" +
+      op
+        .replaceAll("{{client_id}}", client_id)
+        .replaceAll("{{api_url}}", api_url)
+        .replaceAll("{{script_url}}", script_url);
+  }
+
   return new Response(captureScript, {
     headers: {
       "Content-Type": "application/javascript",
+      "Cache-Control": "no-cache",
     },
   });
 };

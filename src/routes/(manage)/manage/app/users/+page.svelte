@@ -25,7 +25,7 @@
   import EyeOpenIcon from "@lucide/svelte/icons/eye";
   import * as Tooltip from "$lib/components/ui/tooltip/index.js";
   import { toast } from "svelte-sonner";
-  import { format } from "date-fns";
+  import LocalTime from "$lib/components/LocalTime.svelte";
   import { onMount } from "svelte";
   import type { UserRecordDashboard, UserRecordPublic, RoleRecord } from "$lib/server/types/db.js";
   import { resolve } from "$app/paths";
@@ -179,6 +179,8 @@
 
       if (result.error) {
         creatingUserError = result.error;
+        // The user can exist even though the request failed, when only the invitation email failed.
+        await fetchUsers();
       } else {
         users = [...users, result];
         showAddUserDialog = false;
@@ -218,9 +220,9 @@
   }
 
   // Resend invitation email
-  async function resendInvitationEmail(email: string) {
+  async function resendInvitationEmail(email: string): Promise<boolean> {
     try {
-      await fetch(clientResolver(resolve, "/manage/api"), {
+      const response = await fetch(clientResolver(resolve, "/manage/api"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -228,9 +230,16 @@
           data: { email }
         })
       });
+      const result = await response.json();
+      if (result.error) {
+        toast.error(result.error);
+        return false;
+      }
       toast.success("Invitation email resent");
+      return true;
     } catch (error) {
       toast.error("Failed to resend invitation email");
+      return false;
     }
   }
 
@@ -260,7 +269,7 @@
   }
 
   // Manual update user data
-  async function manualUpdateData(updateType: string) {
+  async function manualUpdateData(updateType: string, changes: { is_active?: number } = {}) {
     if (!toEditUser) return;
 
     manualUpdateError = "";
@@ -272,7 +281,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "manualUpdate",
-          data: { ...toEditUser, updateType }
+          data: { ...toEditUser, ...changes, updateType }
         })
       });
       const result = await res.json();
@@ -299,18 +308,6 @@
   function goToPage(newPage: number) {
     page = newPage;
     fetchUsers();
-  }
-
-  // Format date
-  function formatDate(dateStr: string | Date): string {
-    if (dateStr instanceof Date) {
-      return format(dateStr, "MMM dd, yyyy HH:mm");
-    }
-    try {
-      return format(new Date(dateStr), "MMM dd, yyyy HH:mm");
-    } catch {
-      return dateStr;
-    }
   }
 
   // Role badge variant by precedence: admin > editor > others
@@ -389,7 +386,7 @@
         {#if !canSendEmail}
           <p class="text-muted-foreground max-w-xs text-xs">
             Email service not configured. Cannot invite new users. Please go to
-            <a href={`${GC.DOCS_URL}/setup/email-setup`} target="_blank" class="text-blue-500 underline">
+            <a href={`${GC.DOCS_URL}/v4/setup/email-setup`} target="_blank" class="text-blue-500 underline">
               setup email
             </a>
             for more info.
@@ -410,6 +407,7 @@
         <Table.Row>
           <Table.Head>Name</Table.Head>
           <Table.Head>Email</Table.Head>
+          <Table.Head class="text-center">Auth</Table.Head>
           <Table.Head class="text-center">Verified</Table.Head>
           <Table.Head>Role</Table.Head>
           <Table.Head>Status</Table.Head>
@@ -419,7 +417,7 @@
       <Table.Body>
         {#if loading && users.length === 0}
           <Table.Row>
-            <Table.Cell colspan={6} class="py-8 text-center">
+            <Table.Cell colspan={7} class="py-8 text-center">
               <div class="flex items-center justify-center gap-2">
                 <Spinner class="size-4" />
                 <span class="text-muted-foreground text-sm">Loading users...</span>
@@ -428,7 +426,7 @@
           </Table.Row>
         {:else if users.length === 0}
           <Table.Row>
-            <Table.Cell colspan={6} class="text-muted-foreground py-8 text-center">No users found.</Table.Cell>
+            <Table.Cell colspan={7} class="text-muted-foreground py-8 text-center">No users found.</Table.Cell>
           </Table.Row>
         {:else}
           {#each users as user (user.id)}
@@ -439,7 +437,12 @@
               >
               <Table.Cell>{user.email}</Table.Cell>
               <Table.Cell class="text-center">
-                {#if user.is_verified}
+                <Badge variant={user.auth_provider === GC.AUTH_PROVIDER_OIDC ? "default" : "outline"}>
+                  {user.auth_provider === GC.AUTH_PROVIDER_OIDC ? "OIDC" : "Local"}
+                </Badge>
+              </Table.Cell>
+              <Table.Cell class="text-center">
+                {#if user.is_verified || user.auth_provider === GC.AUTH_PROVIDER_OIDC}
                   <CheckCheckIcon class="mx-auto h-4 w-4 text-blue-500" />
                 {:else}
                   <MailWarningIcon class="mx-auto h-4 w-4 text-yellow-500" />
@@ -587,11 +590,11 @@
           <div class="space-y-2 text-sm">
             <p>
               <strong>Created At:</strong>
-              {formatDate(toEditUser.created_at)}
+              <LocalTime value={toEditUser.created_at} format="MMM dd, yyyy HH:mm" />
             </p>
             <p>
               <strong>Updated At:</strong>
-              {formatDate(toEditUser.updated_at)}
+              <LocalTime value={toEditUser.updated_at} format="MMM dd, yyyy HH:mm" />
             </p>
             <p>
               <strong>Name:</strong>
@@ -599,11 +602,15 @@
             </p>
           </div>
           <!-- Resend Invitation -->
-          {#if !toEditUser.has_password}
+          {#if !toEditUser.has_password && toEditUser.auth_provider !== GC.AUTH_PROVIDER_OIDC}
             <Card.Root>
               <Card.Content class="">
                 <p class="mb-3 text-sm">
-                  This user hasn't set their password yet. Resend the invitation email to {toEditUser.email}.
+                  {#if toEditUser.is_active}
+                    This user hasn't set their password yet. Resend the invitation email to {toEditUser.email}.
+                  {:else}
+                    This user is deactivated, so their invitation does not work. Activate the user before you resend it.
+                  {/if}
                 </p>
                 {#if !canSendEmail}
                   <Alert.Root variant="destructive" class="mb-4">
@@ -612,13 +619,14 @@
                 {/if}
                 <Button
                   variant="secondary"
-                  disabled={toEditUser.actions.resendingInvitation || !canSendEmail}
+                  disabled={toEditUser.actions.resendingInvitation || !canSendEmail || !toEditUser.is_active}
                   onclick={async () => {
                     toEditUser!.actions.resendingInvitation = true;
                     manualSuccess = "";
-                    await resendInvitationEmail(toEditUser!.email);
+                    if (await resendInvitationEmail(toEditUser!.email)) {
+                      manualSuccess = "Invitation email resent successfully";
+                    }
                     toEditUser!.actions.resendingInvitation = false;
-                    manualSuccess = "Invitation email resent successfully";
                   }}
                 >
                   {#if toEditUser.actions.resendingInvitation}
@@ -677,15 +685,15 @@
             <Card.Root class="border-destructive">
               <Card.Content class="p-4">
                 <p class="mb-3 text-sm">
-                  Deactivate User. The user will not be able to login. Existing session will get invalidated.
+                  Deactivate User. The user will not be able to login. Existing session will get invalidated, and a
+                  pending invitation will stop working.
                 </p>
                 <Button
                   variant="destructive"
                   disabled={toEditUser.actions.deactivatingUser}
                   onclick={() => {
                     toEditUser!.actions.deactivatingUser = true;
-                    toEditUser!.is_active = 0;
-                    manualUpdateData("is_active").then(() => {
+                    manualUpdateData("is_active", { is_active: 0 }).then(() => {
                       toEditUser!.actions.deactivatingUser = false;
                     });
                   }}
@@ -706,8 +714,7 @@
                   disabled={toEditUser.actions.activatingUser}
                   onclick={() => {
                     toEditUser!.actions.activatingUser = true;
-                    toEditUser!.is_active = 1;
-                    manualUpdateData("is_active").then(() => {
+                    manualUpdateData("is_active", { is_active: 1 }).then(() => {
                       toEditUser!.actions.activatingUser = false;
                     });
                   }}

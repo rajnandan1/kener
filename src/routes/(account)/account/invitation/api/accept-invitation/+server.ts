@@ -2,7 +2,9 @@ import { json } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import db from "$lib/server/db/db.js";
 import { HashPassword, ValidatePassword, VerifyToken } from "$lib/server/controllers/commonController.js";
-import { GetUserPasswordHashById } from "$lib/server/controllers/userController.js";
+import { CanUseAccountLinks, GetUserPasswordHashById } from "$lib/server/controllers/userController.js";
+
+const ALREADY_ACCEPTED = "This invitation has already been accepted";
 
 export const POST: RequestHandler = async ({ request }) => {
   const body = await request.json();
@@ -18,7 +20,7 @@ export const POST: RequestHandler = async ({ request }) => {
 
   // Verify token
   const tokenData = await VerifyToken(receivedToken);
-  if (!tokenData) {
+  if (!tokenData || tokenData.type !== "invitation") {
     return json({ error: "Invalid or expired invitation link" }, { status: 400 });
   }
 
@@ -39,9 +41,13 @@ export const POST: RequestHandler = async ({ request }) => {
     return json({ error: "User does not exist" }, { status: 401 });
   }
 
+  if (!CanUseAccountLinks(user)) {
+    return json({ error: "This invitation is no longer valid. Please contact an administrator." }, { status: 400 });
+  }
+
   const passwordData = await GetUserPasswordHashById(user.id);
   if (passwordData && passwordData.password_hash !== "") {
-    return json({ error: "This invitation has already been accepted" }, { status: 400 });
+    return json({ error: ALREADY_ACCEPTED }, { status: 400 });
   }
 
   // Validate password strength
@@ -56,13 +62,16 @@ export const POST: RequestHandler = async ({ request }) => {
 
   // Hash and set password
   const passwordHash = await HashPassword(newPassword);
-  await db.updateUserPassword({
+  const accepted = await db.replaceUserPassword({
     id: user.id,
+    old_password_hash: "",
     password_hash: passwordHash,
   });
+  if (!accepted) {
+    return json({ error: ALREADY_ACCEPTED }, { status: 400 });
+  }
 
-  // Activate user and mark as verified
-  await db.updateUserIsActive(user.id, 1);
+  // The invitation arrived, so the email address is verified
   await db.updateIsVerified(user.id, 1);
 
   return json({ success: true });

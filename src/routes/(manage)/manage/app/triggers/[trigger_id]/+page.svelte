@@ -68,6 +68,7 @@
       to: "",
       from: "",
       webhook_body: data.webhook_template.webhook_body,
+      webhook_response_contains: "",
       discord_body: data.discord_template.discord_body,
       slack_body: data.slack_template.slack_body,
       email_body: data.email_template.email_body,
@@ -107,6 +108,7 @@
             to: meta.to || "",
             from: meta.from || "",
             webhook_body: meta.webhook_body || data.webhook_template.webhook_body,
+            webhook_response_contains: meta.webhook_response_contains || "",
             discord_body: meta.discord_body || data.discord_template.discord_body,
             slack_body: meta.slack_body || data.slack_template.slack_body,
             email_body: meta.email_body || data.email_template.email_body,
@@ -405,6 +407,16 @@
             <div class="overflow-hidden rounded-md border">
               <Textarea bind:value={trigger.trigger_meta.webhook_body} />
             </div>
+          </div>
+
+          <!-- Response check -->
+          <div class="space-y-2">
+            <Label for="webhook-response-contains">Response must contain</Label>
+            <Input id="webhook-response-contains" bind:value={trigger.trigger_meta.webhook_response_contains} />
+            <p class="text-muted-foreground text-xs">
+              Optional. If the response does not contain this exact text, Kener reports the send as failed. Use it for
+              an API that answers HTTP 200 to a request it refuses.
+            </p>
           </div>
         {/if}
 

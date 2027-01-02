@@ -1,7 +1,10 @@
 import { json, error } from "@sveltejs/kit";
 import type { APIServerRequest } from "$lib/server/types/api-server";
+import { CanSeeHiddenMonitors, GetLoggedInSession } from "$lib/server/controllers/userController";
 import db from "$lib/server/db/db";
 import { GetMinuteStartNowTimestampUTC } from "$lib/server/tool";
+import GC from "$lib/global-constants";
+import { IsReading, ResolveMonitorValueDisplay } from "$lib/clientTools";
 
 /**
  * Time range definitions with aggregation intervals
@@ -39,7 +42,9 @@ export default async function get(req: APIServerRequest): Promise<Response> {
     return error(400, { message: "tag query parameter is required" });
   }
 
-  const monitor = await db.getMonitorByTag(tag);
+  const canSeeHidden = await CanSeeHiddenMonitors(await GetLoggedInSession(req.cookies));
+  const monitors = await db.getMonitors({ tag, status: GC.ACTIVE, is_hidden: canSeeHidden ? undefined : GC.NO });
+  const monitor = monitors[0];
   if (!monitor) {
     return error(404, { message: "Monitor not found" });
   }
@@ -55,6 +60,8 @@ export default async function get(req: APIServerRequest): Promise<Response> {
 
   // Fetch raw monitoring data
   const rawData = await db.getMonitoringData(monitor.tag, startTimestamp, now);
+
+  const display = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
 
   // Aggregate data by intervals
   const aggregatedData: {
@@ -74,16 +81,16 @@ export default async function get(req: APIServerRequest): Promise<Response> {
     const bucketData = rawData.filter((d) => d.timestamp >= bucketStart && d.timestamp < bucketEnd);
 
     // Calculate aggregates for latency
-    const validLatencies = bucketData
-      .filter((d) => d.latency !== null && d.latency !== undefined && d.latency > 0)
-      .map((d) => d.latency as number);
+    const validLatencies = bucketData.map((d) => d.latency).filter((latency) => IsReading(latency, display));
 
     let avgLatency: number | null = null;
     let minLatency: number | null = null;
     let maxLatency: number | null = null;
 
     if (validLatencies.length > 0) {
-      avgLatency = Math.round(validLatencies.reduce((sum, l) => sum + l, 0) / validLatencies.length);
+      const mean = validLatencies.reduce((sum, l) => sum + l, 0) / validLatencies.length;
+      // A time is in whole milliseconds. A value with a unit keeps its fraction.
+      avgLatency = display?.unit === undefined ? Math.round(mean) : mean;
       minLatency = Math.min(...validLatencies);
       maxLatency = Math.max(...validLatencies);
     }

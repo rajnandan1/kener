@@ -1,4 +1,5 @@
 import { json, type RequestHandler } from "@sveltejs/kit";
+import { parseDbTimestamp } from "$lib/server/tool";
 import db from "$lib/server/db/db";
 import type {
   GetPagesListResponse,
@@ -10,15 +11,8 @@ import type {
 import type { PageRecord } from "$lib/server/types/db";
 import GC from "$lib/global-constants";
 import { toApiPageSettings, applyPageSettingsPatch, validatePageSettings } from "$lib/server/pageSettings";
-
-function formatDateToISO(date: Date | string): string {
-  if (date instanceof Date) {
-    return date.toISOString();
-  }
-  // Handle string dates (e.g., from SQLite: "2026-01-27 16:07:19")
-  const parsed = new Date(date.replace(" ", "T") + "Z");
-  return parsed.toISOString();
-}
+import { AddMonitorToPage, CreatePage } from "$lib/server/controllers/pagesController";
+import { readRequestBody } from "$lib/server/requestBody";
 
 async function formatPageResponse(page: PageRecord): Promise<PageResponse> {
   const pageSettings = toApiPageSettings(page.page_settings_json);
@@ -35,8 +29,8 @@ async function formatPageResponse(page: PageRecord): Promise<PageResponse> {
     page_logo: page.page_logo,
     page_settings: pageSettings,
     monitors: pageMonitors.map((pm) => ({ monitor_tag: pm.monitor_tag, position: pm.position })),
-    created_at: formatDateToISO(page.created_at),
-    updated_at: formatDateToISO(page.updated_at),
+    created_at: parseDbTimestamp(page.created_at).toISOString(),
+    updated_at: parseDbTimestamp(page.updated_at).toISOString(),
   };
 }
 
@@ -53,22 +47,11 @@ export const GET: RequestHandler = async () => {
 };
 
 export const POST: RequestHandler = async ({ request }) => {
-  let body: CreatePageRequest;
-
-  try {
-    body = await request.json();
-  } catch {
-    const errorResponse: BadRequestResponse = {
-      error: {
-        code: "BAD_REQUEST",
-        message: "Invalid JSON body",
-      },
-    };
-    return json(errorResponse, { status: 400 });
-  }
+  const body = await readRequestBody<CreatePageRequest>(request, "POST /api/v4/pages");
+  if (body instanceof Response) return body;
 
   // Validate required fields
-  if (!body.page_path || typeof body.page_path !== "string") {
+  if (!body.page_path) {
     const errorResponse: BadRequestResponse = {
       error: {
         code: "BAD_REQUEST",
@@ -85,7 +68,7 @@ export const POST: RequestHandler = async ({ request }) => {
     .replace(/\s+/g, "-")
     .replace(/[^a-z0-9_-]/g, "");
 
-  if (!body.page_title || typeof body.page_title !== "string" || body.page_title.trim().length === 0) {
+  if (body.page_title.trim().length === 0) {
     const errorResponse: BadRequestResponse = {
       error: {
         code: "BAD_REQUEST",
@@ -95,7 +78,7 @@ export const POST: RequestHandler = async ({ request }) => {
     return json(errorResponse, { status: 400 });
   }
 
-  if (!body.page_header || typeof body.page_header !== "string" || body.page_header.trim().length === 0) {
+  if (body.page_header.trim().length === 0) {
     const errorResponse: BadRequestResponse = {
       error: {
         code: "BAD_REQUEST",
@@ -118,7 +101,7 @@ export const POST: RequestHandler = async ({ request }) => {
   }
 
   // Validate monitors if provided
-  if (body.monitors && Array.isArray(body.monitors)) {
+  if (body.monitors) {
     for (const monitorTag of body.monitors) {
       const monitor = await db.getMonitorByTag(monitorTag);
       if (!monitor) {
@@ -130,6 +113,15 @@ export const POST: RequestHandler = async ({ request }) => {
         };
         return json(errorResponse, { status: 400 });
       }
+    }
+    if (new Set(body.monitors).size !== body.monitors.length) {
+      const errorResponse: BadRequestResponse = {
+        error: {
+          code: "BAD_REQUEST",
+          message: "monitors must not list a monitor tag twice",
+        },
+      };
+      return json(errorResponse, { status: 400 });
     }
   }
 
@@ -152,20 +144,15 @@ export const POST: RequestHandler = async ({ request }) => {
     page_header: body.page_header.trim(),
     page_subheader: body.page_subheader ?? null,
     page_logo: body.page_logo ?? null,
-    page_settings_json: applyPageSettingsPatch(null, body.page_settings),
+    page_settings_json: body.page_settings === undefined ? null : applyPageSettingsPatch(null, body.page_settings),
   };
 
-  const createdPage = await db.createPage(pageData);
+  const createdPage = await CreatePage(pageData);
 
   // Add monitors to the page
-  if (body.monitors && Array.isArray(body.monitors)) {
+  if (body.monitors) {
     for (let i = 0; i < body.monitors.length; i++) {
-      await db.addMonitorToPage({
-        page_id: createdPage.id,
-        monitor_tag: body.monitors[i],
-        monitor_settings_json: null,
-        position: i,
-      });
+      await AddMonitorToPage(createdPage.id, body.monitors[i], null, i);
     }
   }
 

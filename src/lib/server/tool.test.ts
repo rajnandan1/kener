@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
+  ApplySecretsToHeaders,
   BeginningOfDay,
   BeginningOfMinute,
   checkIfDuplicateExists,
@@ -19,16 +20,17 @@ import {
   IsValidNameServer,
   IsValidURL,
   IsValidUptimeFormula,
+  IsMaskedString,
   MaskString,
   ParsePercentage,
   ParseUptime,
   ReplaceAllOccurrences,
-  UnparsePercentage,
   UptimeCalculator,
   ValidateEmail,
   ValidateIpAddress,
   ValidateMonitorAlerts,
   ValidateURL,
+  parseDbTimestamp,
 } from "./tool";
 import type { TimestampStatusCount } from "./types/db";
 
@@ -123,18 +125,12 @@ describe("ParseUptime", () => {
   });
 });
 
-describe("ParsePercentage / UnparsePercentage", () => {
+describe("ParsePercentage", () => {
   it("formats numbers as percentage strings", () => {
     expect(ParsePercentage(NaN)).toBe("-");
     expect(ParsePercentage(0)).toBe("0");
     expect(ParsePercentage(100)).toBe("100");
     expect(ParsePercentage(99.9)).toBe("99.9000");
-  });
-
-  it("parses percentage strings back to numbers", () => {
-    expect(UnparsePercentage("99.9")).toBe(99.9);
-    expect(UnparsePercentage("0")).toBe(0);
-    expect(Number.isNaN(UnparsePercentage("-"))).toBe(true);
   });
 });
 
@@ -170,6 +166,7 @@ describe("UptimeCalculator", () => {
     countOfDegraded: 0,
     countOfMaintenance: 0,
     avgLatency: 0,
+    latencyCount: 0,
     maxLatency: 0,
     minLatency: 0,
     ...overrides,
@@ -179,12 +176,12 @@ describe("UptimeCalculator", () => {
     // Defaults (global-constants): numerator "up + maintenance + degraded",
     // denominator "up + down + degraded + maintenance"
     const data = [
-      day({ countOfUp: 30, countOfDown: 10, avgLatency: 100, maxLatency: 150, minLatency: 50 }),
-      day({ countOfUp: 50, countOfDegraded: 10, avgLatency: 200, maxLatency: 300, minLatency: 80 }),
+      day({ countOfUp: 30, countOfDown: 10, avgLatency: 100, latencyCount: 40, maxLatency: 150, minLatency: 50 }),
+      day({ countOfUp: 50, countOfDegraded: 10, avgLatency: 200, latencyCount: 60, maxLatency: 300, minLatency: 80 }),
     ];
     expect(UptimeCalculator(data)).toEqual({
       uptime: "90", // (80 up + 0 maintenance + 10 degraded) / 100 total
-      avgLatency: "150ms", // (100 + 200) / 2
+      avgLatency: "160ms", // (100 * 40 readings + 200 * 60 readings) / 100 readings
       maxLatency: "300ms",
       minLatency: "50ms",
     });
@@ -211,30 +208,112 @@ describe("UptimeCalculator", () => {
 
   it("only counts entries with a positive avgLatency toward the average", () => {
     const data = [
-      day({ countOfUp: 10, avgLatency: 0 }),
-      day({ countOfUp: 10, avgLatency: 100, maxLatency: 100, minLatency: 100 }),
+      day({ countOfUp: 10, avgLatency: 0, latencyCount: 10 }),
+      day({ countOfUp: 10, avgLatency: 100, latencyCount: 10, maxLatency: 100, minLatency: 100 }),
     ];
     const result = UptimeCalculator(data);
     expect(result.uptime).toBe("100");
-    expect(result.avgLatency).toBe("100ms"); // (0 + 100) / 1 entry with latency > 0
+    expect(result.avgLatency).toBe("100ms"); // 100 * 10 readings / 10 readings; the entry with avgLatency 0 is skipped
+  });
+
+  it("weights each day's latency by the number of readings behind it", () => {
+    // 89 full days at 100ms (1440 checks each) and 10 checks today at 1000ms
+    const full = Array.from({ length: 89 }, () =>
+      day({ countOfUp: 1440, avgLatency: 100, latencyCount: 1440, maxLatency: 100, minLatency: 100 }),
+    );
+    const today = day({ countOfUp: 10, avgLatency: 1000, latencyCount: 10, maxLatency: 1000, minLatency: 1000 });
+    // (89 * 1440 * 100 + 10 * 1000) / (89 * 1440 + 10) = 100.07
+    expect(UptimeCalculator([...full, today]).avgLatency).toBe("100ms");
+  });
+
+  it("returns the same latency for one entry, whatever its number of readings", () => {
+    const cases: [avgLatency: number, checks: number, expected: string][] = [
+      [123.4, 7, "123ms"],
+      [999.6, 1440, "1000ms"],
+      [2500, 1, "2.50s"],
+      [70000, 1440, "1.17m"],
+    ];
+    for (const [avgLatency, checks, expected] of cases) {
+      expect(UptimeCalculator([day({ countOfUp: checks, avgLatency, latencyCount: checks })]).avgLatency).toBe(
+        expected,
+      );
+    }
+  });
+
+  it("takes the weight from latencyCount, not from the status counts", () => {
+    // A NO_DATA row at 0 ms is in the average but in none of the status counts
+    const data = [
+      day({ countOfUp: 2, avgLatency: 1000, latencyCount: 3 }),
+      day({ countOfUp: 3, avgLatency: 123000, latencyCount: 3 }),
+    ];
+    expect(UptimeCalculator(data).avgLatency).toBe("1.03m"); // 62000ms
   });
 });
 
 describe("ValidateIpAddress", () => {
   it("classifies IPv4, IPv6, domain names, and invalid input", () => {
-    expect(ValidateIpAddress("192.168.1.1")).toBe("IPv4");
-    expect(ValidateIpAddress("8.8.8.8")).toBe("IPv4");
-    expect(ValidateIpAddress("2001:0db8:85a3:0000:0000:8a2e:0370:7334")).toBe("IPv6");
-    expect(ValidateIpAddress("example.com")).toBe("Domain Name");
-    expect(ValidateIpAddress("kener.ing")).toBe("Domain Name");
+    expect(ValidateIpAddress("192.168.1.1")).toBe("IP4");
+    expect(ValidateIpAddress("8.8.8.8")).toBe("IP4");
+    expect(ValidateIpAddress("2001:0db8:85a3:0000:0000:8a2e:0370:7334")).toBe("IP6");
+    expect(ValidateIpAddress("example.com")).toBe("DOMAIN");
+    expect(ValidateIpAddress("kener.ing")).toBe("DOMAIN");
     expect(ValidateIpAddress("not valid")).toBe("Invalid");
   });
 
-  it("documents quirks: permissive IPv4 octets, no shortened IPv6", () => {
-    // The regex does not range-check octets:
-    expect(ValidateIpAddress("999.999.999.999")).toBe("IPv4");
-    // Only full-form IPv6 is recognized:
-    expect(ValidateIpAddress("::1")).toBe("Invalid");
+  it("range-checks IPv4 octets and accepts compressed IPv6", () => {
+    expect(ValidateIpAddress("999.999.999.999")).toBe("Invalid");
+    expect(ValidateIpAddress("256.0.0.1")).toBe("Invalid");
+    expect(ValidateIpAddress("::1")).toBe("IP6");
+    expect(ValidateIpAddress("fe80::1")).toBe("IP6");
+  });
+});
+
+describe("ApplySecretsToHeaders", () => {
+  const secret = (find: string, replace: string | undefined) => ({ find, replace });
+
+  it("substitutes secrets into header keys and values", () => {
+    const out = ApplySecretsToHeaders([{ key: "Authorization", value: "Bearer $TOKEN" }], [secret("$TOKEN", "abc123")]);
+    expect(out).toEqual({ Authorization: "Bearer abc123" });
+  });
+
+  it("keeps the header intact when a secret value contains JSON-special characters", () => {
+    // A quote or backslash in the secret would corrupt a JSON-serialized blob
+    // and drop the whole header set; per-field substitution must not.
+    const out = ApplySecretsToHeaders([{ key: "X-Auth", value: "$SECRET" }], [secret("$SECRET", 'a"b\\c')]);
+    expect(out).toEqual({ "X-Auth": 'a"b\\c' });
+  });
+
+  it("leaves unresolved secrets as-is and skips empty-key headers", () => {
+    const out = ApplySecretsToHeaders(
+      [
+        { key: "", value: "x" },
+        { key: "X-Set", value: "$MISSING" },
+      ],
+      [secret("$MISSING", undefined)],
+    );
+    expect(out).toEqual({ "X-Set": "$MISSING" });
+  });
+
+  it("turns a number into text, with or without a secret to put in", () => {
+    const headers = [{ key: "X-Api-Version", value: 2 as unknown as string }];
+
+    expect(ApplySecretsToHeaders(headers, [])).toEqual({ "X-Api-Version": "2" });
+    expect(ApplySecretsToHeaders(headers, [secret("$TOKEN", "abc123")])).toEqual({ "X-Api-Version": "2" });
+  });
+
+  it("returns an empty object for missing headers", () => {
+    expect(ApplySecretsToHeaders(undefined, [])).toEqual({});
+    expect(ApplySecretsToHeaders(null, [])).toEqual({});
+  });
+
+  it("inserts secret values containing replacement metacharacters literally", () => {
+    // $&, $1, $$ must survive substitution byte-for-byte in both key and value
+    // instead of being expanded by the underlying String.replace.
+    const out = ApplySecretsToHeaders(
+      [{ key: "X-$NAME", value: "pre-$TOKEN-post" }],
+      [secret("$NAME", "a$$b"), secret("$TOKEN", "a$&b$1c")],
+    );
+    expect(out).toEqual({ "X-a$$b": "pre-a$&b$1c-post" });
   });
 });
 
@@ -248,10 +327,13 @@ describe("host / nameserver / URL / method validators", () => {
     expect(IsValidHost("")).toBe(false);
   });
 
-  it("IsValidNameServer accepts only dotted-quad IPs", () => {
+  it("IsValidNameServer accepts only in-range dotted-quad IPs", () => {
     expect(IsValidNameServer("8.8.8.8")).toBe(true);
     expect(IsValidNameServer("example.com")).toBe(false);
     expect(IsValidNameServer("8.8.8")).toBe(false);
+    // Out-of-range and zero-padded octets must be rejected (shared validator).
+    expect(IsValidNameServer("999.999.999.999")).toBe(false);
+    expect(IsValidNameServer("0000000000001.0.0.0")).toBe(false);
   });
 
   it("IsValidURL requires http(s) and no spaces", () => {
@@ -306,6 +388,12 @@ describe("string helpers", () => {
     expect(MaskString("")).toBe("");
   });
 
+  it("IsMaskedString recognizes MaskString output and nothing else", () => {
+    expect(["secret123", "abcd", "ab"].every((s) => IsMaskedString(MaskString(s)))).toBe(true);
+    expect(IsMaskedString("secret123")).toBe(false);
+    expect(IsMaskedString("")).toBe(false);
+  });
+
   it("HashString returns the sha256 hex digest", () => {
     expect(HashString("hello")).toBe("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824");
   });
@@ -319,6 +407,19 @@ describe("string helpers", () => {
     expect(ReplaceAllOccurrences("a $X b $X", "$X", "y")).toBe("a y b y");
   });
 
+  it("replaces whole names only, so $USER leaves $USER_PASSWORD alone", () => {
+    expect(ReplaceAllOccurrences("pg://$USER:$USER_PASSWORD@db", "$USER", "alice")).toBe(
+      "pg://alice:$USER_PASSWORD@db",
+    );
+    expect(ReplaceAllOccurrences("Hi {{name}}s", "{{name}}", "Ann")).toBe("Hi Anns");
+  });
+
+  it("ReplaceAllOccurrences inserts replacement text literally, without metacharacter expansion", () => {
+    // $&, $1, $$ in the replacement must not be expanded by String.replace.
+    expect(ReplaceAllOccurrences("x $KEY y", "$KEY", "a$&b")).toBe("x a$&b y");
+    expect(ReplaceAllOccurrences("$KEY", "$KEY", "p$$q")).toBe("p$$q");
+  });
+
   it("checkIfDuplicateExists detects duplicates", () => {
     expect(checkIfDuplicateExists([1, 2, 2])).toBe(true);
     expect(checkIfDuplicateExists(["a", "b"])).toBe(false);
@@ -328,13 +429,40 @@ describe("string helpers", () => {
 describe("GetRequiredSecrets", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.restoreAllMocks();
   });
 
-  it("resolves $-tokens that exist in the environment", () => {
-    vi.stubEnv("KENER_TEST_SECRET", "s3cret");
-    expect(GetRequiredSecrets("token: $KENER_TEST_SECRET")).toEqual([
-      { find: "$KENER_TEST_SECRET", replace: "s3cret" },
+  it("resolves $NAME from KENER_VAR_NAME", () => {
+    vi.stubEnv("KENER_VAR_TEST_SECRET", "s3cret");
+    expect(GetRequiredSecrets("token: $TEST_SECRET and $TEST_SECRET")).toEqual([
+      { find: "$TEST_SECRET", replace: "s3cret" },
     ]);
+  });
+
+  it("resolves a name that already starts with KENER_VAR_ as written", () => {
+    vi.stubEnv("KENER_VAR_TEST_SECRET", "s3cret");
+    expect(GetRequiredSecrets("token: $KENER_VAR_TEST_SECRET")).toEqual([
+      { find: "$KENER_VAR_TEST_SECRET", replace: "s3cret" },
+    ]);
+  });
+
+  it("never reads a variable without the KENER_VAR_ prefix, such as KENER_SECRET_KEY", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("KENER_SECRET_KEY", "signing-key");
+    vi.stubEnv("TEST_SECRET", "host-secret");
+
+    expect(GetRequiredSecrets("$KENER_SECRET_KEY $TEST_SECRET $DATABASE_URL")).toEqual([]);
+  });
+
+  it("warns once when only the old unprefixed variable is set", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("TEST_OLD_ONLY", "old");
+
+    GetRequiredSecrets("$TEST_OLD_ONLY");
+    GetRequiredSecrets("$TEST_OLD_ONLY");
+
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0][0]).toContain("KENER_VAR_TEST_OLD_ONLY");
   });
 
   it("ignores tokens with no matching environment variable", () => {
@@ -374,5 +502,24 @@ describe("ValidateMonitorAlerts", () => {
     expect(ValidateMonitorAlerts({ DOWN: { triggers: [1] } })).toBe(false);
     expect(ValidateMonitorAlerts({ DOWN: { ...validAlert, failureThreshold: 1.5 } })).toBe(false);
     expect(ValidateMonitorAlerts({ DOWN: { ...validAlert, successThreshold: 0 } })).toBe(false);
+  });
+});
+
+describe("parseDbTimestamp", () => {
+  it("treats a naive SQLite audit-column string as UTC", () => {
+    expect(parseDbTimestamp("2026-08-20 04:02:00").toISOString()).toBe("2026-08-20T04:02:00.000Z");
+  });
+
+  it("passes Date objects through (pg/mysql drivers)", () => {
+    const d = new Date("2026-08-20T04:02:00.000Z");
+    expect(parseDbTimestamp(d)).toBe(d);
+  });
+
+  it("reads epoch milliseconds (SQLite when a Date was bound)", () => {
+    expect(parseDbTimestamp(1787198520000).toISOString()).toBe("2026-08-20T04:02:00.000Z");
+  });
+
+  it("falls back to Date parsing for ISO strings", () => {
+    expect(parseDbTimestamp("2026-08-20T04:02:00Z").toISOString()).toBe("2026-08-20T04:02:00.000Z");
   });
 });

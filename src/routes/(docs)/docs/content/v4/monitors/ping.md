@@ -31,6 +31,8 @@ Default logic:
 - **DOWN** otherwise
 - latency = average latency across hosts
 
+When no host replies and the eval returns `0` as `latency`, Kener stores no value. This also applies to a custom eval that counts replies.
+
 ## Custom eval contract {#custom-eval-contract}
 
 Function input:
@@ -43,11 +45,13 @@ Return object:
 { status: "UP" | "DEGRADED" | "DOWN" | "MAINTENANCE", latency: number }
 ```
 
+Eval code runs in a [sandbox](/docs/v4/monitors/overview#eval-sandbox).
+
 ## Example {#example}
 
 ```json
 {
-    "type": "PING",
+    "monitor_type": "PING",
     "type_data": {
         "hosts": [{ "type": "IP4", "host": "8.8.8.8", "timeout": 1000, "count": 3 }]
     }

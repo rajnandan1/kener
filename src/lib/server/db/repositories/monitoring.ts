@@ -1,6 +1,7 @@
 import type { Knex as KnexType } from "knex";
 import { BaseRepository } from "./base.js";
 import GC from "../../../global-constants.js";
+import type { MonitoringStatus } from "../../../types/status.js";
 import { GetMinuteStartNowTimestampUTC } from "../../tool.js";
 import type {
   MonitoringData,
@@ -82,12 +83,16 @@ export class MonitoringRepository extends BaseRepository {
   async getMonitoringDataPaginated(
     page: number,
     limit: number,
-    filter?: { monitor_tag?: string; start_time?: number; end_time?: number },
+    filter?: { monitor_tag?: string; status?: MonitoringStatus; start_time?: number; end_time?: number },
   ): Promise<MonitoringData[]> {
     let query = this.knex("monitoring_data").select("*");
 
     if (filter?.monitor_tag) {
       query = query.where("monitor_tag", filter.monitor_tag);
+    }
+
+    if (filter?.status) {
+      query = query.where("status", filter.status);
     }
 
     if (filter?.start_time) {
@@ -106,6 +111,7 @@ export class MonitoringRepository extends BaseRepository {
 
   async getMonitoringDataCount(filter?: {
     monitor_tag?: string;
+    status?: MonitoringStatus;
     start_time?: number;
     end_time?: number;
   }): Promise<{ count: number }> {
@@ -113,6 +119,10 @@ export class MonitoringRepository extends BaseRepository {
 
     if (filter?.monitor_tag) {
       query = query.where("monitor_tag", filter.monitor_tag);
+    }
+
+    if (filter?.status) {
+      query = query.where("status", filter.status);
     }
 
     if (filter?.start_time) {
@@ -141,22 +151,21 @@ export class MonitoringRepository extends BaseRepository {
       return [];
     }
 
-    const latestPerMonitor = this.knex("monitoring_data")
-      .select("monitor_tag")
-      .max("timestamp as max_timestamp")
-      .whereIn("monitor_tag", monitor_tags)
-      .groupBy("monitor_tag")
-      .as("latest_per_monitor");
-
-    return await this.knex("monitoring_data as md")
-      .join(latestPerMonitor, function (this: KnexType.JoinClause) {
-        this.on("md.monitor_tag", "=", "latest_per_monitor.monitor_tag").andOn(
-          "md.timestamp",
-          "=",
-          "latest_per_monitor.max_timestamp",
-        );
-      })
-      .select("md.*");
+    // One newest-row lookup per unique tag — each a single descent of the
+    // (monitor_tag, timestamp) primary key. The previous MAX(timestamp)
+    // GROUP BY self-join planned as a full-table scan on large
+    // monitoring_data tables (Postgres), holding a pool connection for
+    // hundreds of ms per page load and exhausting the web pool under load.
+    // Lookups run in small batches so a page with many monitors cannot queue
+    // more connection acquisitions than the pool can serve at once.
+    const uniqueTags = [...new Set(monitor_tags)];
+    const batchSize = 10;
+    const rows: (MonitoringData | undefined)[] = [];
+    for (let i = 0; i < uniqueTags.length; i += batchSize) {
+      const batch = uniqueTags.slice(i, i + batchSize);
+      rows.push(...(await Promise.all(batch.map((tag) => this.getLatestMonitoringData(tag)))));
+    }
+    return rows.filter((row): row is MonitoringData => row !== undefined);
   }
 
   async getLastHeartbeat(monitor_tag: string): Promise<MonitoringData | undefined> {
@@ -297,7 +306,8 @@ export class MonitoringRepository extends BaseRepository {
       })
       .select(
         this.knex.raw(
-          "CASE WHEN COUNT(*) <= SUM(CASE WHEN latency > ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_affected",
+          // A check without a reading counts as 0 here, as it did when it was stored as 0.
+          "CASE WHEN COUNT(*) <= SUM(CASE WHEN COALESCE(latency, 0) > ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_affected",
           [latencyThreshold],
         ),
       )
@@ -319,7 +329,7 @@ export class MonitoringRepository extends BaseRepository {
       })
       .select(
         this.knex.raw(
-          "CASE WHEN COUNT(*) <= SUM(CASE WHEN latency < ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_recovered",
+          "CASE WHEN COUNT(*) <= SUM(CASE WHEN COALESCE(latency, 0) < ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_recovered",
           [latencyThreshold],
         ),
       )
@@ -438,6 +448,9 @@ export class MonitoringRepository extends BaseRepository {
     type: string,
     latency: number = 0,
     deviation: number = 0,
+    carryForward: boolean = false,
+    // For a write of one minute: the fields to set. A row that exists keeps its value of the other field, unless that is NULL.
+    fields?: ("status" | "latency")[],
   ): Promise<unknown[]> {
     const count = Math.floor((end - start) / 60) + 1;
     const timestamps = Array.from({ length: count }, (_, i) => start + i * 60);
@@ -455,28 +468,113 @@ export class MonitoringRepository extends BaseRepository {
       status: newStatus,
       type,
       latency: generateLatency(),
+      // NULL marks a direct manual write; copies made by the scheduler carry the status they copied (#949).
+      raw_status: null,
     }));
+
+    const setOrKeep = (field: "status" | "latency", value: string | number) =>
+      fields?.includes(field) ? value : this.knex.raw("coalesce(??, ?)", [`monitoring_data.${field}`, value]);
+
+    // A write of only the latency does not turn an incident or maintenance row into a manual status.
+    const keepOverlay = (field: "type" | "raw_status", value: string | null) =>
+      fields?.includes("status")
+        ? value
+        : this.knex.raw("case when ?? in (?, ?) then ?? else ? end", [
+            "monitoring_data.type",
+            ...OVERLAY_TYPES,
+            `monitoring_data.${field}`,
+            value,
+          ]);
 
     const batchSize = 500;
 
     return await this.knex.transaction(async (trx: KnexType.Transaction) => {
       const results: unknown[] = [];
 
+      // Manual writes of one monitor run one at a time, so a carry cannot overwrite a write that commits during
+      // it (#949). PostgreSQL, MySQL and MariaDB lock the monitor's row. Keep this the first statement, and use only
+      // trx here. On SQLite the web server has one connection, which already runs one transaction at a time. A read
+      // before the first write would take a shared lock, and when a second process has written to the same file
+      // (npm run dev uses two), the upsert would fail at once with SQLITE_BUSY.
+      if (this.knex.client.config.client !== "better-sqlite3") {
+        await trx("monitors").select("tag").where("tag", monitor_tag).forUpdate();
+      }
+
       for (let i = 0; i < records.length; i += batchSize) {
         const batch = records.slice(i, i + batchSize);
         // Use raw insert with ON CONFLICT to update all fields including latency
-        const result = await trx("monitoring_data")
-          .insert(batch)
-          .onConflict(["monitor_tag", "timestamp"])
-          .merge(["status", "type", "latency"]);
+        const upsert = trx("monitoring_data").insert(batch).onConflict(["monitor_tag", "timestamp"]);
+        const result = await (fields
+          ? upsert.merge({
+              status: setOrKeep("status", newStatus),
+              latency: setOrKeep("latency", latency),
+              type: keepOverlay("type", type),
+              raw_status: keepOverlay("raw_status", null),
+            })
+          : upsert.merge(["status", "type", "latency", "raw_status"]));
         results.push(result);
       }
+
+      if (carryForward) await this.carryManualStatusForward(trx, monitor_tag, end, newStatus);
 
       return results;
     });
   }
 
-  async deleteMonitorDataByTag(tag?: string, start?: number, end?: number): Promise<number> {
+  /**
+   * Carry a manual status written at `after` over the later rows a NONE monitor filled in by itself
+   * (default-status fill, or a copy of the last manual status), up to the next direct manual write (#949).
+   * A copy has raw_status equal to status. A direct write has raw_status NULL, or a different one on a
+   * row written before direct writes cleared it.
+   */
+  private async carryManualStatusForward(
+    trx: KnexType.Transaction,
+    monitor_tag: string,
+    after: number,
+    status: string,
+  ): Promise<void> {
+    // Locking reads. After a plain read, MariaDB (innodb_snapshot_isolation, on by default since 11.6) refuses
+    // to update a row that the scheduler changed in the meantime.
+    const written = await trx("monitoring_data")
+      .select("latency")
+      .where({ monitor_tag, timestamp: after })
+      .first()
+      .forUpdate();
+    const latency = written?.latency ?? null;
+    const nextWrite = await trx("monitoring_data")
+      .select("timestamp")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", ">", after)
+      .where("type", GC.MANUAL)
+      .where((direct) => direct.whereNull("raw_status").orWhere("raw_status", "<>", trx.ref("status")))
+      .orderBy("timestamp")
+      .first()
+      .forUpdate();
+    const query = trx("monitoring_data")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", ">", after)
+      // every MANUAL row before the next direct write is a copy
+      .whereIn("type", [GC.DEFAULT_STATUS, GC.MANUAL]);
+    if (nextWrite) query.where("timestamp", "<", nextWrite.timestamp);
+    // Leave out the copies that are already right: PostgreSQL writes a new version of each row that an UPDATE matches.
+    // MySQL and MariaDB skip unchanged rows by themselves, and their <> would treat "down" and "DOWN" as equal.
+    if (this.knex.client.config.client !== "mysql2") {
+      query.where((stale) =>
+        stale
+          .where("type", "<>", GC.MANUAL)
+          .orWhere("status", "<>", status)
+          // NULL compares with nothing: find the rows that differ from the written value in either direction.
+          .orWhere((differs) =>
+            latency === null
+              ? differs.whereNotNull("latency")
+              : differs.where("latency", "<>", latency).orWhereNull("latency"),
+          ),
+      );
+    }
+    await query.update({ status, latency, type: GC.MANUAL, raw_status: status, error_message: null });
+  }
+
+  async deleteMonitorDataByTag(tag?: string, start?: number, end?: number, status?: MonitoringStatus): Promise<number> {
     const query = this.knex("monitoring_data");
     if (tag) {
       query.where("monitor_tag", tag);
@@ -486,6 +584,9 @@ export class MonitoringRepository extends BaseRepository {
     }
     if (end !== undefined) {
       query.where("timestamp", "<=", end);
+    }
+    if (status) {
+      query.where("status", status);
     }
     return await query.del();
   }
@@ -530,6 +631,7 @@ export class MonitoringRepository extends BaseRepository {
         SUM(CASE WHEN status = 'DEGRADED' THEN 1 ELSE 0 END) AS count_of_degraded,
         SUM(CASE WHEN status = 'MAINTENANCE' THEN 1 ELSE 0 END) AS count_of_maintenance,
         AVG(latency) AS avg_latency,
+        COUNT(latency) AS latency_count,
 				MAX(latency) AS max_latency,
 				MIN(latency) AS min_latency
       FROM monitoring_data
@@ -573,6 +675,7 @@ export class MonitoringRepository extends BaseRepository {
       countOfDegraded: Number(row.count_of_degraded) || 0,
       countOfMaintenance: Number(row.count_of_maintenance) || 0,
       avgLatency: Number(row.avg_latency) || 0,
+      latencyCount: Number(row.latency_count) || 0,
       maxLatency: Number(row.max_latency) || 0,
       minLatency: Number(row.min_latency) || 0,
     }));
@@ -611,6 +714,7 @@ export class MonitoringRepository extends BaseRepository {
         SUM(CASE WHEN status = 'DEGRADED' THEN 1 ELSE 0 END) AS count_of_degraded,
         SUM(CASE WHEN status = 'MAINTENANCE' THEN 1 ELSE 0 END) AS count_of_maintenance,
         AVG(latency) AS avg_latency,
+        COUNT(latency) AS latency_count,
         MAX(latency) AS max_latency,
         MIN(latency) AS min_latency
       FROM monitoring_data
@@ -646,6 +750,7 @@ export class MonitoringRepository extends BaseRepository {
       countOfDegraded: Number(row.count_of_degraded) || 0,
       countOfMaintenance: Number(row.count_of_maintenance) || 0,
       avgLatency: Number(row.avg_latency) || 0,
+      latencyCount: Number(row.latency_count) || 0,
       maxLatency: Number(row.max_latency) || 0,
       minLatency: Number(row.min_latency) || 0,
     }));
@@ -665,6 +770,7 @@ export class MonitoringRepository extends BaseRepository {
         qb.select("status", "latency")
           .from("monitoring_data")
           .whereIn("monitor_tag", tags)
+          .whereIn("type", ALERT_VISIBLE_TYPES)
           .orderBy("timestamp", "desc")
           .limit(lastX);
       })
@@ -674,6 +780,7 @@ export class MonitoringRepository extends BaseRepository {
         this.knex.raw("SUM(CASE WHEN status = 'DEGRADED' THEN 1 ELSE 0 END) AS count_of_degraded"),
         this.knex.raw("SUM(CASE WHEN status = 'MAINTENANCE' THEN 1 ELSE 0 END) AS count_of_maintenance"),
         this.knex.raw("AVG(latency) AS avg_latency"),
+        this.knex.raw("COUNT(latency) AS latency_count"),
         this.knex.raw("MAX(latency) AS max_latency"),
         this.knex.raw("MIN(latency) AS min_latency"),
       )
@@ -687,13 +794,23 @@ export class MonitoringRepository extends BaseRepository {
       countOfDegraded: Number(result?.count_of_degraded) || 0,
       countOfMaintenance: Number(result?.count_of_maintenance) || 0,
       avgLatency: Number(result?.avg_latency) || 0,
+      latencyCount: Number(result?.latency_count) || 0,
       maxLatency: Number(result?.max_latency) || 0,
       minLatency: Number(result?.min_latency) || 0,
     };
   }
 
-  //get the last known status for a monitor
-  async getLastKnownStatus(monitor_tag: string): Promise<MonitoringData | undefined> {
-    return await this.knex("monitoring_data").where("monitor_tag", monitor_tag).orderBy("timestamp", "desc").first();
+  /**
+   * The row that a NONE monitor copies forward if it is MANUAL: the newest row up to `until` that is not an
+   * incident or maintenance overlay. A newer default or check row ends the manual status, and a future write
+   * waits for its minute (#1010).
+   */
+  async getLastKnownStatus(monitor_tag: string, until: number): Promise<MonitoringData | undefined> {
+    return await this.knex("monitoring_data")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", "<=", until)
+      .whereNotIn("type", OVERLAY_TYPES)
+      .orderBy("timestamp", "desc")
+      .first();
   }
 }

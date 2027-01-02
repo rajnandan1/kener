@@ -28,10 +28,11 @@ FREQ=frequency[;INTERVAL=n][;BYDAY=days][;BYMONTHDAY=day][;COUNT=n][;UNTIL=date]
 - Default: 1
 - Integer value: 2 = every other, 3 = every third, etc.
 
-**BYDAY** (Optional, for WEEKLY)
+**BYDAY** (Optional, for WEEKLY or MONTHLY with an ordinal prefix)
 
 - Day codes: `MO`, `TU`, `WE`, `TH`, `FR`, `SA`, `SU`
 - Multiple days: `MO,WE,FR`
+- With MONTHLY, prefix a day code with an ordinal to mean "the Nth such weekday of the month": `1WE` (first Wednesday), `1SU` (first Sunday)
 
 **BYMONTHDAY** (Optional, for MONTHLY)
 
@@ -240,6 +241,29 @@ Occurrences:
 - Continues monthly...
 ```
 
+#### Nth Day-of-Week of Month (Ordinal BYDAY) {#first-weekday-of-month}
+
+**RRULE:** `FREQ=MONTHLY;BYDAY=1WE`
+
+**Description:** Maintenance occurs on the first Wednesday of each month
+
+**Use Case:** Monthly patch windows tied to a specific weekday
+
+**Example:**
+
+```
+Title: Monthly Patch Window
+Start: June 3, 2026 at 2:30 PM
+RRULE: FREQ=MONTHLY;BYDAY=1WE
+Duration: 90 minutes
+
+Occurrences:
+- Jun 3, 2026 at 2:30 PM
+- Jul 1, 2026 at 2:30 PM
+- Aug 5, 2026 at 2:30 PM
+- Continues monthly...
+```
+
 #### Middle of Month {#middle-of-month}
 
 **RRULE:** `FREQ=MONTHLY;BYMONTHDAY=15`
@@ -362,15 +386,16 @@ Affected Monitors:
 Title: Monthly Security Updates
 Description: Critical security patches and system updates
 Start Date: Sunday, June 4, 2026 at 2:00 AM
-RRULE: FREQ=MONTHLY;BYMONTHDAY=1
+RRULE: FREQ=MONTHLY;BYDAY=1SU
 Duration: 3600 seconds (1 hour)
 Affected Monitors:
     - All Servers: MAINTENANCE
 ```
 
-**Note:** Since RRULE doesn't support "first Sunday", use BYMONTHDAY=1 and choose first occurrence that falls on Sunday, or use BYDAY with ordinal (not supported in Kener UI currently).
+**Note:** Use ordinal weekday syntax in `BYDAY` for "first X weekday" patterns:
 
-**Workaround:** Create as weekly and manage manually or use BYMONTHDAY for specific date.
+- First Sunday: `BYDAY=1SU`
+- First Wednesday: `BYDAY=1WE`
 
 ### Example 4: Business Hours Backup {#example-backup}
 
@@ -442,23 +467,39 @@ RRULE doesn't support holiday exclusions directly.
 2. Manually cancel events that fall on holidays
 3. Or schedule maintenance to avoid common holiday dates
 
-### Time Zone Considerations {#timezone-considerations}
+### Time Zones and Daylight Saving {#timezone-considerations}
 
-**Important:** Start times are stored in UTC but displayed in local timezone.
+Set **Timezone** on a recurring maintenance (`timezone` in the API) to keep its local time all year. The value is an IANA time zone name such as `America/New_York`. The API returns 400 for an unknown name.
 
-**Best Practice:**
-
-- Choose start times that work across time zones
-- Be aware of DST changes
-- Document timezone in maintenance description
-
-**Example:**
+**With a timezone,** the rule repeats in local time of that zone. `BYDAY`, `BYMONTHDAY`, and `BYHOUR` read the local date and hour.
 
 ```yaml
-Title: Global Maintenance Window
-Description: Scheduled at 2 AM UTC (6 PM PST, 10 PM EST)
-Start: 2:00 AM UTC
+Title: Weekly Patch Window
+Start: Monday, October 5, 2026 at 10:00 AM
+Timezone: America/New_York
+RRULE: FREQ=WEEKLY;BYDAY=MO
+
+Occurrences:
+    - Mon, Oct 26 at 10:00 AM EDT (14:00 UTC)
+    - Mon, Nov 2 at 10:00 AM EST (15:00 UTC)
 ```
+
+**Without a timezone,** the rule repeats in UTC. Every maintenance created before this setting works this way, and it stays that way until you set a timezone:
+
+- Its local time moves by 1 hour after a clock change.
+- `BYDAY` reads the UTC date. "Every Monday" with a start at 10 PM in New York runs on Sunday night there, because that time is already Monday in UTC.
+
+Two local times need a rule on the day of a clock change. Both follow [RFC 5545 section 3.3.5](https://www.rfc-editor.org/rfc/rfc5545#section-3.3.5):
+
+| Local time | Example in New York    | Result                                                     |
+| :--------- | :--------------------- | :--------------------------------------------------------- |
+| Missing    | 2:30 AM on Mar 8, 2026 | Runs at 3:30 AM EDT. It goes back to 2:30 AM the next day. |
+| Repeated   | 1:30 AM on Nov 1, 2026 | Runs once, at the first 1:30 AM (EDT).                     |
+
+`UNTIL` with a trailing `Z`, such as `UNTIL=20261231T235959Z`, is one exact moment. `UNTIL` without the `Z` is a local time in the timezone.
+
+> [!NOTE]
+> Kener reads the local time from the start time. A start time inside a missing hour moves forward, so every later occurrence uses the moved time. Check **Upcoming Occurrences** before you save.
 
 ## RRULE Validation {#validation}
 
@@ -469,6 +510,7 @@ Start: 2:00 AM UTC
 ✅ `FREQ=WEEKLY;BYDAY=MO,WE,FR`
 ✅ `FREQ=WEEKLY;INTERVAL=2;BYDAY=SU`
 ✅ `FREQ=MONTHLY;BYMONTHDAY=1`
+✅ `FREQ=MONTHLY;BYDAY=1WE`
 ✅ `FREQ=MINUTELY;COUNT=1`
 
 ### Invalid RRULEs {#invalid-rrules}
@@ -552,7 +594,7 @@ RRULE:FREQ=WEEKLY;BYDAY=SU
 **Solutions:**
 
 - Check start_date_time is correct
-- Verify time zone interpretation
+- Set a timezone, because a maintenance without one reads `BYDAY` on the UTC date
 - Confirm INTERVAL matches expectation
 
 ## Best Practices {#best-practices}
@@ -602,6 +644,7 @@ Description: |
 | Every Sunday      | `FREQ=WEEKLY;BYDAY=SU`                 |
 | Bi-weekly Mondays | `FREQ=WEEKLY;INTERVAL=2;BYDAY=MO`      |
 | First of month    | `FREQ=MONTHLY;BYMONTHDAY=1`            |
+| First Wednesday   | `FREQ=MONTHLY;BYDAY=1WE`               |
 | 15th of month     | `FREQ=MONTHLY;BYMONTHDAY=15`           |
 | Quarterly         | `FREQ=MONTHLY;INTERVAL=3;BYMONTHDAY=1` |
 

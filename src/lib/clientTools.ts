@@ -1,5 +1,9 @@
-import type { TimestampStatusCount } from "$lib/server/types/db";
-import GC, { PAGE_STATUS_MESSAGES, type StatusType } from "$lib/global-constants";
+import type { MonitorValueDisplay, TimestampStatusCount } from "$lib/server/types/db";
+import type { GroupMemberDisplay } from "$lib/server/types/monitor";
+import GC, { PAGE_STATUS_MESSAGES } from "$lib/global-constants";
+import type { StatusType } from "$lib/types/status";
+import type { EventDisplaySettings, EventListPlacement } from "$lib/types/site";
+import type { PageSettingsLatencyDisplay } from "$lib/types/api";
 
 function ParseLatency(latencyMs: number): string {
   if (!!!latencyMs) {
@@ -17,26 +21,139 @@ function ParseLatency(latencyMs: number): string {
 }
 
 /**
- * Builds the monitor-bar latency string from a per-page display config.
- * Metrics render in fixed order (current, avg, min, max); a metric is included
- * only when its flag is truthy AND its value string is non-empty. Parts are
- * joined with " | ". Returns "" when nothing qualifies. Values are consumed
- * as-is (already formatted), so this is agnostic to how latency numbers were
- * rendered.
+ * A monitor's value display, or null when it has none. Takes monitor_settings_json as an object or as the
+ * JSON string on a MonitorRecord, in any shape. It copies only the three display fields, so public
+ * responses can carry the result.
  */
-export function buildLatencyDisplay(
-  display: { current?: boolean; avg?: boolean; min?: boolean; max?: boolean } | undefined,
-  values: { current: string; avg: string; min: string; max: string },
-  labels: { current: string; avg: string; min: string; max: string },
-): string {
-  const order = ["current", "avg", "min", "max"] as const;
-  const parts: string[] = [];
-  for (const key of order) {
-    if (display?.[key] && values[key]) {
-      parts.push(`${labels[key]} ${values[key]}`);
+function ResolveMonitorValueDisplay(monitorSettings: unknown): MonitorValueDisplay | null {
+  let settings = monitorSettings;
+  if (typeof settings === "string") {
+    try {
+      settings = JSON.parse(settings);
+    } catch {
+      return null;
     }
   }
-  return parts.join(" · ");
+  const raw = (settings as { value_display?: Record<string, unknown> } | null | undefined)?.value_display;
+  // A control character, such as U+0000, would make the SVG badge invalid XML
+  const text = (value: unknown) =>
+    typeof value === "string" && !/\p{Cc}/u.test(value.trim()) ? value.trim() : undefined;
+  const unit = text(raw?.unit);
+  const label = text(raw?.label) ?? "";
+  const decimals = raw?.decimals;
+
+  const display: MonitorValueDisplay = {};
+  if (unit !== undefined && unit.length <= 16) display.unit = unit;
+  // Decimals formats a number only, and without a unit the value is a time
+  if (
+    display.unit !== undefined &&
+    typeof decimals === "number" &&
+    Number.isInteger(decimals) &&
+    decimals >= 0 &&
+    decimals <= 6
+  ) {
+    display.decimals = decimals;
+  }
+  if (label && label.length <= 64) display.label = label;
+  return Object.keys(display).length > 0 ? display : null;
+}
+
+/** A monitor's value as text: a duration without `display.unit`, else the number and that unit. */
+function FormatMonitorValue(value: number, display: MonitorValueDisplay | null | undefined): string {
+  if (display?.unit === undefined) return ParseLatency(value);
+  if (!Number.isFinite(value)) return "";
+  // Without decimals: at most 2, and Number() drops the trailing zeros.
+  let text = display.decimals === undefined ? String(Number(value.toFixed(2))) : value.toFixed(display.decimals);
+  if (Number(text) === 0) text = text.replace("-", "");
+  return display.unit ? `${text} ${display.unit}` : text;
+}
+
+/**
+ * Whether a public view shows a stored value. With `display.unit` every number is a reading. Without it the value is
+ * a time, and 0 or less stays hidden. null is a check without a reading.
+ */
+function IsReading(value: number | null | undefined, display: MonitorValueDisplay | null | undefined): value is number {
+  return typeof value === "number" && (display?.unit !== undefined || value > 0);
+}
+
+/** A chart's y range: it includes 0 and every value. Only zeros still give a range. */
+function ValueDomain(values: number[]): [number, number] {
+  const min = Math.min(0, ...values);
+  const max = Math.max(0, ...values);
+  return [min, max > min ? max : 1];
+}
+
+/**
+ * The value stored under `key` in `record`, or `undefined` when `record` has
+ * no own property of that name. A plain `record[key]` returns inherited members
+ * such as `Object.prototype.constructor` for a tag named `constructor`.
+ */
+function OwnValue<T>(record: Partial<Record<string, T>> | null | undefined, key: string): T | undefined {
+  return record != null && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
+function ResolveGroupMemberDisplay(value: unknown): GroupMemberDisplay {
+  return value === "INLINE" ? "INLINE" : "DRAWER";
+}
+
+/** Which values a monitor row shows. A missing or wrong-typed flag takes its default: the average only. */
+function ResolveMonitorLatencyDisplay(value: unknown): PageSettingsLatencyDisplay {
+  const stored = (value ?? {}) as Record<string, unknown>;
+  const flag = (key: keyof PageSettingsLatencyDisplay, fallback: boolean) => {
+    const on = stored[key];
+    return typeof on === "boolean" ? on : fallback;
+  };
+  return { current: flag("current", false), avg: flag("avg", true), min: flag("min", false), max: flag("max", false) };
+}
+
+/** The labelled values of a monitor row. A value that is off or empty is left out. */
+function BuildLatencyDisplay(
+  display: PageSettingsLatencyDisplay,
+  values: Record<keyof PageSettingsLatencyDisplay, string>,
+  labels: Record<keyof PageSettingsLatencyDisplay, string>,
+): string {
+  return (
+    (["current", "avg", "min", "max"] as const)
+      .filter((key) => display[key] && values[key])
+      // Non-breaking spaces, so a narrow row wraps only after a separator
+      .map((key) => `${labels[key]} ${values[key]}`.replaceAll(" ", "\u00a0"))
+      .join("\u00a0· ")
+  );
+}
+
+function ResolveSslExpiresAtMs(latestData: { expiry_at?: string | null } | null | undefined): number | null {
+  const parsed = latestData?.expiry_at ? Date.parse(latestData.expiry_at) : NaN;
+  return Number.isNaN(parsed) ? null : parsed;
+}
+
+type SslSecurityState = "secured" | "insecure" | "unknown";
+
+function GetSslSecurityState(
+  expiresAtMs: number | null | undefined,
+  nowMs: number = Date.now(),
+  trusted: boolean | null | undefined = true,
+): SslSecurityState {
+  if (typeof expiresAtMs !== "number") return "unknown";
+  return trusted === false || expiresAtMs <= nowMs ? "insecure" : "secured";
+}
+
+function SslSecurityLabelKey(state: SslSecurityState): "SECURED" | "INSECURE" | "UNKNOWN" {
+  if (state === "insecure") return "INSECURE";
+  if (state === "secured") return "SECURED";
+  return "UNKNOWN";
+}
+
+function SslSecurityTextClass(state: SslSecurityState): string {
+  if (state === "insecure") return "text-down";
+  if (state === "secured") return "text-up";
+  return "text-muted-foreground";
+}
+
+function FormatSslRemaining(expiresAtMs: number | null | undefined, nowMs: number = Date.now()): string {
+  if (typeof expiresAtMs !== "number") return "";
+  const remainingMs = Math.max(0, expiresAtMs - nowMs);
+  if (remainingMs >= 86400000) return `${(remainingMs / 86400000).toFixed(1)}d`;
+  return `${(remainingMs / 3600000).toFixed(1)}h`;
 }
 
 function siteDataExtractFromDb(data: Record<string, unknown>, obj: Record<string, unknown>): Record<string, unknown> {
@@ -143,8 +260,8 @@ const AllRecordTypes = {
   ANY: 255,
 };
 const ValidateIpAddress = function (input: string): "IP4" | "IP6" | "DOMAIN" | "Invalid" {
-  // Check if input is a valid IPv4 address with an optional port
-  const ipv4Regex = /^(\d{1,3}\.){3}\d{1,3}$/;
+  // Check if input is a dotted-quad IPv4 address with each octet in 0-255.
+  const ipv4Regex = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
   if (ipv4Regex.test(input)) {
     return "IP4";
   }
@@ -167,25 +284,22 @@ const ValidateIpAddress = function (input: string): "IP4" | "IP6" | "DOMAIN" | "
 };
 
 function IsValidHost(domain: string): boolean {
-  const regex = /^[a-zA-Z0-9]+([\-\.]{1}[a-zA-Z0-9]+)*\.[a-zA-Z]{2,}$/;
+  // Labels can hold hyphens in a row, and a Punycode top-level label starts with xn--. Each repeat starts with a
+  // separator, so the pattern matches a text in one way only and cannot backtrack for long.
+  const regex = /^[a-z0-9]+((-+|\.)[a-z0-9]+)*\.([a-z]{2,}|xn--[a-z0-9]+(-+[a-z0-9]+)*)$/i;
   return regex.test(domain);
 }
 function IsValidNameServer(nameServer: string): boolean {
-  //8.8.8.8 example
-  const regex = /^([0-9]{1,3}\.){3}[0-9]{1,3}$/;
-  return regex.test(nameServer);
+  // Validate a dotted-quad IPv4 nameserver (e.g. 8.8.8.8) through the shared
+  // validator so octet range-checking stays consistent with the rest of the app.
+  return ValidateIpAddress(nameServer.trim()) === "IP4";
 }
 function IsValidDnsResolver(resolver: string): boolean {
   const normalizedResolver = resolver.trim();
-  const ipv4Parts = normalizedResolver.split(".");
-  if (
-    ipv4Parts.length === 4 &&
-    ipv4Parts.every((part) => /^\d+$/.test(part) && Number(part) >= 0 && Number(part) <= 255)
-  ) {
-    return true;
-  }
+  // Route IP inputs through the shared validator so the IPv4 grammar (octet
+  // range, no zero-padded forms) stays consistent with the rest of the app.
   const ipType = ValidateIpAddress(normalizedResolver);
-  if (ipType === "IP6") {
+  if (ipType === "IP4" || ipType === "IP6") {
     return true;
   }
   return IsValidHost(normalizedResolver);
@@ -416,7 +530,16 @@ function GetInitials(name: string): string {
     .toUpperCase()
     .slice(0, 2);
 }
+const EVENT_LIST_PLACEMENTS: EventListPlacement[] = ["button", "aside", "hidden"];
+
+function ResolveEventListPlacement(settings: Partial<EventDisplaySettings> | null | undefined): EventListPlacement {
+  const placement = settings?.eventListPlacement;
+  if (placement && EVENT_LIST_PLACEMENTS.includes(placement)) return placement;
+  // Settings saved before eventListPlacement existed put the list in the aside when showInlineEvents was on.
+  return settings?.showInlineEvents === true ? "aside" : "button";
+}
 export {
+  OwnValue,
   AllRecordTypes,
   ValidateIpAddress,
   IsValidHost,
@@ -429,5 +552,18 @@ export {
   GetStatusColor,
   GetStatusBgColor,
   ParseLatency,
+  ResolveMonitorValueDisplay,
+  FormatMonitorValue,
+  IsReading,
+  ValueDomain,
+  ResolveGroupMemberDisplay,
+  ResolveMonitorLatencyDisplay,
+  BuildLatencyDisplay,
+  ResolveSslExpiresAtMs,
+  GetSslSecurityState,
+  SslSecurityLabelKey,
+  SslSecurityTextClass,
+  FormatSslRemaining,
   GetInitials,
+  ResolveEventListPlacement,
 };

@@ -32,10 +32,37 @@ export interface SubscriptionVariableMap {
   title: string;
   cta_url: string;
   cta_text: string;
+  /** Markdown; the email sender makes the HTML */
   update_text: string;
   update_subject: string;
   update_id: string;
   event_type: SubscriptionEventType;
+  // Flags for templates that style by what the mail is about. Mustache has no comparisons, so
+  // each is a boolean a section can test; only the flags that apply are set.
+  update_state?: string;
+  is_investigating?: boolean;
+  is_identified?: boolean;
+  is_monitoring?: boolean;
+  is_resolved?: boolean;
+  // The worst impact among the incident's monitors: "DOWN", "DEGRADED" or "".
+  incident_impact?: string;
+  is_down?: boolean;
+  is_degraded?: boolean;
+  is_maintenance?: boolean;
+  maintenance_title?: string;
+  maintenance_description?: string;
+  maintenance_monitors?: string;
+  maintenance_start?: string;
+  maintenance_end?: string;
+  maintenance_timezone?: string;
+  maintenance_starts_in_minutes?: number;
+  is_maintenance_created?: boolean;
+  is_maintenance_reminder?: boolean;
+  is_maintenance_started?: boolean;
+  is_maintenance_completed?: boolean;
+  is_maintenance_cancelled?: boolean;
+  is_maintenance_update?: boolean;
+  maintenance_update_text?: string;
 }
 
 export interface EmailCodeVariableMap {
