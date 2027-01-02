@@ -75,6 +75,7 @@
 
   // Monitors
   let availableMonitors = $state<MonitorRecord[]>([]);
+  let allMonitors = $state<MonitorRecord[]>([]);
   let incidentMonitors = $state<Array<{ monitor_tag: string; monitor_impact: string | null }>>([]);
   let originalMonitors = $state<Array<{ monitor_tag: string; monitor_impact: string | null }>>([]);
   let addMonitorDialogOpen = $state(false);
@@ -227,14 +228,25 @@
   // Fetch available monitors
   async function fetchAvailableMonitors() {
     try {
-      const response = await fetch(clientResolver(resolve, "/manage/api"), {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "getMonitors", data: { status: "ACTIVE" } })
-      });
-      const result = await response.json();
+      const [activeRes, allRes] = await Promise.all([
+        fetch(clientResolver(resolve, "/manage/api"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "getMonitors", data: { status: "ACTIVE" } })
+        }),
+        fetch(clientResolver(resolve, "/manage/api"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ action: "getMonitors", data: {} })
+        })
+      ]);
+      const result = await activeRes.json();
       if (!result.error) {
         availableMonitors = result;
+      }
+      const allResult = await allRes.json();
+      if (!allResult.error) {
+        allMonitors = allResult;
       }
     } catch {
       // Ignore errors
@@ -619,7 +631,12 @@
   // Add all unselected member monitors of a group already on this incident
   function addGroupMembersToList(groupTag: string, impact: string | null) {
     const existingTags = incidentMonitors.map((m) => m.monitor_tag);
-    const missingMemberTags = getUnselectedGroupMemberTags(groupTag, availableMonitors, existingTags);
+    const missingMemberTags = getUnselectedGroupMemberTags(
+      groupTag,
+      availableMonitors,
+      existingTags,
+      allMonitors.length > 0 ? allMonitors : availableMonitors
+    );
     if (missingMemberTags.length === 0) return;
     const memberImpact = impact || "DOWN";
     incidentMonitors = [
@@ -695,7 +712,8 @@
     return getUnselectedGroupMemberTags(
       groupTag,
       availableMonitors,
-      incidentMonitors.map((m) => m.monitor_tag)
+      incidentMonitors.map((m) => m.monitor_tag),
+      allMonitors.length > 0 ? allMonitors : availableMonitors
     );
   }
 

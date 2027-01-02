@@ -54,8 +54,9 @@ export function getUnselectedGroupMemberTags(
   groupTag: string,
   availableMonitors: Array<Pick<MonitorRecord, "tag" | "monitor_type" | "type_data">>,
   selectedTags: string[],
+  groupLookupMonitors: Array<Pick<MonitorRecord, "tag" | "monitor_type" | "type_data">> = availableMonitors,
 ): string[] {
-  const groupMonitor = availableMonitors.find((m) => m.tag === groupTag);
+  const groupMonitor = groupLookupMonitors.find((m) => m.tag === groupTag);
   const memberTags = getGroupMemberTags(groupMonitor, availableMonitors);
   const selectedSet = new Set(selectedTags);
   return memberTags.filter((tag) => !selectedSet.has(tag));
