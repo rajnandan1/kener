@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { untrack } from "svelte";
+  import { onMount, untrack } from "svelte";
   import * as Card from "$lib/components/ui/card/index.js";
   import { Skeleton } from "$lib/components/ui/skeleton/index.js";
   import * as DropdownMenu from "$lib/components/ui/dropdown-menu/index.js";
@@ -14,41 +14,34 @@
   import { selectedTimezone } from "$lib/stores/timezone";
   import { getEndOfDayAtTz } from "$lib/client/datetime";
   import { formatDate } from "$lib/stores/datetime";
-  import { requestMonitorBar, clearMonitorBarCache, clearMonitorBarCacheForTag } from "$lib/client/monitor-bar-client";
+  import { requestMonitorBar, clearMonitorBarCache } from "$lib/client/monitor-bar-client";
   import * as Popover from "$lib/components/ui/popover/index.js";
   import * as ToggleGroup from "$lib/components/ui/toggle-group/index.js";
   import GroupMonitorPopover from "$lib/components/GroupMonitorPopover.svelte";
   import { page } from "$app/state";
-  import { FormatSslRemaining, GetSslSecurityState, SslSecurityLabelKey, SslSecurityTextClass } from "$lib/clientTools";
-  import { getSslNowMs } from "$lib/client/sslClock.svelte";
 
   interface Props {
     monitorTag: string;
-    monitorType?: string;
     class?: string;
     maxDays?: number;
     groupTags?: string[];
     groupMemberDisplay?: GroupMemberDisplay;
+    groupHiddenCount?: number;
   }
 
   let {
     monitorTag,
-    monitorType,
     class: className = "",
     maxDays = 90,
     groupTags = [],
-    groupMemberDisplay
+    groupMemberDisplay,
+    groupHiddenCount = 0
   }: Props = $props();
 
   // State
   let loading = $state(true);
   let overviewData = $state<MonitorBarResponse | null>(null);
   let error = $state<string | null>(null);
-  let sslFetchedValidExpiry = $state<number | null>(null);
-  // Expired expiry still awaiting a renewed certificate; responses without metadata keep it pending.
-  let sslPendingRenewal = $state<number | null>(null);
-  let sslRefreshing = $state(false);
-  let sslSettledTick = $state<number | null>(null);
 
   // All possible day range options (ascending)
   const allDayOptions = [1, 7, 14, 30, 60, 90];
@@ -81,88 +74,54 @@
   let displayAvgLatency = $derived(overviewData?.avgLatency ?? "--");
   let displayMaxLatency = $derived(overviewData?.maxLatency ?? "--");
   let displayMinLatency = $derived(overviewData?.minLatency ?? "--");
-  let isSslMonitor = $derived((monitorType ?? overviewData?.monitorType) === "SSL");
-  let sslExpiresAt = $derived(overviewData?.sslExpiresAt ?? null);
-  let sslNowMs = $derived(isSslMonitor ? getSslNowMs() : Date.now());
-  let sslRemaining = $derived(isSslMonitor ? FormatSslRemaining(sslExpiresAt, sslNowMs) : "");
-  let sslSecurity = $derived(
-    isSslMonitor ? GetSslSecurityState(sslExpiresAt, sslNowMs, overviewData?.sslTrusted) : null
-  );
-  let sslIssuer = $derived(
-    isSslMonitor
-      ? [overviewData?.issuerCn && `CN=${overviewData.issuerCn}`, overviewData?.issuerO && `O=${overviewData.issuerO}`]
-          .filter(Boolean)
-          .join(", ")
-      : ""
-  );
 
   // Data for calendar/chart comes directly from API
   let displayData = $derived(overviewData?.uptimeData ?? []);
 
+  // Set for a monitor whose value is not a latency; its name then replaces "latency" in the texts below
+  let display = $derived(overviewData?.display ?? null);
+  let valueName = $derived(display?.label ?? $t("Value"));
+
   // Latency metric label map
-  const metricLabels: Record<string, string> = {
-    average: $t("Avg Latency"),
-    maximum: $t("Max Latency"),
-    minimum: $t("Min Latency")
-  };
+  let metricLabels = $derived<Record<string, string>>({
+    average: display ? `${valueName} (${$t("Average")})` : $t("Avg Latency"),
+    maximum: display ? `${valueName} (${$t("Maximum")})` : $t("Max Latency"),
+    minimum: display ? `${valueName} (${$t("Minimum")})` : $t("Min Latency")
+  });
 
   // Transform uptimeData into chart-ready points based on selected metric
   let latencyChartData = $derived.by(() => {
     if (!displayData) return [];
     return displayData.map((d) => ({
       date: new Date(d.ts * 1000),
-      value: latencyMetric === "maximum" ? d.maxLatency : latencyMetric === "minimum" ? d.minLatency : d.avgLatency
+      value:
+        d.latencyCount === 0
+          ? null
+          : latencyMetric === "maximum"
+            ? d.maxLatency
+            : latencyMetric === "minimum"
+              ? d.minLatency
+              : d.avgLatency
     }));
   });
 
   let latencyChartLabel = $derived(metricLabels[latencyMetric] ?? metricLabels.average);
 
-  function applyOverviewData(next: MonitorBarResponse, startedAtMs: number) {
-    const exp = next.sslExpiresAt ?? null;
-    const wasKnownValid = exp !== null && sslFetchedValidExpiry === exp;
-    overviewData = next;
-    sslFetchedValidExpiry = typeof exp === "number" && (exp > startedAtMs || wasKnownValid) ? exp : null;
-    if (typeof exp === "number" && exp > startedAtMs) sslPendingRenewal = null;
-  }
-
   // Fetch data with days parameter
   let latestRequest = 0;
-  async function fetchData(tag: string, days: number, endOfDay: number, tz: string) {
+  async function fetchData(days: number) {
     const request = ++latestRequest;
-    const startedAtMs = Date.now();
     loading = true;
     error = null;
 
     try {
-      const data = await requestMonitorBar(tag, days, endOfDay, tz);
-      if (request === latestRequest) applyOverviewData(data, startedAtMs);
+      const data = await requestMonitorBar(monitorTag, days, endOfDayTodayAtTz, $selectedTimezone);
+      if (request === latestRequest) overviewData = data;
     } catch (e) {
       console.error("Failed to fetch monitor data:", e);
       if (request === latestRequest) error = e instanceof Error ? e.message : "Failed to load data";
     } finally {
       if (request === latestRequest) loading = false;
-    }
-  }
-
-  // Runs only when idle and does not increment latestRequest. sslSettledTick holds the next
-  // attempt until a later clock tick while the renewal is still pending.
-  async function refreshSslMetadata() {
-    clearMonitorBarCacheForTag(monitorTag);
-    const tz = $selectedTimezone;
-    const days = dayOptions[selectedDayIndex]?.days ?? maxDays;
-    const request = latestRequest;
-    const startedAtMs = Date.now();
-    try {
-      const next = await requestMonitorBar(monitorTag, days, getEndOfDayAtTz(tz), tz);
-      if (request === latestRequest) {
-        error = null;
-        applyOverviewData(next, startedAtMs);
-      }
-    } catch (e) {
-      console.error("Failed to refresh SSL monitor data:", e);
-    } finally {
-      sslSettledTick = sslNowMs;
-      sslRefreshing = false;
     }
   }
 
@@ -172,44 +131,27 @@
       selectedDayIndex = index;
       // Evict cache so the new range fetches fresh data
       clearMonitorBarCache();
-      const tz = $selectedTimezone;
-      fetchData(monitorTag, dayOptions[index].days, getEndOfDayAtTz(tz), tz);
+      fetchData(dayOptions[index].days);
     }
   }
 
-  // Fetch on mount and re-fetch when monitorTag or timezone changes
-  let previousTag: string | null = null;
-  $effect(() => {
-    const tag = monitorTag;
-    const tz = $selectedTimezone;
-
-    untrack(() => {
-      const tagChanged = previousTag !== null && previousTag !== tag;
-      previousTag = tag;
-      // Evict this monitor's session cache so navigation or timezone switches reflect same-day renewals
-      clearMonitorBarCacheForTag(tag);
-      if (tagChanged) {
-        selectedDayIndex = 0;
-        overviewData = null;
-        sslFetchedValidExpiry = null;
-        sslPendingRenewal = null;
-        sslSettledTick = null;
-      }
-      const days = dayOptions[selectedDayIndex]?.days ?? maxDays;
-      fetchData(tag, days, getEndOfDayAtTz(tz), tz);
-    });
+  onMount(() => {
+    fetchData(dayOptions[selectedDayIndex].days);
   });
 
+  // Re-fetch when timezone changes
+  let initialLoad = true;
   $effect(() => {
-    if (loading || !isSslMonitor || sslRefreshing || sslSettledTick === sslNowMs) return;
-    const justExpired =
-      sslExpiresAt !== null && sslFetchedValidExpiry === sslExpiresAt && sslNowMs >= sslExpiresAt ? sslExpiresAt : null;
-    const targetExpiry = sslPendingRenewal ?? justExpired;
-    if (targetExpiry === null) return;
-    sslPendingRenewal = targetExpiry;
-    sslRefreshing = true;
+    // Track only the timezone - this is the dependency we care about
+    const tz = $selectedTimezone;
+
+    // Use untrack to avoid tracking loading/data state changes
     untrack(() => {
-      void refreshSslMetadata();
+      if (initialLoad) {
+        initialLoad = false;
+        return;
+      }
+      fetchData(dayOptions[selectedDayIndex].days);
     });
   });
 </script>
@@ -218,10 +160,9 @@
   <Card.Header class="pb-2">
     <div class="flex items-center justify-between">
       <div>
-        <Card.Title class="text-base font-medium">{dayOptions[selectedDayIndex]?.text ?? dayOptions[0].text}</Card.Title
-        >
+        <Card.Title class="text-base font-medium">{dayOptions[selectedDayIndex].text}</Card.Title>
         <Card.Description class="text-xs">
-          {isSslMonitor ? $t("Status history") : $t("Status history and latency trend")}
+          {display ? $t("Status history and trend") : $t("Status history and latency trend")}
         </Card.Description>
       </div>
       {#if !loading && overviewData}
@@ -229,7 +170,7 @@
           <DropdownMenu.Trigger class="cursor-pointer">
             {#snippet child({ props })}
               <Button {...props} variant="outline" class="rounded-btn cursor-pointer gap-1 text-xs" size="sm">
-                {dayOptions[selectedDayIndex]?.text ?? dayOptions[0].text}
+                {dayOptions[selectedDayIndex].text}
                 <ChevronDown class="size-4" />
               </Button>
             {/snippet}
@@ -273,41 +214,16 @@
       </div>
     {:else if overviewData}
       <!-- Stats Summary -->
-      <div class="flex items-start justify-between gap-4">
+      <div class="flex gap-4">
         <div class="flex flex-1 flex-col items-start gap-1">
-          {#if isSslMonitor && sslSecurity}
-            <p class="text-2xl font-semibold {SslSecurityTextClass(sslSecurity)}">
-              {$t(SslSecurityLabelKey(sslSecurity))}
-            </p>
-            <p class="text-muted-foreground text-sm font-medium">
-              {$t("Time Remaining")}: {sslRemaining || "—"}
-            </p>
-            {#if sslExpiresAt}
-              <p class="text-muted-foreground text-xs">
-                {$t("Expires At")}: {$formatDate(sslExpiresAt, "MMMM d, yyyy HH:mm:ss")}
-              </p>
-            {/if}
-            {#if sslIssuer}
-              <p class="text-muted-foreground text-xs">
-                {$t("Issued By")}: {sslIssuer}
-              </p>
-            {/if}
-          {:else}
-            <p class="text-2xl font-semibold">{displayUptime}%</p>
-            <p class="text-muted-foreground text-sm font-medium">{$t("Uptime")}</p>
-          {/if}
+          <p class="text-2xl font-semibold">{displayUptime}%</p>
+          <p class="text-muted-foreground text-sm font-medium">{$t("Uptime")}</p>
         </div>
-        {#if isSslMonitor && sslSecurity}
-          <div class="flex flex-col items-end gap-1 text-right">
-            <p class="text-2xl font-semibold">{displayUptime}%</p>
-            <p class="text-muted-foreground text-sm font-medium">{$t("Uptime")}</p>
-          </div>
-        {/if}
       </div>
 
       <!-- Status Bar Calendar -->
       <div class="flex flex-col gap-1">
-        <StatusBarCalendar data={displayData} {monitorTag} barHeight={40} radius={8} />
+        <StatusBarCalendar data={displayData} {display} {monitorTag} barHeight={40} radius={8} />
 
         <!-- Date labels -->
         <div class="flex justify-between">
@@ -324,10 +240,16 @@
         </div>
       </div>
       <!-- Add group GroupMonitorPopover here -->
-      {#if groupTags.length > 0}
+      {#if groupTags.length + groupHiddenCount > 0}
         <div class="flex justify-center">
-          <GroupMonitorPopover tags={groupTags} days={selectedDays} {endOfDayTodayAtTz} display={groupMemberDisplay}>
-            {$t("Included Monitors (%count)", { count: String(groupTags.length) })}
+          <GroupMonitorPopover
+            tags={groupTags}
+            hiddenCount={groupHiddenCount}
+            days={selectedDays}
+            {endOfDayTodayAtTz}
+            display={groupMemberDisplay}
+          >
+            {$t("Included Monitors (%count)", { count: String(groupTags.length + groupHiddenCount) })}
             {#if groupMemberDisplay !== "INLINE"}
               <ArrowUp class="size-3" />
             {/if}
@@ -336,53 +258,59 @@
       {/if}
 
       <!-- Latency Chart -->
-      {#if !isSslMonitor}
-        <div class="pt-2">
-          <p class="text-muted-foreground mb-2 text-sm font-medium">
-            {$t("Latency Trend")}
-            <Popover.Root>
-              <Popover.Trigger class="text-foreground cursor-pointer underline">{latencyChartLabel}</Popover.Trigger>
-              <Popover.Content class="flex w-fit flex-col gap-2">
-                <p class="text-muted-foreground text-xs font-medium">
-                  {$t("Select latency metric to display")}
-                </p>
-                <ToggleGroup.Root
-                  type="single"
-                  spacing={2}
-                  size="sm"
-                  value={latencyMetric}
-                  onValueChange={(v) => {
-                    if (v) latencyMetric = v;
-                  }}
-                  class="flex justify-between"
-                >
-                  <ToggleGroup.Item value="average" aria-label="Average latency">{$t("Avg Latency")}</ToggleGroup.Item>
-                  <ToggleGroup.Item value="maximum" aria-label="Maximum latency">{$t("Max Latency")}</ToggleGroup.Item>
-                  <ToggleGroup.Item value="minimum" aria-label="Minimum latency">{$t("Min Latency")}</ToggleGroup.Item>
-                </ToggleGroup.Root>
-              </Popover.Content>
-            </Popover.Root>
-          </p>
+      <div class="pt-2">
+        <p class="text-muted-foreground mb-2 text-sm font-medium wrap-anywhere">
+          <!-- With a value display, the link alone names the value -->
+          {display ? "" : $t("Latency Trend")}
+          <Popover.Root>
+            <Popover.Trigger class="text-foreground cursor-pointer underline">{latencyChartLabel}</Popover.Trigger>
+            <Popover.Content class="flex w-fit flex-col gap-2">
+              <p class="text-muted-foreground text-xs font-medium">
+                {display ? $t("Select the value to display") : $t("Select latency metric to display")}
+              </p>
+              <ToggleGroup.Root
+                type="single"
+                spacing={2}
+                size="sm"
+                value={latencyMetric}
+                onValueChange={(v) => {
+                  if (v) latencyMetric = v;
+                }}
+                orientation={display ? "vertical" : "horizontal"}
+                class={display ? "flex flex-col items-start" : "flex justify-between"}
+              >
+                <ToggleGroup.Item value="average" aria-label={display ? metricLabels.average : "Average latency"}>
+                  {metricLabels.average}
+                </ToggleGroup.Item>
+                <ToggleGroup.Item value="maximum" aria-label={display ? metricLabels.maximum : "Maximum latency"}>
+                  {metricLabels.maximum}
+                </ToggleGroup.Item>
+                <ToggleGroup.Item value="minimum" aria-label={display ? metricLabels.minimum : "Minimum latency"}>
+                  {metricLabels.minimum}
+                </ToggleGroup.Item>
+              </ToggleGroup.Root>
+            </Popover.Content>
+          </Popover.Root>
+        </p>
 
-          <!-- Latency Stats -->
-          <div class="mb-3 flex justify-between gap-4">
-            <div class="flex flex-col items-start gap-1">
-              <p class="text-lg font-semibold">{displayMinLatency}</p>
-              <p class="text-muted-foreground text-xs">{$t("Minimum Latency")}</p>
-            </div>
-            <div class="flex flex-col items-center gap-1">
-              <p class="text-lg font-semibold">{displayAvgLatency}</p>
-              <p class="text-muted-foreground text-xs">{$t("Average Latency")}</p>
-            </div>
-            <div class="flex flex-col items-end gap-1">
-              <p class="text-lg font-semibold">{displayMaxLatency}</p>
-              <p class="text-muted-foreground text-xs">{$t("Maximum Latency")}</p>
-            </div>
+        <!-- Latency Stats -->
+        <div class="mb-3 flex justify-between gap-4 wrap-anywhere">
+          <div class="flex flex-col items-start gap-1">
+            <p class="text-lg font-semibold">{displayMinLatency}</p>
+            <p class="text-muted-foreground text-xs">{display ? metricLabels.minimum : $t("Minimum Latency")}</p>
           </div>
-
-          <LatencyTrendChart data={latencyChartData} label={latencyChartLabel} height={128} />
+          <div class="flex flex-col items-center gap-1">
+            <p class="text-lg font-semibold">{displayAvgLatency}</p>
+            <p class="text-muted-foreground text-xs">{display ? metricLabels.average : $t("Average Latency")}</p>
+          </div>
+          <div class="flex flex-col items-end gap-1">
+            <p class="text-lg font-semibold">{displayMaxLatency}</p>
+            <p class="text-muted-foreground text-xs">{display ? metricLabels.maximum : $t("Maximum Latency")}</p>
+          </div>
         </div>
-      {/if}
+
+        <LatencyTrendChart data={latencyChartData} {display} label={latencyChartLabel} height={128} />
+      </div>
     {/if}
   </Card.Content>
 </Card.Root>

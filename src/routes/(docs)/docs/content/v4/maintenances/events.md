@@ -340,6 +340,8 @@ When: Immediately when an admin cancels the event
 
 Completed and Cancelled notifications share the same "ended" notification setting.
 
+These are the default English texts. Subscriber emails for these events and for [updates](#event-updates) use the `maintenance_update` template in **Manage → Templates**: write your own subject and body, in any language and per event, with the variables listed in [Email Templates](/docs/v4/guides/email-templates#maintenance-update-variables). Start and end times are shown in the timezone of the [maintenance notification settings](/docs/v4/setup/site-configuration#maintenance-timezone), `UTC` by default.
+
 ### Notification Channels {#notification-channels}
 
 Notifications are sent based on your subscription configuration:
@@ -350,6 +352,38 @@ Notifications are sent based on your subscription configuration:
 - Discord (if configured)
 
 Only users subscribed to maintenance updates receive notifications.
+
+## Event Updates {#event-updates}
+
+Post an update to tell visitors how the work goes, for example when it takes longer than planned. An update belongs to one event. It holds Markdown text and the time of posting, and you can post one on an event in any status.
+
+On the maintenance edit page, in the **Maintenance Events** section:
+
+- **Add:** Click **Add Update** on the event, write the message, and click **Add Update**
+- **Edit:** Click the pencil icon on the update. The time of posting stays the same
+- **Delete:** Click the trash icon on the update and confirm
+
+The API does the same at `/api/v4/maintenances/{maintenance_id}/events/{event_id}/updates`.
+
+**Where updates show, newest first:**
+
+- The maintenance page `/maintenances/{event_id}`
+- The maintenance cards on status pages, monitor pages, and events pages
+- The [RSS feed](/docs/v4/rss-feed), with the latest update only
+
+The live events embed shows only the number of updates.
+
+**Email:** Each new update sends an email to the [maintenance subscribers](/docs/v4/subscriptions#maintenance-notifications). No setting stops it. An edit or a deletion sends nothing, and neither does an update on an inactive maintenance. The email uses the `maintenance_update` template with the `{{#is_maintenance_update}}` flag and the update text in `maintenance_update_text`, see [Email Templates](/docs/v4/guides/email-templates#maintenance-update-variables).
+
+> [!IMPORTANT]
+> An update does not change the end time of the event. The event still completes at its planned end.
+
+To give the event more time:
+
+- **One-time maintenance:** Change **Duration** on the maintenance edit page before the event ends. The event keeps its updates
+- **One event of a recurring maintenance:** Use `PATCH /api/v4/maintenances/{maintenance_id}/events/{event_id}` with both `start_date_time` and `end_date_time`
+
+A schedule change on a recurring maintenance deletes the events that have not started, together with their updates. This is also true when the maintenance becomes one-time, but an event at the new start time stays and keeps its updates.
 
 ## Viewing Events {#viewing-events}
 
@@ -441,7 +475,7 @@ Events can be permanently deleted:
 
 1. Click trash icon on event
 2. Confirm deletion
-3. Event removed from database
+3. Event and its updates removed from database
 
 **Warning:** Deletion is permanent and cannot be undone.
 
@@ -461,7 +495,12 @@ Individual event times cannot be edited from the dashboard. To change event timi
 2. Update start time, RRULE, timezone, or duration
 3. Save maintenance
 
-**Result:**
+**Result for a one-time maintenance:**
+
+- The open event (SCHEDULED, READY, or ONGOING) moves to the new schedule and keeps its page address
+- COMPLETED/CANCELLED events preserved
+
+**Result for a recurring maintenance:**
 
 - SCHEDULED and READY events that have not started are deleted
 - New events generated with updated settings

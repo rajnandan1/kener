@@ -13,6 +13,11 @@ export async function setCache<T>(key: string, value: T | null | undefined, ttlS
   await redis.set(getCacheKey(key), payload, "EX", ttl);
 }
 
+// Writes only when the key has no entry (SET NX), so it never replaces one or changes its time limit.
+export async function addCache<T>(key: string, value: T, ttlSeconds: number): Promise<void> {
+  await redisIOConnection().set(getCacheKey(key), JSON.stringify(value), "EX", ttlSeconds, "NX");
+}
+
 export async function deleteCache(key: string): Promise<void> {
   const redis = redisIOConnection();
   await redis.del(getCacheKey(key));

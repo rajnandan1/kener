@@ -16,7 +16,8 @@
   import MaintenanceItem from "$lib/components/MaintenanceItem.svelte";
   import MinuteGrid from "$lib/components/MinuteGrid.svelte";
   import clientResolver from "$lib/client/resolver.js";
-  import { ParseLatency } from "$lib/clientTools";
+  import { FormatMonitorValue, IsReading, ParseLatency, ValueDomain } from "$lib/clientTools";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
 
   import * as Chart from "$lib/components/ui/chart/index.js";
   import type { IncidentForMonitorListWithComments, MaintenanceEventsMonitorList } from "$lib/server/types/db";
@@ -47,9 +48,13 @@
       end: number;
       status: string;
     } | null;
+    display?: MonitorValueDisplay | null;
   }
 
-  let { open = $bindable(), monitorTag, selectedDay }: Props = $props();
+  let { open = $bindable(), monitorTag, selectedDay, display = null }: Props = $props();
+
+  // With a value display, the value's name replaces "latency" in the texts below
+  let seriesName = $derived(display ? (display.label ?? $t("Value")) : $t("Latency"));
 
   let loading = $state(false);
   let latencyLoading = $state(false);
@@ -62,18 +67,18 @@
   let dayIncidentsData = $state<IncidentForMonitorListWithComments[]>([]);
   let dayMaintenancesData = $state<MaintenanceEventsMonitorList[]>([]);
   // Chart config for latency
-  const chartConfig = {
+  let chartConfig = $derived({
     latency: {
-      label: "Latency",
+      label: display ? seriesName : "Latency",
       color: "var(--chart-1)"
     }
-  } satisfies Chart.ChartConfig;
+  } satisfies Chart.ChartConfig);
 
   // Transform latency data for chart
   let chartData = $derived.by(() => {
     if (!dayLatencyData?.minutes) return [];
     return dayLatencyData.minutes
-      .filter((d) => d.latency > 0)
+      .filter((d) => IsReading(d.latency, display))
       .map((d) => ({
         date: new Date(d.timestamp * 1000),
         latency: d.latency
@@ -229,7 +234,7 @@
           >{$t("Status")}</Tabs.Trigger
         >
         <Tabs.Trigger value="latency" class="shrink-0 rounded-3xl px-2 py-1.5 text-xs sm:px-3 sm:py-2 sm:text-sm"
-          >{$t("Latency")}</Tabs.Trigger
+          >{seriesName}</Tabs.Trigger
         >
         <Tabs.Trigger value="incidents" class="shrink-0 rounded-3xl px-2 py-1.5 text-xs sm:px-3 sm:py-2 sm:text-sm"
           >{$t("Incidents")}</Tabs.Trigger
@@ -275,7 +280,7 @@
           <div class="space-y-4">
             <!-- Average latency -->
             <div class="text-foreground mb-2 flex items-center justify-between text-sm font-medium">
-              <p>{$t("Latency Over Time")}</p>
+              <p class="min-w-0 wrap-anywhere">{display ? seriesName : $t("Latency Over Time")}</p>
               <div class="flex items-center gap-1">
                 <Tooltip.Root>
                   <Tooltip.Trigger class="flex items-center gap-1">
@@ -283,7 +288,7 @@
                     {dayLatencyData.avgLatency}
                   </Tooltip.Trigger>
                   <Tooltip.Content>
-                    <p>{$t("Average Latency")}</p>
+                    <p>{display ? `${seriesName} (${$t("Average")})` : $t("Average Latency")}</p>
                   </Tooltip.Content>
                 </Tooltip.Root>
               </div>
@@ -296,14 +301,14 @@
                 x="date"
                 xScale={scaleTime()}
                 y="latency"
-                yDomain={[0, null]}
+                yDomain={ValueDomain(chartData.map((d) => d.latency))}
                 yNice
                 axis="x"
                 grid={false}
                 series={[
                   {
                     key: "latency",
-                    label: $t("Latency"),
+                    label: seriesName,
                     color: "var(--color-latency)"
                   }
                 ]}
@@ -346,7 +351,9 @@
                           </span>
                           <div class="flex items-center gap-2">
                             <span class="text-foreground font-mono font-medium tabular-nums">
-                              {ParseLatency(Math.round(Number(value)))}
+                              {display?.unit !== undefined
+                                ? FormatMonitorValue(Number(value), display)
+                                : ParseLatency(Math.round(Number(value)))}
                             </span>
                           </div>
                         </div>
@@ -359,11 +366,15 @@
           </div>
         {:else if dayLatencyData && chartData.length === 0}
           <div class="py-8 text-center">
-            <p class="text-muted-foreground">{$t("No latency data available for this day")}</p>
+            <p class="text-muted-foreground">
+              {display ? $t("No data available for this day") : $t("No latency data available for this day")}
+            </p>
           </div>
         {:else}
           <div class="py-8 text-center">
-            <p class="text-muted-foreground">{$t("Failed to load latency data")}</p>
+            <p class="text-muted-foreground">
+              {display ? $t("Failed to load data") : $t("Failed to load latency data")}
+            </p>
           </div>
         {/if}
       </Tabs.Content>
@@ -410,7 +421,7 @@
           <div class="scrollbar-hidden flex max-h-100 flex-col gap-4 space-y-4 overflow-y-auto">
             {#each dayMaintenancesData as maintenance (maintenance.id)}
               <div class="border-b pb-5 last:border-b-0">
-                <MaintenanceItem {maintenance} hideMonitors={true} />
+                <MaintenanceItem {maintenance} hideMonitors={true} showSummary={false} />
               </div>
             {/each}
           </div>

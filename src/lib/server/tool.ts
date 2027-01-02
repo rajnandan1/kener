@@ -2,7 +2,8 @@ import { AllRecordTypes, ValidateIpAddress, IsValidNameServer } from "../clientT
 import knexOb from "../../../knexfile.js";
 import crypto from "crypto";
 import GC from "../global-constants.js";
-import { ParseLatency } from "$lib/clientTools.js";
+import { FormatMonitorValue, IsReading } from "$lib/clientTools.js";
+import type { MonitorValueDisplay } from "./types/db.js";
 import dotenv from "dotenv";
 import type { TimestampStatusCount, UptimeCalculatorResult } from "./db/dbimpl.js";
 dotenv.config();
@@ -151,11 +152,6 @@ const ParseUptime = function (up: number, all: number): string {
   return String(parseFloat(((up / all) * 100).toFixed(4)));
 };
 
-//unparse percentage string to float
-const UnparsePercentage = function (str: string): number {
-  if (str === "-") return NaN;
-  return parseFloat(str);
-};
 const ParsePercentage = function (n: number): string {
   if (isNaN(n)) return "-";
   if (n == 0) {
@@ -189,6 +185,11 @@ function ReplaceAllOccurrences(originalString: string, searchString: string, rep
 const SECRET_ENV_PREFIX = "KENER_VAR_";
 const warnedSecretNames = new Set<string>();
 
+/** The one environment variable that `$NAME` reads. */
+function SecretEnvName(name: string): string {
+  return name.startsWith(SECRET_ENV_PREFIX) ? name : SECRET_ENV_PREFIX + name;
+}
+
 /**
  * Resolves each `$NAME` in `str` from the environment variable `KENER_VAR_NAME`, or from `NAME` when it already starts
  * with `KENER_VAR_`. No other variable is read, so a stored value cannot pull out `KENER_SECRET_KEY` or any host secret.
@@ -196,7 +197,7 @@ const warnedSecretNames = new Set<string>();
 function GetRequiredSecrets(str: string): Array<{ find: string; replace: string | undefined }> {
   const names = new Set(GetWordsStartingWithDollar(str).map((word) => word.slice(1)));
   return [...names].flatMap((name) => {
-    const envName = name.startsWith(SECRET_ENV_PREFIX) ? name : SECRET_ENV_PREFIX + name;
+    const envName = SecretEnvName(name);
     const value = process.env[envName];
     if (value !== undefined) return [{ find: `$${name}`, replace: value }];
     if (process.env[name] !== undefined && name !== envName && !warnedSecretNames.has(name)) {
@@ -225,8 +226,9 @@ function ApplySecretsToHeaders(
   if (!Array.isArray(headers)) return out;
   for (const header of headers) {
     if (!header || !header.key) continue;
-    let key = header.key;
-    let value = header.value ?? "";
+    // A stored header can hold a number, which has no `replace`
+    let key = String(header.key);
+    let value = String(header.value ?? "");
     for (const secret of secrets) {
       if (secret.replace === undefined) continue;
       key = ReplaceAllOccurrences(key, secret.find, secret.replace);
@@ -318,31 +320,6 @@ function MaskString(str: string): string {
 function IsMaskedString(str: string): boolean {
   return /^\*+.{0,4}$/.test(str);
 }
-const MASKED_SECRET = "********";
-
-type StoredHeader = { key?: unknown; value?: unknown } | null | undefined;
-
-/**
- * Pairs sent headers with stored headers one to one, in order: exact names first, then names that differ only in case.
- * `result[i]` is the stored header for `sent[i]`, or undefined. No stored header is paired twice.
- */
-function MatchStoredHeaders(sent: StoredHeader[], stored: StoredHeader[]): StoredHeader[] {
-  const name = (h: StoredHeader) => (typeof h?.key === "string" ? h.key : undefined);
-  const matches: StoredHeader[] = [];
-  const used = new Set<number>();
-  for (const fold of [(s: string) => s, (s: string) => s.toLowerCase()]) {
-    sent.forEach((header, i) => {
-      const key = name(header);
-      if (matches[i] || key === undefined) return;
-      const j = stored.findIndex((h, k) => !used.has(k) && name(h) !== undefined && fold(name(h)!) === fold(key));
-      if (j === -1) return;
-      used.add(j);
-      matches[i] = stored[j];
-    });
-  }
-  return matches;
-}
-
 function GetDbType() {
   //sqlite, postgresql, mysql
   return knexOb.databaseType;
@@ -508,40 +485,12 @@ function SafeEvaluateExpression(expression: string): number {
   return result;
 }
 
-function UptimeCalculator(
-  data: TimestampStatusCount[],
+// The two numbers behind an uptime: the formulas (custom or default) applied to the status counts.
+function EvaluateUptimeFormulas(
+  { up, degraded, down, maintenance }: { up: number; degraded: number; down: number; maintenance: number },
   numeratorStr?: string,
   denominatorStr?: string,
-): UptimeCalculatorResult {
-  let up = 0;
-  let degraded = 0;
-  let down = 0;
-  let maintenance = 0;
-  let latencySum = 0;
-  let latencyCount = 0;
-  let maxLatency = -Infinity;
-  let minLatency = Infinity;
-
-  for (let i = 0; i < data.length; i++) {
-    const element = data[i];
-    up += element.countOfUp;
-    degraded += element.countOfDegraded;
-    down += element.countOfDown;
-    maintenance += element.countOfMaintenance;
-
-    if (element.avgLatency > 0) {
-      latencySum += element.avgLatency * element.latencyCount;
-      latencyCount += element.latencyCount;
-    }
-
-    if (!!element.maxLatency && element.maxLatency > maxLatency) {
-      maxLatency = element.maxLatency;
-    }
-    if (!!element.minLatency && element.minLatency < minLatency) {
-      minLatency = element.minLatency;
-    }
-  }
-
+): [numerator: number, denominator: number] {
   // Default formulas
   const defaultNumeratorStr = GC.defaultNumeratorStr;
   const defaultDenominatorStr = GC.defaultDenominatorStr;
@@ -563,13 +512,56 @@ function UptimeCalculator(
   const numeratorExpr = replaceVariables(numFormula);
   const denominatorExpr = replaceVariables(denFormula);
 
-  const numerator = SafeEvaluateExpression(numeratorExpr);
-  const denominator = SafeEvaluateExpression(denominatorExpr);
+  return [SafeEvaluateExpression(numeratorExpr), SafeEvaluateExpression(denominatorExpr)];
+}
+
+function UptimeCalculator(
+  data: TimestampStatusCount[],
+  numeratorStr?: string,
+  denominatorStr?: string,
+  display?: MonitorValueDisplay | null,
+): UptimeCalculatorResult {
+  let up = 0;
+  let degraded = 0;
+  let down = 0;
+  let maintenance = 0;
+  let latencySum = 0;
+  let latencyCount = 0;
+  let maxLatency = -Infinity;
+  let minLatency = Infinity;
+
+  for (let i = 0; i < data.length; i++) {
+    const element = data[i];
+    up += element.countOfUp;
+    degraded += element.countOfDegraded;
+    down += element.countOfDown;
+    maintenance += element.countOfMaintenance;
+
+    // latencyCount is the number of readings: without one, the three values are placeholders.
+    if (element.latencyCount > 0) {
+      if (IsReading(element.avgLatency, display)) {
+        latencySum += element.avgLatency * element.latencyCount;
+        latencyCount += element.latencyCount;
+      }
+      if (IsReading(element.maxLatency, display) && element.maxLatency > maxLatency) {
+        maxLatency = element.maxLatency;
+      }
+      if (IsReading(element.minLatency, display) && element.minLatency < minLatency) {
+        minLatency = element.minLatency;
+      }
+    }
+  }
+
+  const [numerator, denominator] = EvaluateUptimeFormulas(
+    { up, degraded, down, maintenance },
+    numeratorStr,
+    denominatorStr,
+  );
   return {
     uptime: ParseUptime(numerator, denominator),
-    avgLatency: latencyCount > 0 ? ParseLatency(latencySum / latencyCount) : "",
-    maxLatency: latencyCount > 0 && maxLatency !== -Infinity ? ParseLatency(maxLatency) : "",
-    minLatency: latencyCount > 0 && minLatency !== Infinity ? ParseLatency(minLatency) : "",
+    avgLatency: latencyCount > 0 ? FormatMonitorValue(latencySum / latencyCount, display) : "",
+    maxLatency: latencyCount > 0 && maxLatency !== -Infinity ? FormatMonitorValue(maxLatency, display) : "",
+    minLatency: latencyCount > 0 && minLatency !== Infinity ? FormatMonitorValue(minLatency, display) : "",
   };
 }
 
@@ -592,10 +584,21 @@ function parseDbTimestamp(value: Date | string | number): Date {
   return new Date(value);
 }
 
+// Ids in URLs are PostgreSQL `integer` columns; a larger id makes the query fail.
+const MAX_ID = 2147483647;
+
+/** The id in a URL parameter, or undefined when it is not a whole number up to MAX_ID. */
+function parseId(value: string): number | undefined {
+  const id = /^\d+$/.test(value) ? Number(value) : NaN;
+  return id <= MAX_ID ? id : undefined;
+}
+
 export {
+  parseId,
   parseDbTimestamp,
   IsValidURL,
   UptimeCalculator,
+  EvaluateUptimeFormulas,
   IsValidHTTPMethod,
   GetMinuteStartTimestampUTC,
   GetNowTimestampUTC,
@@ -617,21 +620,19 @@ export {
   IsValidNameServer,
   ReplaceAllOccurrences,
   GetRequiredSecrets,
+  SecretEnvName,
   ValidateMonitorAlerts,
   GenerateRandomColor,
   BeginningOfMinute,
   Wait,
   MaskString,
   IsMaskedString,
-  MASKED_SECRET,
-  MatchStoredHeaders,
   GetDbType,
   HashString,
   ValidateEmail,
   ValidateURL,
   GenerateRandomNumber,
   IsValidUptimeFormula,
-  UnparsePercentage,
   GetNowTimestampUTCInMs,
   GenerateRandomHexString,
 };

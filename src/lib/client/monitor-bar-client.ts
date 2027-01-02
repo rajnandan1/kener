@@ -1,6 +1,7 @@
 import { browser } from "$app/environment";
 import { resolve } from "$app/paths";
 import clientResolver from "$lib/client/resolver.js";
+import { OwnValue } from "$lib/clientTools";
 import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
 
 interface MonitorBarsResponse {
@@ -28,13 +29,17 @@ const makeBatchKey = (days: number, endOfDayTodayAtTz: number, timezone: string)
   `${days}:${endOfDayTodayAtTz}:${timezone}`;
 const makeCacheKey = (tag: string, batchKey: string): string => `${tag}:${batchKey}`;
 
-const flushBatch = async (key: string, days: number, endOfDayTodayAtTz: number, timezone: string): Promise<void> => {
-  const batch = pendingBatches.get(key);
-  if (!batch) return;
+/** The server rejects requests with more than this many tags */
+const MAX_TAGS_PER_REQUEST = 100;
 
-  pendingBatches.delete(key);
-  const tags = Array.from(batch.tags);
-
+const flushChunk = async (
+  batch: BatchState,
+  key: string,
+  tags: string[],
+  days: number,
+  endOfDayTodayAtTz: number,
+  timezone: string,
+): Promise<void> => {
   try {
     const query = `?tags=${encodeURIComponent(tags.join(","))}&endOfDayTodayAtTz=${endOfDayTodayAtTz}&days=${days}&timezone=${encodeURIComponent(timezone)}`;
     const response = await fetch(clientResolver(resolve, "/dashboard-apis/monitor-bars") + query);
@@ -47,7 +52,7 @@ const flushBatch = async (key: string, days: number, endOfDayTodayAtTz: number, 
 
     for (const tag of tags) {
       const waiters = batch.waitersByTag.get(tag) || [];
-      const item = payload.data[tag];
+      const item = OwnValue(payload.data, tag);
       if (item) {
         cache.set(makeCacheKey(tag, key), item);
         waiters.forEach((w) => w.resolve(item));
@@ -57,10 +62,26 @@ const flushBatch = async (key: string, days: number, endOfDayTodayAtTz: number, 
       }
     }
   } catch (err) {
-    for (const waiters of batch.waitersByTag.values()) {
+    for (const tag of tags) {
+      const waiters = batch.waitersByTag.get(tag) || [];
       waiters.forEach((w) => w.reject(err));
     }
   }
+};
+
+const flushBatch = async (key: string, days: number, endOfDayTodayAtTz: number, timezone: string): Promise<void> => {
+  const batch = pendingBatches.get(key);
+  if (!batch) return;
+
+  pendingBatches.delete(key);
+  const tags = Array.from(batch.tags);
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < tags.length; i += MAX_TAGS_PER_REQUEST) {
+    chunks.push(tags.slice(i, i + MAX_TAGS_PER_REQUEST));
+  }
+
+  await Promise.all(chunks.map((chunk) => flushChunk(batch, key, chunk, days, endOfDayTodayAtTz, timezone)));
 };
 
 export const requestMonitorBar = (

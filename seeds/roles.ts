@@ -9,7 +9,7 @@ import { permissions } from "../src/lib/allPerms.ts";
  * Permission mapping derived from src/routes/(manage)/manage/api/+server.ts:
  *
  * admin  → all permissions
- * editor → all except api_keys.delete (AdminCan-only)
+ * editor → all except api_keys.delete and advanced.write
  * member → all .read permissions only
  */
 
@@ -24,7 +24,7 @@ const readPermissionIds = allPermissionIds.filter((id) => id.endsWith(".read"));
 
 const rolePermissions: Record<string, string[]> = {
   admin: allPermissionIds,
-  editor: allPermissionIds.filter((id) => id !== "api_keys.delete"),
+  editor: allPermissionIds.filter((id) => id !== "api_keys.delete" && id !== "advanced.write"),
   member: readPermissionIds,
 };
 

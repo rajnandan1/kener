@@ -1,11 +1,25 @@
 import { GetRequiredSecrets, ReplaceAllOccurrences } from "../tool.js";
 import Mustache from "mustache";
-import striptags from "striptags";
+import { load } from "cheerio/slim";
 import { Resend, type CreateEmailOptions } from "resend";
 import type { SMTPConfiguration } from "./types.js";
 import getSMTPTransport from "./smtps.js";
 import { GetSMTPFromENV } from "../controllers/commonController.js";
 import { IsEmailSetup, IsResendSetup } from "../controllers/emailController.js";
+import mdToHTML from "../../marked.js";
+
+const markdownVariables = ["update_text", "maintenance_description", "maintenance_update_text"];
+
+function htmlToText(html: string): string {
+  const $ = load(html);
+  $("title, style, script").remove();
+  $("br, p, div, li, td, th, h1, h2, h3, h4, h5, h6, pre, blockquote").before("\n").after("\n");
+  const lines = $.root().text().split("\n");
+  return lines
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .join("\n");
+}
 
 export default async function send(
   emailBody: string,
@@ -30,9 +44,19 @@ export default async function send(
     }
   }
 
-  const subject = Mustache.render(emailSubject, variables);
-  const htmlBody = Mustache.render(emailBody, variables);
-  const textBody = emailTextBody ? Mustache.render(emailTextBody, variables) : striptags(htmlBody);
+  // The subject and the text part are not HTML: escaping would break their links and quotes.
+  const renderText = (template: string) => Mustache.render(template, variables, {}, { escape: String });
+  // update_text is Markdown. The HTML part needs it as HTML, and the text part is readable as it is.
+  const htmlVariables = { ...variables };
+  for (const name of markdownVariables) {
+    if (variables[name] !== undefined) {
+      htmlVariables[name] = mdToHTML(String(variables[name]));
+    }
+  }
+
+  const subject = renderText(emailSubject);
+  const htmlBody = Mustache.render(emailBody, htmlVariables);
+  const textBody = emailTextBody ? renderText(emailTextBody) : htmlToText(htmlBody);
 
   try {
     let isEmailSetupDone = IsEmailSetup();

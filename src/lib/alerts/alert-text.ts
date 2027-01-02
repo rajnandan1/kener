@@ -35,7 +35,7 @@ export function getAlertText({
       case GC.STATUS:
         return "Alert when monitor status equals this value";
       case GC.LATENCY:
-        return "Alert when latency exceeds this value (in milliseconds)";
+        return "Alert when the value that the check stores exceeds this number: milliseconds for a time, else the unit of the value";
       case GC.UPTIME:
         return "Alert when uptime falls below this percentage";
       default:
@@ -56,7 +56,7 @@ export function getAlertText({
   }
 
   if (alert_for === GC.UPTIME) {
-    return `Alert when uptime falls below ${value}% for ${thresholdValue} checks. Resolve after ${resolveThreshold} check(s) above threshold.`;
+    return `Alert when the uptime of the last ${thresholdValue} check(s) is below ${value}%. Resolve when the uptime of the last ${thresholdValue} and of the last ${resolveThreshold} check(s) is at least ${value}%.`;
   }
 
   return "";

@@ -6,11 +6,7 @@ import { timezone } from "$lib/stores/timezone";
 import MonitorOverview from "./MonitorOverview.svelte";
 
 const { requestMonitorBar } = vi.hoisted(() => ({ requestMonitorBar: vi.fn() }));
-vi.mock("$lib/client/monitor-bar-client", () => ({
-  requestMonitorBar,
-  clearMonitorBarCache: vi.fn(),
-  clearMonitorBarCacheForTag: vi.fn(),
-}));
+vi.mock("$lib/client/monitor-bar-client", () => ({ requestMonitorBar, clearMonitorBarCache: vi.fn() }));
 
 const answer = (uptime: string) => ({ uptime, uptimeData: [] }) as unknown as MonitorBarResponse;
 
@@ -72,31 +68,42 @@ describe("MonitorOverview", () => {
     second.resolve(answer("99"));
     await expect.element(screen.getByText("99%")).toBeInTheDocument();
   });
+});
 
-  it("refetches and clears group data when navigating to an SSL member monitor", async () => {
-    const sslPending = Promise.withResolvers<MonitorBarResponse>();
-    requestMonitorBar.mockResolvedValueOnce(answer("95.5")).mockReturnValueOnce(sslPending.promise);
-
-    const screen = await render(MonitorOverview, { monitorTag: "core-group", monitorType: "GROUP" });
-    await expect.element(screen.getByText("95.5%")).toBeInTheDocument();
-
-    await screen.rerender({ monitorTag: "edge-ssl", monitorType: "SSL" });
-    expect(screen.container.textContent).not.toContain("95.5%");
-    expect(screen.container.textContent).not.toContain("UNKNOWN");
-
-    sslPending.resolve({
-      uptime: "99.98",
+describe("MonitorOverview value display", () => {
+  const data = (display: MonitorBarResponse["display"], value: string) =>
+    ({
+      uptime: "100",
       uptimeData: [],
-      monitorType: "SSL",
-      sslExpiresAt: Date.now() + 30 * 86_400_000,
-      sslTrusted: true,
-      issuerCn: "R11",
-      issuerO: "Let's Encrypt",
-    } as unknown as MonitorBarResponse);
+      avgLatency: value,
+      minLatency: value,
+      maxLatency: value,
+      display,
+    }) as unknown as MonitorBarResponse;
 
-    await expect.element(screen.getByText("SECURED")).toBeInTheDocument();
-    expect(screen.container.textContent).toContain("99.98%");
-    expect(screen.container.textContent).toContain("CN=R11");
-    expect(screen.container.textContent).not.toContain("Latency Trend");
+  beforeEach(() => {
+    requestMonitorBar.mockReset();
+    timezone.init();
+  });
+
+  it("puts the label and unit where the latency texts are", async () => {
+    requestMonitorBar.mockResolvedValue(data({ unit: "°C", label: "Water inlet" }, "17.3 °C"));
+    const screen = await render(MonitorOverview, { monitorTag: "temp" });
+
+    for (const text of ["Water inlet (Minimum)", "Water inlet (Average)", "Water inlet (Maximum)"]) {
+      await expect.element(screen.getByText(text, { exact: true }).first()).toBeInTheDocument();
+    }
+    await expect.element(screen.getByText("17.3 °C").first()).toBeInTheDocument();
+    expect(screen.container.textContent).toContain("Status history and trend");
+    expect(screen.container.textContent?.toLowerCase()).not.toContain("latency");
+  });
+
+  it("keeps the latency texts without a value display", async () => {
+    requestMonitorBar.mockResolvedValue(data(null, "17ms"));
+    const screen = await render(MonitorOverview, { monitorTag: "api" });
+
+    for (const text of ["Status history and latency trend", "Latency Trend", "Average Latency"]) {
+      await expect.element(screen.getByText(text).first()).toBeInTheDocument();
+    }
   });
 });

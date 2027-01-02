@@ -4,13 +4,15 @@
   import { scaleTime } from "d3-scale";
   import * as Chart from "$lib/components/ui/chart/index.js";
   import { t } from "$lib/stores/i18n";
-  import { ParseLatency } from "$lib/clientTools";
+  import { FormatMonitorValue, IsReading, ValueDomain } from "$lib/clientTools";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
   import { formatDate } from "$lib/stores/datetime";
   import { page } from "$app/state";
 
   interface ChartPoint {
     date: Date;
-    value: number;
+    /** null for a day without readings. */
+    value: number | null;
   }
 
   interface Props {
@@ -18,9 +20,10 @@
     label?: string;
     height?: number;
     class?: string;
+    display?: MonitorValueDisplay | null;
   }
 
-  let { data, label = $t("Avg Latency"), height = 128, class: className = "" }: Props = $props();
+  let { data, label = $t("Avg Latency"), height = 128, class: className = "", display = null }: Props = $props();
 
   // Chart config
   let chartConfig = $derived({
@@ -30,8 +33,8 @@
     }
   } satisfies Chart.ChartConfig);
 
-  // Filter out zero values
-  let chartData = $derived(data.filter((d) => d.value > 0));
+  // Leave out the days that have no value to show
+  let chartData = $derived(data.filter((d): d is { date: Date; value: number } => IsReading(d.value, display)));
 </script>
 
 <div class="{className}  ">
@@ -42,7 +45,7 @@
         x="date"
         xScale={scaleTime()}
         y="value"
-        yDomain={[0, null]}
+        yDomain={ValueDomain(chartData.map((d) => d.value))}
         yNice
         axis="x"
         grid={false}
@@ -89,7 +92,7 @@
                   >
                   <div class="flex items-center gap-2">
                     <span class="text-foreground font-mono font-medium tabular-nums">
-                      {ParseLatency(Number(value))}
+                      {FormatMonitorValue(Number(value), display)}
                     </span>
                   </div>
                 </div>
@@ -101,7 +104,9 @@
     </Chart.Container>
   {:else}
     <div class="flex items-center justify-center" style="height: {height}px;">
-      <p class="text-muted-foreground text-sm">{$t("No latency data available for this day")}</p>
+      <p class="text-muted-foreground text-sm">
+        {display ? $t("No data available for this day") : $t("No latency data available for this day")}
+      </p>
     </div>
   {/if}
 </div>

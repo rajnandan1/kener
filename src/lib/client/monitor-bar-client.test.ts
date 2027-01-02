@@ -37,6 +37,29 @@ it("keeps the bars of two timezones apart when their day ends at the same second
   expect(fetchBars).toHaveBeenCalledTimes(2);
 });
 
+it("splits more than 100 queued tags into requests of at most 100", async () => {
+  const tags = Array.from({ length: 101 }, (_, i) => `m${String(i).padStart(3, "0")}`);
+  const bars = await Promise.all(tags.map((tag) => requestMonitorBar(tag, 30, END, "America/New_York")));
+
+  expect(bars.map((bar) => bar.name)).toEqual(tags.map((tag) => `${tag} in America/New_York`));
+  expect(fetchBars).toHaveBeenCalledTimes(2);
+  for (const [url] of fetchBars.mock.calls) {
+    const sent = new URL(url, "http://localhost").searchParams.get("tags")!.split(",");
+    expect(sent.length).toBeLessThanOrEqual(100);
+  }
+});
+
+it("rejects a tag that the response leaves out, even constructor, and asks again", async () => {
+  const leftOut = async () => Response.json({ data: {}, missingTags: ["constructor"] });
+  const fetchNothing = vi.fn(leftOut);
+  vi.stubGlobal("fetch", fetchNothing);
+  const request = () => requestMonitorBar("constructor", 30, END, "America/New_York");
+
+  await expect(request()).rejects.toThrow("Monitor data not found for tag: constructor");
+  await expect(request()).rejects.toThrow("Monitor data not found for tag: constructor");
+  expect(fetchNothing).toHaveBeenCalledTimes(2);
+});
+
 it("asks for all monitors of one timezone in one request", async () => {
   const request = () => Promise.all(["api", "db"].map((tag) => requestMonitorBar(tag, 30, END, "America/New_York")));
 

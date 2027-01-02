@@ -5,16 +5,16 @@ description: Use self-hosted or external font files with Kener via Custom CSS
 
 Kener supports two ways to use custom fonts on your status page:
 
-1. **Font CSS URL** — point to a hosted stylesheet (Google Fonts, Bunny Fonts, etc.)
+1. **Font CSS URL** — use a Google Fonts or Bunny Fonts stylesheet
 2. **Custom CSS** — define `@font-face` rules for self-hosted font files
 
 ## Use a hosted font {#use-a-hosted-font}
 
-If your font is available from a CDN (Google Fonts, Bunny Fonts, etc.):
+Use an HTTPS stylesheet URL on `fonts.googleapis.com` or `fonts.bunny.net`. Existing URLs keep working until you save the font again.
 
 1. Go to **Manage → Customizations**.
 2. In the **Font** card, set **Font CSS URL** to the stylesheet URL — e.g. `https://fonts.bunny.net/css?family=lato:400,700&display=swap`.
-3. Set **Font Family Name** to the font name — e.g. `Lato`.
+3. Set **Font Family Name** to the font name, such as `Lato`. Use only letters, numbers, spaces, underscores, and hyphens.
 4. Click **Save Font**.
 
 ## Use a self-hosted font {#use-a-self-hosted-font}

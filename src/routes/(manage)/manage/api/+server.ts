@@ -1,8 +1,10 @@
 import { json } from "@sveltejs/kit";
+import { siteDataKeys } from "$lib/server/controllers/siteDataKeys.js";
 import Service, { type MonitorWithType } from "$lib/server/services/service.js";
 import { format } from "date-fns";
 import db from "$lib/server/db/db";
 import GC, { isMonitoringStatus } from "$lib/global-constants.js";
+import { ResolveMonitorValueDisplay } from "$lib/clientTools";
 import type { MonitoringStatus } from "$lib/types/status.js";
 import {
   CreateUpdateMonitor,
@@ -34,6 +36,9 @@ import {
   GetLoggedInSession,
   UpdateUserData,
   UpdatePassword,
+  CookieConfig,
+  GenerateSessionToken,
+  VerifyToken,
   SendInvitationEmail,
   SendVerificationEmail,
   ResendInvitationEmail,
@@ -51,11 +56,15 @@ import {
   MaskSiteDataSecret,
   MaskMonitorRecordSecrets,
   MaskTriggerSecrets,
-  MaskAlertConfigTriggerSecrets,
+  AlertConfigForCaller,
+  RequireTriggerLinkPermission,
   GetMonitoringDataPaginated,
 } from "$lib/server/controllers/controller.js";
 
 import { ListDockerContainers } from "$lib/server/controllers/dockerController.js";
+import { RestoreMonitorSecrets, ValidateTypeData } from "$lib/server/controllers/monitorsController.js";
+import { StoredSecretError } from "$lib/server/storedSecrets.js";
+import { SqlDbTypeError } from "$lib/server/db/repositories/monitors.js";
 import { GetNowTimestampUTC } from "$lib/server/tool.js";
 import {
   CreatePage,
@@ -80,6 +89,10 @@ import {
   UpdateMaintenanceEvent,
   UpdateMaintenanceEventStatus,
   DeleteMaintenanceEvent,
+  GetMaintenanceUpdates,
+  AddMaintenanceUpdate,
+  UpdateMaintenanceUpdate,
+  DeleteMaintenanceUpdate,
   AddMonitorToMaintenance,
   RemoveMonitorFromMaintenance,
   GetMaintenanceMonitors,
@@ -128,7 +141,11 @@ import {
   UpdateRole,
   DeleteRole,
   GetUserPermissions,
+  RequireAdvancedPermission,
+  RequireEveryPermission,
+  type Caller,
   RequirePermission,
+  PermissionDeniedError,
 } from "$lib/server/controllers/userController.js";
 import type { SiteDataForNotification } from "$lib/server/notification/types";
 import { alertToVariables, siteDataToVariables } from "$lib/server/notification/notification_utils";
@@ -138,7 +155,7 @@ import sendEmail from "$lib/server/notification/email_notification.js";
 import sendDiscord from "$lib/server/notification/discord_notification.js";
 import sendSlack from "$lib/server/notification/slack_notification.js";
 import serverResolver from "$lib/server/resolver.js";
-import { ACTION_PERMISSION_MAP } from "$lib/allPerms.js";
+import { ACTION_PERMISSION_MAP, IsSubscriptionTemplate } from "$lib/allPerms.js";
 import { TestOidcConnection } from "$lib/server/controllers/oidcController.js";
 import { uploadImage } from "$lib/server/controllers/imageController.js";
 
@@ -155,6 +172,7 @@ export async function POST({ request, cookies }) {
 
   // Fetch user permissions once for the entire request
   const userPermissions = await GetUserPermissions(userDB.id);
+  const caller = { id: userDB.id, permissions: userPermissions };
 
   // Check permission for the action
   const requiredPermission = ACTION_PERMISSION_MAP[action];
@@ -178,16 +196,22 @@ export async function POST({ request, cookies }) {
         Object.entries(await GetAllSiteData()).map(([key, value]) => [key, MaskSiteDataSecret(key, value)]),
       );
     } else if (action == "manualUpdate") {
-      await ManualUpdateUserData(data.id, data);
+      await ManualUpdateUserData(caller, data.id, data);
       resp = await GetUserByIDDashboard(data.id);
     } else if (action == "updatePassword") {
       data.userID = userDB.id;
-      resp = await UpdatePassword(data);
+      const passwordHash = await UpdatePassword(data);
+      // The change ends every session of this user, so this browser gets a new one. It keeps the version of the session
+      // that made the request, so a "Log out everywhere" after the session check ends the new one too.
+      const { name, ...options } = CookieConfig();
+      const sessionVersion = (await VerifyToken(cookies.get(name)!))?.sessionVersion ?? 0;
+      cookies.set(name, await GenerateSessionToken(userDB, passwordHash, sessionVersion), options);
+      resp = { success: true };
     } else if (action == "createNewUser") {
-      await SendInvitationEmail(data.email, data.role_ids, data.name);
+      await SendInvitationEmail(caller, data.email, data.role_ids, data.name);
       resp = await GetUserByEmail(data.email);
     } else if (action == "resendInvitation") {
-      await ResendInvitationEmail(data.email);
+      await ResendInvitationEmail(caller, data.email);
       resp = { success: true };
     } else if (action == "sendVerificationEmail") {
       const toId = parseInt(String(data.toId));
@@ -215,7 +239,7 @@ export async function POST({ request, cookies }) {
       const total = totalResult ? Number(totalResult.count) : 0;
       resp = { users, total };
     } else if (action === "storeSiteData") {
-      resp = await storeSiteData(data);
+      resp = await storeSiteData(caller, action, data);
     } else if (action == "storeMonitorData") {
       resp = await CreateUpdateMonitor(data);
     } else if (action == "updateMonitoringData") {
@@ -280,8 +304,10 @@ export async function POST({ request, cookies }) {
     } else if (action == "getAPIKeys") {
       resp = await GetAllAPIKeys();
     } else if (action == "createNewApiKey") {
+      RequireEveryPermission(caller, action, data.name);
       resp = await CreateNewAPIKey(data);
     } else if (action == "updateApiKeyStatus") {
+      if (data.status !== "INACTIVE") RequireEveryPermission(caller, action, data.id);
       resp = await UpdateApiKeyStatus(data);
     } else if (action == "deleteApiKey") {
       const deleted = await DeleteApiKey(data);
@@ -359,6 +385,7 @@ export async function POST({ request, cookies }) {
           { ...templateAlertVars, ...templateSiteVars },
           triggerMetaParsed.url,
           JSON.stringify(triggerMetaParsed.headers),
+          triggerMetaParsed.webhook_response_contains,
         );
       } else if (trigger.trigger_type === "email") {
         const toAddresses = triggerMetaParsed.to
@@ -389,20 +416,71 @@ export async function POST({ request, cookies }) {
         throw new Error("Unsupported trigger type for testing");
       }
     } else if (action == "testMonitor") {
-      let monitorID = data.monitor_id;
-      let monitors = await GetMonitorsParsed({ id: monitorID });
-      let monitor = monitors[0];
-      if (monitor.monitor_type === "NONE") {
-        throw new Error("Tests can't be run on monitor type NONE");
+      let monitorReducedType: MonitorWithType;
+      let settingsJson: Parameters<typeof ResolveMonitorValueDisplay>[0];
+      if (data.monitor_id) {
+        let monitors = await GetMonitorsParsed({ id: data.monitor_id });
+        let monitor = monitors[0];
+        if (!monitor) {
+          throw new Error("Monitor not found");
+        }
+        if (monitor.monitor_type === "NONE") {
+          throw new Error("Tests can't be run on monitor type NONE");
+        }
+        monitorReducedType = {
+          tag: monitor.tag,
+          monitor_type: monitor.monitor_type,
+          type_data: monitor.type_data,
+          cron: monitor.cron ? monitor.cron : undefined,
+        };
+        // The test runs the saved configuration, so its value display comes from there, not from the form
+        settingsJson = monitor.monitor_settings_json;
+      } else {
+        if (!data.monitor_type || data.monitor_type === "NONE") {
+          throw new Error("Tests can't be run on monitor type NONE");
+        }
+        if (data.monitor_type === "HEARTBEAT") {
+          return json({ error: "Save the heartbeat monitor before testing it" }, { status: 400 });
+        }
+        if (data.type_data === null) {
+          return json({ error: "type_data must be a JSON object" }, { status: 400 });
+        }
+        let parsedTypeData: unknown = data.type_data ?? {};
+        if (typeof parsedTypeData === "string") {
+          try {
+            parsedTypeData = JSON.parse(parsedTypeData);
+          } catch {
+            return json({ error: "Invalid type_data JSON" }, { status: 400 });
+          }
+        }
+        if (!parsedTypeData || typeof parsedTypeData !== "object" || Array.isArray(parsedTypeData)) {
+          return json({ error: "type_data must be a JSON object" }, { status: 400 });
+        }
+        // The test runs what a save of this new monitor would store: no stored secret fills a mask, and a proxy that
+        // a save refuses is refused here
+        const typeData = RestoreMonitorSecrets(
+          { monitor_type: data.monitor_type, type_data: parsedTypeData as Record<string, unknown> },
+          undefined,
+        );
+        try {
+          ValidateTypeData({ type_data: JSON.stringify(typeData) });
+        } catch (err) {
+          return json({ error: err instanceof Error ? err.message : "Invalid proxy URL" }, { status: 400 });
+        }
+        monitorReducedType = {
+          // Not the client's tag, so a check cannot read the state of a saved monitor. The tag rule refuses this value.
+          tag: "(unsaved)",
+          monitor_type: data.monitor_type,
+          type_data: typeData,
+          cron: data.cron ? data.cron : undefined,
+        };
+        settingsJson = data.monitor_settings_json;
       }
-      const monitorReducedType: MonitorWithType = {
-        tag: monitor.tag,
-        monitor_type: monitor.monitor_type,
-        type_data: monitor.type_data,
-        cron: monitor.cron ? monitor.cron : undefined,
-      };
       const serviceClient = new Service(monitorReducedType);
-      resp = await serviceClient.execute();
+      const display = ResolveMonitorValueDisplay(settingsJson);
+      // A type with no check returns null, which must stay null
+      const result = await serviceClient.execute();
+      resp = result && { ...result, display };
     } else if (action == "uploadImage") {
       resp = await uploadImage({ maxWidth: 256, maxHeight: 256, ...data });
     } else if (action == "deleteImage") {
@@ -470,6 +548,16 @@ export async function POST({ request, cookies }) {
     } else if (action == "deleteMaintenanceEvent") {
       await DeleteMaintenanceEvent(data.id);
       resp = { success: true };
+    } else if (action == "getMaintenanceUpdates") {
+      resp = await GetMaintenanceUpdates(data.maintenance_id);
+    } else if (action == "addMaintenanceUpdate") {
+      resp = await AddMaintenanceUpdate(data.event_id, data.message);
+    } else if (action == "updateMaintenanceUpdate") {
+      await UpdateMaintenanceUpdate(data.event_id, data.id, data.message);
+      resp = { success: true };
+    } else if (action == "deleteMaintenanceUpdate") {
+      await DeleteMaintenanceUpdate(data.event_id, data.id);
+      resp = { success: true };
     } else if (action == "addMonitorToMaintenance") {
       await AddMonitorToMaintenance(data.maintenance_id, data.monitor_tag);
       resp = { success: true };
@@ -484,17 +572,21 @@ export async function POST({ request, cookies }) {
     }
     // ============ Monitor Alert Config Actions ============
     else if (action == "createMonitorAlertConfig") {
-      resp = MaskAlertConfigTriggerSecrets(await CreateMonitorAlertConfig(data));
+      await RequireTriggerLinkPermission(userPermissions, data.trigger_ids);
+      resp = AlertConfigForCaller(await CreateMonitorAlertConfig(data), userPermissions);
     } else if (action == "updateMonitorAlertConfig") {
-      resp = MaskAlertConfigTriggerSecrets(await UpdateMonitorAlertConfig(data));
+      await RequireTriggerLinkPermission(userPermissions, data.trigger_ids, data.id);
+      resp = AlertConfigForCaller(await UpdateMonitorAlertConfig(data), userPermissions);
     } else if (action == "getMonitorAlertConfig" || action == "getMonitorAlertConfigById") {
       const config = await GetMonitorAlertConfigById(data.id);
       if (!config) {
         throw new Error("Monitor alert config not found");
       }
-      resp = MaskAlertConfigTriggerSecrets(config);
+      resp = AlertConfigForCaller(config, userPermissions);
     } else if (action == "getMonitorAlertConfigsByMonitorTag") {
-      resp = (await GetMonitorAlertConfigsByMonitorTag(data.monitor_tag)).map(MaskAlertConfigTriggerSecrets);
+      resp = (await GetMonitorAlertConfigsByMonitorTag(data.monitor_tag)).map((config) =>
+        AlertConfigForCaller(config, userPermissions),
+      );
     } else if (action == "deleteMonitorAlertConfig") {
       await DeleteMonitorAlertConfig(data.id);
       resp = { success: true };
@@ -513,14 +605,24 @@ export async function POST({ request, cookies }) {
         limit,
         Object.keys(filter).length > 0 ? filter : undefined,
       );
-      resp = { ...result, configs: result.configs.map(MaskAlertConfigTriggerSecrets) };
+      resp = { ...result, configs: result.configs.map((config) => AlertConfigForCaller(config, userPermissions)) };
     } else if (action == "deleteMonitorAlertV2") {
-      const deleteIncident = data.deleteIncident === true;
-      // If deleteIncident is true, delete the incident first
-      if (deleteIncident && data.incident_id) {
-        await db.deleteIncident(data.incident_id);
+      let alertId = data.id;
+      if (data.deleteIncident === true) {
+        if (!userPermissions.has("incidents.write")) {
+          return json({ error: "You do not have permission to perform this action" }, { status: 403 });
+        }
+        // The incident is the one linked to this alert, never one from the request
+        const alert = await db.getMonitorAlertV2ById(data.id);
+        // MySQL also finds alert 41 for the id "41abc", so delete exactly the alert whose incident goes
+        alertId = alert?.id ?? data.id;
+        const incidentId = alert?.incident_id;
+        // An incident that is already gone does not stop the delete of the alert
+        if (incidentId && (await db.getIncidentById(incidentId))) {
+          await DeleteIncident(incidentId);
+        }
       }
-      resp = await DeleteMonitorAlertV2(data.id);
+      resp = await DeleteMonitorAlertV2(alertId);
     } else if (action == "updateMonitorAlertV2Status") {
       resp = await UpdateMonitorAlertV2Status(data.id, data.status);
     }
@@ -599,6 +701,8 @@ export async function POST({ request, cookies }) {
       if (!templateId) {
         throw new Error("Template ID is required");
       }
+      if (typeof templateId !== "string") return json({ error: "Invalid template ID" }, { status: 400 });
+      if (!IsSubscriptionTemplate(templateId)) RequireAdvancedPermission(caller, action, templateId);
       resp = await UpdateGeneralEmailTemplate(templateId, {
         template_subject,
         template_html_body,
@@ -665,6 +769,7 @@ export async function POST({ request, cookies }) {
       }
       resp = MaskSiteDataSecret(key, siteData);
     } else if (action == "updateSubscriptionsConfig") {
+      requireSiteAccess(caller, action, "subscriptionsSettings");
       resp = await InsertKeyValue("subscriptionsSettings", JSON.stringify(data));
     } else if (action == "getRoles") {
       resp = await GetAllRoles();
@@ -673,19 +778,19 @@ export async function POST({ request, cookies }) {
     } else if (action == "getRolePermissions") {
       resp = await GetRolePermissions(data.roleId);
     } else if (action == "updateRolePermissions") {
-      resp = await UpdateRolePermissions(data.roleId, data.permissionIds);
+      resp = await UpdateRolePermissions(caller, data.roleId, data.permissionIds);
     } else if (action == "getRoleUsers") {
       resp = await GetRoleUsers(data.roleId);
     } else if (action == "addUserToRole") {
-      resp = await AddUserToRole(data.roleId, data.userId);
+      resp = await AddUserToRole(caller, data.roleId, data.userId);
     } else if (action == "removeUserFromRole") {
-      resp = await RemoveUserFromRole(data.roleId, data.userId);
+      resp = await RemoveUserFromRole(caller, data.roleId, data.userId);
     } else if (action == "createRole") {
       resp = await CreateRole({ role_id: data.role_id, name: data.name });
     } else if (action == "updateRole") {
-      resp = await UpdateRole(data.roleId, { name: data.name, status: data.status });
+      resp = await UpdateRole(caller, data.roleId, { name: data.name, status: data.status });
     } else if (action == "deleteRole") {
-      resp = await DeleteRole(data.roleId, data.options);
+      resp = await DeleteRole(caller, data.roleId, data.options);
     } else if (action == "listDockerContainers") {
       resp = await ListDockerContainers(data.type_data, data.monitor_id);
     }
@@ -693,6 +798,7 @@ export async function POST({ request, cookies }) {
     else if (action == "getOidcGroupRoleMappings") {
       resp = await db.getAllOidcGroupRoleMappings();
     } else if (action == "upsertOidcGroupRoleMapping") {
+      RequireEveryPermission(caller, action, data.role_id);
       if (!data.oidc_group || typeof data.oidc_group !== "string" || !data.oidc_group.trim()) {
         throw new Error("OIDC group name is required");
       }
@@ -709,6 +815,7 @@ export async function POST({ request, cookies }) {
       });
       resp = { success: true };
     } else if (action == "deleteOidcGroupRoleMapping") {
+      RequireEveryPermission(caller, action, data.id);
       const mappingId = Number(data.id);
       if (!Number.isInteger(mappingId) || mappingId <= 0) {
         throw new Error("Mapping ID is required");
@@ -716,27 +823,35 @@ export async function POST({ request, cookies }) {
       await db.deleteOidcGroupRoleMapping(mappingId);
       resp = { success: true };
     } else if (action == "testOidcConnection") {
+      // The test sends the settings to the sign-in server, so it asks for what saving them asks for.
+      requireSiteAccess(caller, action, "oidcSettings");
       resp = await TestOidcConnection(data.settings);
     } else if (action == "getOidcSettingsMasked") {
       resp = MaskSiteDataSecret("oidcSettings", await GetSiteDataByKey("oidcSettings"));
     }
   } catch (error: unknown) {
+    if (error instanceof PermissionDeniedError) return json({ error: error.message }, { status: 403 });
     console.log(error);
     const message = error instanceof Error ? error.message : String(error);
     resp = { error: message };
-    return json(resp, { status: 500 });
+    const isBadRequest = error instanceof StoredSecretError || error instanceof SqlDbTypeError;
+    return json(resp, { status: isBadRequest ? 400 : 500 });
   }
   return json(resp, { status: 200 });
 }
-async function storeSiteData(data: { [x: string]: any }) {
-  for (const key in data) {
-    if (Object.prototype.hasOwnProperty.call(data, key)) {
-      let element = data[key];
-      if (key === "socialPreviewImage" && (element === null || element === undefined)) {
-        element = "";
-      }
-      await InsertKeyValue(key, element);
-    }
+
+function requireSiteAccess(caller: Caller, action: string, key: string) {
+  const setting = siteDataKeys.find((entry) => entry.key === key);
+  if (!setting) throw new Error("Invalid key: " + key);
+  if (setting.dashboardAccess === "allPermissions") RequireEveryPermission(caller, action, key);
+  if (setting.dashboardAccess === "advanced") RequireAdvancedPermission(caller, action, key);
+}
+
+async function storeSiteData(caller: Caller, action: string, data: Record<string, string>) {
+  // Check the whole batch before writing the first setting.
+  for (const key of Object.keys(data)) requireSiteAccess(caller, action, key);
+  for (const [key, value] of Object.entries(data)) {
+    await InsertKeyValue(key, key === "socialPreviewImage" ? (value ?? "") : value);
   }
   return { success: true };
 }

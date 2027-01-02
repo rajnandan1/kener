@@ -38,7 +38,7 @@ softening the status never hides the cause.
 
 ## Recorded measurement {#recorded-measurement}
 
-The charted per-check number is always the **metric value**, not the HTTP round-trip time. Non-finite values (`NaN`, `±Inf`) and empty results are charted as `0`; status still follows the rules above.
+The charted per-check number is always the **metric value**, not the HTTP round-trip time. Failed queries, non-finite values (`NaN`, `±Inf`), and empty results have no value, so the charts and averages leave them out; status still follows the rules above. [Value display](/docs/v4/monitors/overview#value-display) covers the `0` rows that an earlier version of Kener wrote for them.
 
 ## Configuration fields {#configuration-fields}
 
@@ -54,6 +54,8 @@ The charted per-check number is always the **metric value**, not the HTTP round-
 | `timeout`             | `number`  | `10000`  | Request timeout in ms                                                                                                                                          |
 | `allowSelfSignedCert` | `boolean` | `false`  | Skip TLS certificate verification                                                                                                                              |
 | `proxy`               | `string`  | —        | Optional forward proxy, e.g. `http://user:$PROXY_PASS@proxy.internal:3128`; overrides the [environment proxy](/docs/v4/setup/environment-variables#http-proxy) |
+
+To show the value with a unit and a name, such as `17.3 °C`, set [Value display](/docs/v4/monitors/overview#value-display).
 
 `operator` is one of `>`, `>=`, `<`, `<=`, `==`, `!=`.
 

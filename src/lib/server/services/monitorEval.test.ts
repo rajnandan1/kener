@@ -129,12 +129,42 @@ describe("eval results on PING, TCP, and GAMEDIG monitors", () => {
   const withoutLatency = `async function () { return { status: "UP" }; }`;
   const valid = `async function () { return { status: "UP", latency: 7 }; }`;
 
-  it.each(["PING", "TCP", "GAMEDIG"])("%s saves a latency of 0 when the eval fails", async (type) => {
-    expect(await createCall[type]("async function ( {").execute()).toMatchObject({ status: "DOWN", latency: 0 });
+  it.each(["PING", "TCP", "GAMEDIG"])("%s saves no value when the eval fails", async (type) => {
+    expect(await createCall[type]("async function ( {").execute()).toMatchObject({ status: "DOWN", latency: null });
   });
 
-  it.each(["PING", "GAMEDIG"])("%s saves a latency of 0 when the eval returns none", async (type) => {
-    expect(await createCall[type](withoutLatency).execute()).toMatchObject({ status: "UP", latency: 0 });
+  it.each(["PING", "GAMEDIG"])("%s saves no value when the eval returns none", async (type) => {
+    expect(await createCall[type](withoutLatency).execute()).toMatchObject({ status: "UP", latency: null });
+  });
+
+  it.each(["API", "PING", "TCP", "GAMEDIG"])("%s keeps a 0 that the eval returns", async (type) => {
+    const zero = `async function () { return { status: "UP", latency: 0 }; }`;
+
+    expect(await createCall[type](zero).execute()).toMatchObject({ status: "UP", latency: 0 });
+  });
+
+  it("API saves no value without a configuration", async () => {
+    const call = new ApiCall({ tag: "t" } as unknown as ApiMonitor);
+
+    expect(await call.execute()).toMatchObject({ status: "DOWN", latency: null });
+  });
+
+  it.each([
+    ["the default eval", "", null],
+    ["an eval that returns a number", valid, 7],
+  ])("PING with no reply and %s saves %s", async (_name, code, latency) => {
+    vi.mocked(Ping).mockResolvedValue({
+      alive: false,
+      min: null,
+      max: null,
+      avg: null,
+      latencies: [],
+      latency: 0,
+      host: "kener.test",
+      type: "IP4",
+    });
+
+    expect(await createCall.PING(code).execute()).toMatchObject({ latency });
   });
 
   it("TCP reports DOWN when the eval returns no latency", async () => {
@@ -153,7 +183,7 @@ describe("eval results on PING, TCP, and GAMEDIG monitors", () => {
     ["PING", () => new PingCall({ tag: "t", type_data: {} } as unknown as PingMonitor)],
     ["TCP", () => new TcpCall({ tag: "t", type_data: {} } as unknown as TcpMonitor)],
   ])("%s reports DOWN when the monitor has no hosts", async (_type, createMonitor) => {
-    expect(await createMonitor().execute()).toMatchObject({ status: "DOWN", latency: 0, type: "ERROR" });
+    expect(await createMonitor().execute()).toMatchObject({ status: "DOWN", latency: null, type: "ERROR" });
   });
 
   it("GAMEDIG reports a failed query and cuts a long message to 200 characters", async () => {
@@ -161,7 +191,7 @@ describe("eval results on PING, TCP, and GAMEDIG monitors", () => {
 
     expect(await createCall.GAMEDIG(valid).execute()).toEqual({
       status: "DOWN",
-      latency: 0,
+      latency: null,
       type: "ERROR",
       error_message: `${"x".repeat(200)}...`,
     });

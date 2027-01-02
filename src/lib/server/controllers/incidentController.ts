@@ -22,7 +22,6 @@ import { getUnixTime, differenceInSeconds } from "date-fns";
 import { siteDataToVariables } from "../notification/notification_utils.js";
 import { GetAllSiteData } from "./siteDataController.js";
 import subscriberQueue from "../queues/subscriberQueue.js";
-import mdToHTML from "../../marked.js";
 import type { SubscriptionVariableMap } from "../notification/types.js";
 
 interface IncidentsDashboardInput {
@@ -487,7 +486,7 @@ const notifySubscribersOfComment = async (
       title: incident.title,
       cta_url: `${siteUrl}incidents/${incident.id}`,
       cta_text: "View Incident",
-      update_text: mdToHTML(comment.comment),
+      update_text: comment.comment,
       update_subject: `[#${incident.id}:${comment.state}] ${incident.title}`,
       update_id: String(comment.id),
       event_type: "incidents",

@@ -306,7 +306,8 @@ export class MonitoringRepository extends BaseRepository {
       })
       .select(
         this.knex.raw(
-          "CASE WHEN COUNT(*) <= SUM(CASE WHEN latency > ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_affected",
+          // A check without a reading counts as 0 here, as it did when it was stored as 0.
+          "CASE WHEN COUNT(*) <= SUM(CASE WHEN COALESCE(latency, 0) > ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_affected",
           [latencyThreshold],
         ),
       )
@@ -328,7 +329,7 @@ export class MonitoringRepository extends BaseRepository {
       })
       .select(
         this.knex.raw(
-          "CASE WHEN COUNT(*) <= SUM(CASE WHEN latency < ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_recovered",
+          "CASE WHEN COUNT(*) <= SUM(CASE WHEN COALESCE(latency, 0) < ? THEN 1 ELSE 0 END) THEN 1 ELSE 0 END as is_recovered",
           [latencyThreshold],
         ),
       )
@@ -447,6 +448,9 @@ export class MonitoringRepository extends BaseRepository {
     type: string,
     latency: number = 0,
     deviation: number = 0,
+    carryForward: boolean = false,
+    // For a write of one minute: the fields to set. A row that exists keeps its value of the other field, unless that is NULL.
+    fields?: ("status" | "latency")[],
   ): Promise<unknown[]> {
     const count = Math.floor((end - start) / 60) + 1;
     const timestamps = Array.from({ length: count }, (_, i) => start + i * 60);
@@ -464,25 +468,110 @@ export class MonitoringRepository extends BaseRepository {
       status: newStatus,
       type,
       latency: generateLatency(),
+      // NULL marks a direct manual write; copies made by the scheduler carry the status they copied (#949).
+      raw_status: null,
     }));
+
+    const setOrKeep = (field: "status" | "latency", value: string | number) =>
+      fields?.includes(field) ? value : this.knex.raw("coalesce(??, ?)", [`monitoring_data.${field}`, value]);
+
+    // A write of only the latency does not turn an incident or maintenance row into a manual status.
+    const keepOverlay = (field: "type" | "raw_status", value: string | null) =>
+      fields?.includes("status")
+        ? value
+        : this.knex.raw("case when ?? in (?, ?) then ?? else ? end", [
+            "monitoring_data.type",
+            ...OVERLAY_TYPES,
+            `monitoring_data.${field}`,
+            value,
+          ]);
 
     const batchSize = 500;
 
     return await this.knex.transaction(async (trx: KnexType.Transaction) => {
       const results: unknown[] = [];
 
+      // Manual writes of one monitor run one at a time, so a carry cannot overwrite a write that commits during
+      // it (#949). PostgreSQL, MySQL and MariaDB lock the monitor's row. Keep this the first statement, and use only
+      // trx here. On SQLite the web server has one connection, which already runs one transaction at a time. A read
+      // before the first write would take a shared lock, and when a second process has written to the same file
+      // (npm run dev uses two), the upsert would fail at once with SQLITE_BUSY.
+      if (this.knex.client.config.client !== "better-sqlite3") {
+        await trx("monitors").select("tag").where("tag", monitor_tag).forUpdate();
+      }
+
       for (let i = 0; i < records.length; i += batchSize) {
         const batch = records.slice(i, i + batchSize);
         // Use raw insert with ON CONFLICT to update all fields including latency
-        const result = await trx("monitoring_data")
-          .insert(batch)
-          .onConflict(["monitor_tag", "timestamp"])
-          .merge(["status", "type", "latency"]);
+        const upsert = trx("monitoring_data").insert(batch).onConflict(["monitor_tag", "timestamp"]);
+        const result = await (fields
+          ? upsert.merge({
+              status: setOrKeep("status", newStatus),
+              latency: setOrKeep("latency", latency),
+              type: keepOverlay("type", type),
+              raw_status: keepOverlay("raw_status", null),
+            })
+          : upsert.merge(["status", "type", "latency", "raw_status"]));
         results.push(result);
       }
 
+      if (carryForward) await this.carryManualStatusForward(trx, monitor_tag, end, newStatus);
+
       return results;
     });
+  }
+
+  /**
+   * Carry a manual status written at `after` over the later rows a NONE monitor filled in by itself
+   * (default-status fill, or a copy of the last manual status), up to the next direct manual write (#949).
+   * A copy has raw_status equal to status. A direct write has raw_status NULL, or a different one on a
+   * row written before direct writes cleared it.
+   */
+  private async carryManualStatusForward(
+    trx: KnexType.Transaction,
+    monitor_tag: string,
+    after: number,
+    status: string,
+  ): Promise<void> {
+    // Locking reads. After a plain read, MariaDB (innodb_snapshot_isolation, on by default since 11.6) refuses
+    // to update a row that the scheduler changed in the meantime.
+    const written = await trx("monitoring_data")
+      .select("latency")
+      .where({ monitor_tag, timestamp: after })
+      .first()
+      .forUpdate();
+    const latency = written?.latency ?? null;
+    const nextWrite = await trx("monitoring_data")
+      .select("timestamp")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", ">", after)
+      .where("type", GC.MANUAL)
+      .where((direct) => direct.whereNull("raw_status").orWhere("raw_status", "<>", trx.ref("status")))
+      .orderBy("timestamp")
+      .first()
+      .forUpdate();
+    const query = trx("monitoring_data")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", ">", after)
+      // every MANUAL row before the next direct write is a copy
+      .whereIn("type", [GC.DEFAULT_STATUS, GC.MANUAL]);
+    if (nextWrite) query.where("timestamp", "<", nextWrite.timestamp);
+    // Leave out the copies that are already right: PostgreSQL writes a new version of each row that an UPDATE matches.
+    // MySQL and MariaDB skip unchanged rows by themselves, and their <> would treat "down" and "DOWN" as equal.
+    if (this.knex.client.config.client !== "mysql2") {
+      query.where((stale) =>
+        stale
+          .where("type", "<>", GC.MANUAL)
+          .orWhere("status", "<>", status)
+          // NULL compares with nothing: find the rows that differ from the written value in either direction.
+          .orWhere((differs) =>
+            latency === null
+              ? differs.whereNotNull("latency")
+              : differs.where("latency", "<>", latency).orWhereNull("latency"),
+          ),
+      );
+    }
+    await query.update({ status, latency, type: GC.MANUAL, raw_status: status, error_message: null });
   }
 
   async deleteMonitorDataByTag(tag?: string, start?: number, end?: number, status?: MonitoringStatus): Promise<number> {
@@ -681,6 +770,7 @@ export class MonitoringRepository extends BaseRepository {
         qb.select("status", "latency")
           .from("monitoring_data")
           .whereIn("monitor_tag", tags)
+          .whereIn("type", ALERT_VISIBLE_TYPES)
           .orderBy("timestamp", "desc")
           .limit(lastX);
       })
@@ -710,8 +800,17 @@ export class MonitoringRepository extends BaseRepository {
     };
   }
 
-  //get the last known status for a monitor
-  async getLastKnownStatus(monitor_tag: string): Promise<MonitoringData | undefined> {
-    return await this.knex("monitoring_data").where("monitor_tag", monitor_tag).orderBy("timestamp", "desc").first();
+  /**
+   * The row that a NONE monitor copies forward if it is MANUAL: the newest row up to `until` that is not an
+   * incident or maintenance overlay. A newer default or check row ends the manual status, and a future write
+   * waits for its minute (#1010).
+   */
+  async getLastKnownStatus(monitor_tag: string, until: number): Promise<MonitoringData | undefined> {
+    return await this.knex("monitoring_data")
+      .where("monitor_tag", monitor_tag)
+      .where("timestamp", "<=", until)
+      .whereNotIn("type", OVERLAY_TYPES)
+      .orderBy("timestamp", "desc")
+      .first();
   }
 }

@@ -116,7 +116,10 @@ describe("resolveConnection", () => {
 });
 
 describe("dockerDefaultsFromEnv", () => {
-  afterEach(() => vi.restoreAllMocks());
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
 
   const LOCAL_SOCKET = { connectionType: "socket", daemon: "/var/run/docker.sock" };
 
@@ -146,13 +149,56 @@ describe("dockerDefaultsFromEnv", () => {
     expect(warn).not.toHaveBeenCalled();
   });
 
+  it.each([
+    [
+      "tcp://docker-user:docker-password@docker.example.com:2375",
+      "",
+      "tcp",
+      "http://docker-user:docker-password@docker.example.com:2375",
+    ],
+    [" TCP://docker-user:p%40ssword@[::1]:2376/ ", "1", "tls", "https://docker-user:p%40ssword@[::1]:2376"],
+  ])("resolves credential-bearing defaults only when making a request", (host, tls, connectionType, baseURL) => {
+    vi.stubEnv("DOCKER_HOST", host);
+    vi.stubEnv("DOCKER_TLS_VERIFY", tls);
+    vi.stubEnv("DOCKER_TLS", "");
+    const defaults = dockerDefaultsFromEnv(process.env);
+
+    expect(defaults).toEqual({ connectionType, daemon: "$DOCKER_HOST" });
+    expect(buildRequestConfig(resolveConnection(defaults), "/_ping", 1000).baseURL).toBe(baseURL);
+  });
+
+  it.each([
+    ["an address that contains the reference", "tcp", "attacker.example.com/$DOCKER_HOST"],
+    ["a socket path", "socket", "$DOCKER_HOST"],
+  ] as const)("does not read DOCKER_HOST for %s", (_case, connectionType, daemon) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("DOCKER_HOST", "tcp://docker-user:docker-password@docker.example.com:2375");
+    expect(resolveConnection({ connectionType, daemon }).daemon).toBe(daemon);
+  });
+
+  it("prefers KENER_VAR_DOCKER_HOST, as every other reference does", () => {
+    vi.stubEnv("DOCKER_HOST", "tcp://docker-user:docker-password@docker.example.com:2375");
+    vi.stubEnv("KENER_VAR_DOCKER_HOST", "10.0.0.5:2375");
+    expect(resolveConnection({ connectionType: "tcp", daemon: "$DOCKER_HOST" }).daemon).toBe("10.0.0.5:2375");
+  });
+
+  it("does not log credentials from an unsupported DOCKER_HOST", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(dockerDefaultsFromEnv({ DOCKER_HOST: "ssh://docker-user:docker-password@docker.example.com" })).toEqual(
+      LOCAL_SOCKET,
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("docker-user");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("docker-password");
+  });
+
   it.each(["ssh://me@docker.example.com", "npipe:////./pipe/docker_engine", "tcp://", "localhost:2375"])(
     "warns and falls back to the local socket for %s",
     (host) => {
       const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
       expect(dockerDefaultsFromEnv({ DOCKER_HOST: host, DOCKER_TLS_VERIFY: "1" })).toEqual(LOCAL_SOCKET);
       expect(warn).toHaveBeenCalledTimes(1);
-      expect(warn.mock.calls[0][0]).toContain(host);
+      expect(warn.mock.calls[0][0]).toContain("DOCKER_HOST");
     },
   );
 });

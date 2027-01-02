@@ -2,9 +2,9 @@ import { json, error } from "@sveltejs/kit";
 import type { APIServerRequest } from "$lib/server/types/api-server";
 import { CanSeeHiddenMonitors, GetLoggedInSession } from "$lib/server/controllers/userController";
 import db from "$lib/server/db/db";
-import { BeginningOfDay, GetMinuteStartNowTimestampUTC, GetMinuteStartTimestampUTC } from "$lib/server/tool";
 import { GetMonitorsParsed } from "../../controllers/monitorsController";
-import { ParseLatency } from "$lib/clientTools";
+import { ParseDayRange } from "../dayRange";
+import { FormatMonitorValue, IsReading, ResolveMonitorValueDisplay } from "$lib/clientTools";
 import GC from "$lib/global-constants";
 
 interface DayDetailRequest {
@@ -105,14 +105,7 @@ export default async function post(req: APIServerRequest): Promise<Response> {
     return error(400, { message: "tag is required" });
   }
 
-  const startOfDayTodayAtTz = req.body.startOfDayTodayAtTz
-    ? parseInt(req.body.startOfDayTodayAtTz || "0", 10)
-    : BeginningOfDay();
-
-  const nowAtTz =
-    GetMinuteStartTimestampUTC(
-      req.body.nowAtTz ? parseInt(req.body.nowAtTz || "0", 10) : GetMinuteStartNowTimestampUTC(),
-    ) + 60;
+  const { start: startOfDayTodayAtTz, end: nowAtTz } = ParseDayRange(req.body);
 
   const canSeeHidden = await CanSeeHiddenMonitors(await GetLoggedInSession(req.cookies));
   const monitors = await GetMonitorsParsed({
@@ -127,16 +120,17 @@ export default async function post(req: APIServerRequest): Promise<Response> {
 
   // Get raw monitoring data for the day
   const rawData = await db.getMonitoringData(monitor.tag, startOfDayTodayAtTz, nowAtTz);
+  const display = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
   let totalLatencySum = 0;
   let totalCount = 0;
-  let maxLatency = 0;
+  let maxLatency = -Infinity;
   let minLatency = Infinity;
 
-  // Filter to only points with valid latency and calculate stats
+  // Keep the readings and calculate their stats
   const validData: MinuteData[] = [];
   for (const d of rawData) {
-    const currentLatency = d.latency || 0;
-    if (currentLatency > 0) {
+    const currentLatency = d.latency;
+    if (IsReading(currentLatency, display)) {
       validData.push({
         timestamp: d.timestamp,
         latency: currentLatency,
@@ -150,11 +144,6 @@ export default async function post(req: APIServerRequest): Promise<Response> {
         minLatency = currentLatency;
       }
     }
-  }
-
-  // Handle case where no valid latency data exists
-  if (minLatency === Infinity) {
-    minLatency = 0;
   }
 
   // Downsample using LTTB algorithm - target ~100 points for smooth chart
@@ -171,10 +160,13 @@ export default async function post(req: APIServerRequest): Promise<Response> {
   //   minuteData.length,
   // );
 
+  // A day without readings shows nothing.
+  const format = (value: number) => (totalCount > 0 ? FormatMonitorValue(value, display) : "");
+
   return json({
     minutes: minuteData,
-    avgLatency: ParseLatency(totalCount > 0 ? totalLatencySum / totalCount : 0),
-    maxLatency: ParseLatency(maxLatency),
-    minLatency: ParseLatency(minLatency),
+    avgLatency: format(totalLatencySum / totalCount),
+    maxLatency: format(maxLatency),
+    minLatency: format(minLatency),
   });
 }

@@ -36,11 +36,19 @@
     minimum: "minLatency"
   };
   let displayLatency = $derived(overviewData?.[metricToKeyMap[data.metric]] ?? "--");
+  let display = $derived(overviewData?.display ?? null);
+  // Name and statistic of a monitor whose value is not a latency, e.g. "Water temperature (Average)"
+  let valueLabel = $derived.by(() => {
+    if (!display) return undefined;
+    const statistic =
+      data.metric === "maximum" ? $t("Maximum") : data.metric === "minimum" ? $t("Minimum") : $t("Average");
+    return `${display.label ?? $t("Value")} (${statistic})`;
+  });
   // Transform data for chart component
   let latencyChartData = $derived(
     displayData.map((d: TimestampStatusCount) => ({
       date: new Date(d.ts * 1000),
-      value: d[metricToKeyMap[data.metric] as keyof TimestampStatusCount] || 0
+      value: d.latencyCount > 0 ? (d[metricToKeyMap[data.metric] as keyof TimestampStatusCount] as number) : null
     }))
   );
 
@@ -88,13 +96,15 @@
     <div class="flex items-center justify-between text-xs font-semibold">
       <span class="text-foreground">{displayUptime}% {$t("Uptime")}</span>
       {#if !!displayLatency && displayLatency !== "--"}
-        <span class=""
-          >{$t("%latency %metric latency", { latency: String(displayLatency), metric: $t(data.metric) })}</span
-        >
+        <span class={display ? "min-w-0 flex-1 truncate pl-2 text-right" : ""} title={valueLabel}>
+          {display
+            ? `${displayLatency} ${valueLabel}`
+            : $t("%latency %metric latency", { latency: String(displayLatency), metric: $t(data.metric) })}
+        </span>
       {/if}
     </div>
 
     <!-- Latency trend chart -->
-    <LatencyTrendChart data={latencyChartData} height={data.height} />
+    <LatencyTrendChart data={latencyChartData} {display} label={valueLabel} height={data.height} />
   {/if}
 </div>

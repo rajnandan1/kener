@@ -16,7 +16,7 @@ export const load: PageServerLoad = async ({ url }) => {
   }
 
   const tokenData = await VerifyToken(token);
-  if (!tokenData) {
+  if (!tokenData || tokenData.type !== "email_verification") {
     return {
       valid: false,
       error: "Invalid or expired verification link.",

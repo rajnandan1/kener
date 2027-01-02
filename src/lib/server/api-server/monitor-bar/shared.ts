@@ -4,7 +4,7 @@ import type { StatusType } from "$lib/types/status";
 import type { MonitorRecord, MonitoringData, TimestampStatusCount } from "$lib/server/types/db";
 import { UptimeCalculator } from "$lib/server/tool";
 import type { MonitorBarResponse } from "./get";
-import { ResolveSslExpiresAtMs } from "$lib/clientTools";
+import { ResolveMonitorValueDisplay, ResolveSslExpiresAtMs } from "$lib/clientTools";
 import { AttachSslCacheFields } from "$lib/server/controllers/monitorsController";
 import { localDayStarts } from "$lib/zonedClock";
 
@@ -122,10 +122,12 @@ export const buildMonitorBarResponseFromRawData = (
 ): MonitorBarResponse => {
   const isSsl = monitor.monitor_type === "SSL";
   const monitorSettings = parseMonitorSettings(monitor.monitor_settings_json);
+  const display = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
   const uptimeCalculationResult = UptimeCalculator(
     rawUptimeData,
     monitorSettings.uptime_formula_numerator,
     monitorSettings.uptime_formula_denominator,
+    display,
   );
 
   return {
@@ -141,6 +143,7 @@ export const buildMonitorBarResponseFromRawData = (
     maxLatency: uptimeCalculationResult.maxLatency,
     minLatency: uptimeCalculationResult.minLatency,
     monitorType: monitor.monitor_type,
+    display,
     sslExpiresAt: isSsl ? ResolveSslExpiresAtMs(latestData) : null,
     sslTrusted: isSsl ? (latestData?.cert_trusted ?? null) : null,
     issuerCn: isSsl ? (latestData?.issuer_cn ?? null) : null,

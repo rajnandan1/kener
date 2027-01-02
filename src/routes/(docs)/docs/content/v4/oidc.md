@@ -61,6 +61,8 @@ The claim name varies by provider. Common values: `groups` (Keycloak, Authentik)
 
 ### 3. Configure Kener {#configure-kener}
 
+To change OpenID Connect settings and group mappings in the dashboard, or to use **Test Connection**, you must hold every permission, as admins do. See [Limits on user and role changes](/docs/v4/user-management#limits-on-user-and-role-changes).
+
 Go to **Manage → OpenID Connect** and fill in:
 
 | Setting               | Description                                                                   |
@@ -74,6 +76,8 @@ Go to **Manage → OpenID Connect** and fill in:
 | Groups Claim Name     | The claim in the ID token that contains group memberships (default: `groups`) |
 
 Click **Test Connection** to verify Kener can reach the provider's discovery endpoint.
+
+The saved Client Secret shows masked. If you change the Issuer URL, enter the Client Secret again: Kener sends a stored secret only to the issuer it was saved with.
 
 Click **Save Settings**.
 
@@ -114,7 +118,7 @@ This re-enables the local login form regardless of the OIDC setting. Remove the 
 
 ## Limitations {#limitations}
 
-- **No RP-Initiated Logout**: Signing out of Kener does not end the session at the identity provider. The user remains authenticated at the provider until the session expires there.
+- **No RP-Initiated Logout**: Signing out of Kener, also with [Log out everywhere](/docs/v4/user-management#log-out), does not end the session at the identity provider. The user remains authenticated at the provider until the session expires there.
 - **HTTPS required**: The `openid-client` library enforces HTTPS for the issuer URL. An `http://` issuer is only accepted when Kener runs in development mode (`npm run dev`); in production it fails with a discovery error.
 - **No account merging**: OIDC users and local users are separate. A user cannot sign in via both methods with the same account.
 

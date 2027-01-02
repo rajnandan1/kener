@@ -9,6 +9,7 @@
   import { mode } from "mode-watcher";
   import EyeClosedIcon from "@lucide/svelte/icons/eye-closed";
   import EyeOpenIcon from "@lucide/svelte/icons/eye";
+  import { IsSqlDbType, SQL_DB_TYPES, type SqlDbType } from "$lib/anywhere";
 
   let { data = $bindable() }: { data: any } = $props();
 
@@ -20,32 +21,13 @@
 
   let showConnectionString = $state(false);
 
-  const dbTypes = [
-    { value: "pg", label: "PostgreSQL" },
-    { value: "mysql2", label: "MySQL" },
-    { value: "mssql", label: "SQL Server" },
-    { value: "oracledb", label: "Oracle" },
-    { value: "sqlite3", label: "SQLite" }
-  ];
+  const dbTypes: Record<SqlDbType, { label: string; placeholder: string }> = {
+    pg: { label: "PostgreSQL", placeholder: "postgresql://user:password@localhost:5432/database" },
+    mysql2: { label: "MySQL", placeholder: "mysql://user:password@localhost:3306/database" }
+  };
 
-  const selectedDbType = $derived(dbTypes.find((db) => db.value === data.dbType)?.label || "PostgreSQL");
-
-  const connectionStringPlaceholder = $derived.by(() => {
-    switch (data.dbType) {
-      case "pg":
-        return "postgresql://user:password@localhost:5432/database";
-      case "mysql2":
-        return "mysql://user:password@localhost:3306/database";
-      case "mssql":
-        return "Server=localhost;Database=mydb;User Id=myuser;Password=mypassword;";
-      case "oracledb":
-        return "user/password@localhost:1521/orcl";
-      case "sqlite3":
-        return "/path/to/database.db";
-      default:
-        return "postgresql://user:password@localhost:5432/database";
-    }
-  });
+  // Undefined for a type that an older version or the API saved and that Kener does not support.
+  const selected = $derived(IsSqlDbType(data.dbType) ? dbTypes[data.dbType as SqlDbType] : undefined);
 </script>
 
 <div class="space-y-4">
@@ -60,14 +42,19 @@
         }}
       >
         <Select.Trigger id="sql-dbtype" class="w-full">
-          {selectedDbType}
+          {selected?.label ?? `${data.dbType} (not supported)`}
         </Select.Trigger>
         <Select.Content>
-          {#each dbTypes as db (db.value)}
-            <Select.Item value={db.value}>{db.label}</Select.Item>
+          {#each SQL_DB_TYPES as type (type)}
+            <Select.Item value={type}>{dbTypes[type].label}</Select.Item>
           {/each}
         </Select.Content>
       </Select.Root>
+      {#if !selected}
+        <p class="text-destructive text-xs">
+          Kener cannot check this database type. Select PostgreSQL or MySQL, or delete the monitor.
+        </p>
+      {/if}
     </div>
     <div class="flex flex-col gap-2">
       <Label for="sql-timeout">Timeout (ms)</Label>
@@ -78,12 +65,14 @@
   <div>
     <InputGroup.Root>
       <InputGroup.Addon>
-        <InputGroup.Text class="border-r-2 pr-2">Connection String for {selectedDbType}</InputGroup.Text>
+        <InputGroup.Text class="border-r-2 pr-2"
+          >Connection String{selected ? ` for ${selected.label}` : ""}</InputGroup.Text
+        >
       </InputGroup.Addon>
       <InputGroup.Input
         id="sql-connection"
         bind:value={data.connectionString}
-        placeholder={connectionStringPlaceholder}
+        placeholder={selected?.placeholder}
         type={showConnectionString ? "text" : "password"}
       />
       <InputGroup.Addon align="inline-end">

@@ -9,6 +9,7 @@ import {
 import { VerifyPassword, GenerateSessionToken, CookieConfig } from "$lib/server/controllers/commonController";
 import { GetOidcSettings } from "$lib/server/controllers/oidcController";
 import serverResolve from "$lib/server/resolver.js";
+import signInReturnPath from "$lib/server/signInReturnPath";
 import GC from "$lib/global-constants";
 
 // oidc_error carries a code, never free text; anything unknown gets the generic message.
@@ -26,7 +27,7 @@ export const load: PageServerLoad = async ({ parent, url }) => {
   const parentData = await parent();
 
   if (!!parentData.loggedInUser && parentData.isSetupComplete) {
-    throw redirect(302, serverResolve("/manage/app/site-configurations"));
+    throw redirect(302, signInReturnPath(url.searchParams));
   }
 
   const oidcSettings = await GetOidcSettings();
@@ -48,11 +49,12 @@ export const load: PageServerLoad = async ({ parent, url }) => {
           allowLocalLogin: true,
         },
     oidcError,
+    returnPath: signInReturnPath(url.searchParams),
   };
 };
 
 export const actions: Actions = {
-  login: async ({ request, cookies }) => {
+  login: async ({ request, cookies, url }) => {
     const oidcSettings = await GetOidcSettings();
 
     const formData = await request.formData();
@@ -114,7 +116,7 @@ export const actions: Actions = {
       });
     }
 
-    const token = await GenerateSessionToken(userDB);
+    const token = await GenerateSessionToken(userDB, passwordStored.password_hash, passwordStored.session_version);
     const cookieConfig = CookieConfig();
     cookies.set(cookieConfig.name, token, {
       path: cookieConfig.path,
@@ -124,7 +126,7 @@ export const actions: Actions = {
       sameSite: cookieConfig.sameSite,
     });
 
-    throw redirect(302, serverResolve("/manage/app/site-configurations"));
+    throw redirect(302, signInReturnPath(url.searchParams));
   },
   signup: async ({ request, cookies }) => {
     const formData = await request.formData();
@@ -152,11 +154,12 @@ export const actions: Actions = {
     }
 
     const userDB = await GetUserByEmail(email);
-    if (!userDB) {
+    const passwordStored = userDB && (await GetUserPasswordHashById(userDB.id));
+    if (!userDB || !passwordStored) {
       return fail(500, { error: "Failed to create user", values: { name, email } });
     }
 
-    const token = await GenerateSessionToken(userDB);
+    const token = await GenerateSessionToken(userDB, passwordStored.password_hash, passwordStored.session_version);
     const cookieConfig = CookieConfig();
     cookies.set(cookieConfig.name, token, {
       path: cookieConfig.path,

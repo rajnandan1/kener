@@ -8,9 +8,14 @@ const db = vi.hoisted(() => ({
 }));
 vi.mock("$lib/server/db/db.js", () => ({ default: db }));
 vi.mock("./controller.js", () => ({ GetAllSiteData: vi.fn() }));
+vi.mock("./generalTemplateController.js", () => ({ GetGeneralEmailTemplateById: vi.fn() }));
+vi.mock("../notification/notification_utils.js", () => ({ siteDataToVariables: vi.fn() }));
+vi.mock("../notification/email_notification.js", () => ({ default: vi.fn() }));
 
-import { VerifySubscriberOTP } from "./userSubscriptionsController.js";
+import { SubscriberLogin, VerifySubscriberOTP } from "./userSubscriptionsController.js";
 import { VerifyToken } from "./commonController.js";
+import { GetGeneralEmailTemplateById } from "./generalTemplateController.js";
+import sendEmail from "../notification/email_notification.js";
 
 const email = "owner@example.com";
 const inOneMinute = () => new Date(Date.now() + 60_000);
@@ -31,6 +36,17 @@ beforeEach(() => {
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.resetAllMocks();
+});
+
+describe("SubscriberLogin", () => {
+  it("sends the code to the address saved for the subscriber", async () => {
+    db.getSubscriberUserByEmail.mockResolvedValue(subscriber({ email: "saved@example.com" }));
+    vi.mocked(GetGeneralEmailTemplateById).mockResolvedValue({ template_html_body: "{{email_code}}" } as never);
+
+    expect(await SubscriberLogin(email)).toEqual({ success: true });
+
+    expect(vi.mocked(sendEmail).mock.calls.map((call) => call[3])).toEqual([["saved@example.com"]]);
+  });
 });
 
 describe("VerifySubscriberOTP", () => {
