@@ -14,15 +14,24 @@
   import type { MaintenanceEventsMonitorList } from "$lib/server/types/db";
   import { SveltePurify } from "@humanspeak/svelte-purify";
   import mdToHTML from "$lib/marked";
+  import { slide } from "svelte/transition";
   import { page } from "$app/state";
 
   interface Props {
     maintenance: MaintenanceEventsMonitorList;
     class?: string;
     hideMonitors?: boolean;
+    showUpdates?: boolean;
+    showSummary?: boolean;
   }
 
-  let { maintenance, class: className = "", hideMonitors = false }: Props = $props();
+  let {
+    maintenance,
+    class: className = "",
+    hideMonitors = false,
+    showUpdates = true,
+    showSummary = true
+  }: Props = $props();
   // Check if maintenance is ongoing (current time is between start and end)
   const isOngoing = $derived(() => {
     const now = Date.now() / 1000;
@@ -118,5 +127,41 @@
         {$formatDate(maintenance.end_date_time, page.data.dateAndTimeFormat.datePlusTime)}
       </span>
     </Item.Description>
+    {#if showSummary && maintenance.updates.length > 0}
+      <div class="my-2 grid grid-cols-1 gap-4 text-xs font-medium sm:grid-cols-3">
+        <div
+          class="text-muted-foreground bg-secondary flex items-center justify-between gap-2 rounded-full border p-2 px-4 sm:col-start-3"
+        >
+          <span>{maintenance.updates.length} {$t("Updates")}</span>
+          <Button
+            variant="outline"
+            size="icon-sm"
+            class="rounded-btn -mr-2 {isEmbedded ? 'hidden' : ''}"
+            aria-label={$t("Updates")}
+            aria-expanded={showUpdates}
+            onclick={() => (showUpdates = !showUpdates)}
+          >
+            <ArrowRight class={`transition-transform duration-200 ${showUpdates ? "rotate-90" : ""}`} />
+          </Button>
+        </div>
+      </div>
+      {#if showUpdates}
+        <div transition:slide={{ duration: 220 }} class="flex flex-col gap-4">
+          {#each maintenance.updates as update (update.id)}
+            <div class="flex flex-col gap-2 border-b pb-4 last:border-b-0 last:pb-0">
+              <span class="text-muted-foreground text-xs">
+                {$formatDate(update.posted_at, page.data.dateAndTimeFormat.datePlusTime)}
+              </span>
+              <div
+                class="prose prose-sm dark:prose-invert max-w-none min-w-0 overflow-x-auto wrap-break-word"
+                style="font-size: 14px;"
+              >
+                <SveltePurify html={mdToHTML(update.message)} />
+              </div>
+            </div>
+          {/each}
+        </div>
+      {/if}
+    {/if}
   </Item.Content>
 </Item.Root>

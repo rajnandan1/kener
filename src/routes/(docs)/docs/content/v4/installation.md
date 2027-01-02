@@ -9,7 +9,7 @@ This guide covers all the installation methods available for Kener.
 
 | Requirement | Minimum               | Recommended   |
 | ----------- | --------------------- | ------------- |
-| Node.js     | 18.x                  | 20.x or later |
+| Node.js     | 24.14.0               | 24.x (latest) |
 | RAM         | 512 MB                | 1 GB          |
 | Storage     | 500 MB                | 2 GB          |
 | OS          | Linux, macOS, Windows | Linux         |
@@ -18,20 +18,18 @@ This guide covers all the installation methods available for Kener.
 
 ### Method 1: npm (Recommended for Development)
 
-The simplest way to get started:
+Follow the [database driver prerequisites](/docs/v4/setup/deployment#database-driver-prerequisites). On a new installation, generate a unique random [`KENER_SECRET_KEY`](/docs/v4/setup/environment-variables#kener-secret-key) after installing dependencies.
 
 ```bash
-# Clone the repository
 git clone https://github.com/rajnandan1/kener.git
 cd kener
+npm ci
+npm run init:env
+```
 
-# Install dependencies
-npm install
+Start Redis and check `REDIS_URL` in `.env`. If you use PostgreSQL or MySQL, add your [`DATABASE_URL`](/docs/v4/setup/database-setup#quick-configuration) now. The development server runs migrations and seeds on startup.
 
-# Run database migrations
-npm run migrate
-
-# Start development server
+```bash
 npm run dev
 ```
 
@@ -82,7 +80,7 @@ docker-compose up -d
 
 ### SQLite (Default)
 
-SQLite requires no additional setup. Just set:
+SQLite stores data in a local file. To choose its location, set `DATABASE_URL`.
 
 ```env
 DATABASE_URL=sqlite://./database/kener.db

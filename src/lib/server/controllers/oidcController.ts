@@ -8,7 +8,7 @@
 import * as client from "openid-client";
 import { GenerateRandomHexString } from "../tool.js";
 import db from "$lib/server/db/db";
-import { GenerateToken, CookieConfig } from "./commonController.js";
+import { GenerateSessionToken, CookieConfig } from "./commonController.js";
 import type { OidcSettings } from "$lib/types/site.js";
 import type { UserRecordPublic } from "../types/db.js";
 import { GetSiteDataByKey } from "./siteDataController.js";
@@ -245,7 +245,6 @@ export async function FindOrCreateOidcUser(
       role_ids: roleIds,
       auth_provider: GC.AUTH_PROVIDER_OIDC,
       oidc_sub: oidcData.sub,
-      is_active: 1,
       is_verified: 1,
     });
 
@@ -322,7 +321,8 @@ export async function GenerateOidcSession(user: UserRecordPublic): Promise<{
   token: string;
   cookieConfig: ReturnType<typeof CookieConfig>;
 }> {
-  const token = await GenerateToken(user);
+  const stored = await db.getUserPasswordHashById(user.id);
+  const token = await GenerateSessionToken(user, stored?.password_hash ?? "", stored?.session_version ?? 0);
   const cookieConfig = CookieConfig();
   return { token, cookieConfig };
 }

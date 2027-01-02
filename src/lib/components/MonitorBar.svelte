@@ -27,6 +27,7 @@
     prefetchedData?: MonitorBarResponse;
     prefetchedError?: string;
     groupChildTags?: string[];
+    groupHiddenCount?: number;
     groupMemberDisplay?: GroupMemberDisplay;
     days?: number;
     endOfDayTodayAtTz?: number;
@@ -39,6 +40,7 @@
     prefetchedData,
     prefetchedError,
     groupChildTags = [],
+    groupHiddenCount = 0,
     groupMemberDisplay,
     days,
     endOfDayTodayAtTz,
@@ -49,7 +51,7 @@
   let error = $derived(prefetchedError ?? null);
   let loading = $derived(!data && !error);
   let showGroupPopover = $derived(
-    groupChildTags.length > 0 && typeof days === "number" && typeof endOfDayTodayAtTz === "number"
+    groupChildTags.length + groupHiddenCount > 0 && typeof days === "number" && typeof endOfDayTodayAtTz === "number"
   );
 
   const STATUS_ICON = {
@@ -174,7 +176,7 @@
     </Item.Root>
     {#if !compact}
       <div class="mx-auto flex w-full flex-col gap-1 px-4">
-        <StatusBarCalendar data={data.uptimeData} monitorTag={tag} barHeight={40} radius={8} />
+        <StatusBarCalendar data={data.uptimeData} display={data.display} monitorTag={tag} barHeight={40} radius={8} />
         <div class="flex min-w-0 justify-between gap-3">
           <p class="text-muted-foreground min-w-0 truncate text-xs font-medium">
             {$formatDate(new Date(data.fromTimeStamp * 1000), page.data.dateAndTimeFormat.dateOnly)}
@@ -190,12 +192,13 @@
       <div class="mt-2 flex justify-center gap-2 px-4">
         <GroupMonitorPopover
           tags={groupChildTags}
+          hiddenCount={groupHiddenCount}
           days={days as number}
           endOfDayTodayAtTz={endOfDayTodayAtTz as number}
           display={groupMemberDisplay}
           compactMembers={compact && grid}
         >
-          {$t("Included Monitors (%count)", { count: String(groupChildTags.length) })}
+          {$t("Included Monitors (%count)", { count: String(groupChildTags.length + groupHiddenCount) })}
         </GroupMonitorPopover>
       </div>
     {/if}

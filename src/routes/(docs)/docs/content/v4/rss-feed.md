@@ -32,13 +32,13 @@ Hidden monitors never appear in an item's list of affected monitors. Which items
 
 ## Item shape {#item-shape}
 
-| Field         | Notes                                                                                               |
-| ------------- | --------------------------------------------------------------------------------------------------- |
-| `title`       | `[Incident] ...` or `[Maintenance] ...`                                                             |
-| `link`        | Absolute URL to `/incidents/{id}` or `/maintenances/{id}`                                           |
-| `guid`        | `incident-{id}` or `maintenance-{event_id}` — stable, not a permalink                               |
-| `pubDate`     | RFC-822. Incidents use latest comment time (fallback start time); maintenances use scheduled start. |
-| `description` | CDATA-wrapped text: status, affected monitors, latest update or maintenance description             |
+| Field         | Notes                                                                                                                             |
+| ------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `title`       | `[Incident] ...` or `[Maintenance] ...`                                                                                           |
+| `link`        | Absolute URL to `/incidents/{id}` or `/maintenances/{id}`                                                                         |
+| `guid`        | `incident-{id}` or `maintenance-{event_id}` — stable, not a permalink                                                             |
+| `pubDate`     | RFC-822. Incidents use latest comment time (fallback start time); maintenances use latest update time (fallback scheduled start). |
+| `description` | CDATA-wrapped text: status, affected monitors, maintenance description, latest update                                             |
 
 For maintenances, `{event_id}` is the maintenance **event** id (one item per recurrence), matching the URLs used elsewhere in the app.
 

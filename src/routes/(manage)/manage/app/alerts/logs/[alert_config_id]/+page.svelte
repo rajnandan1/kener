@@ -130,8 +130,7 @@
           action: "deleteMonitorAlertV2",
           data: {
             id: alertToDelete.id,
-            deleteIncident: deleteIncident,
-            incident_id: alertToDelete.incident_id
+            deleteIncident: deleteIncident
           }
         })
       });
@@ -323,7 +322,7 @@
       </AlertDialog.Description>
     </AlertDialog.Header>
 
-    {#if alertToDelete?.incident_id}
+    {#if alertToDelete?.incident_id && data.userPermissions.includes("incidents.write")}
       <div class="flex items-center gap-3 py-2">
         <Checkbox id="delete-incident" bind:checked={deleteIncident} />
         <label for="delete-incident" class="text-sm">

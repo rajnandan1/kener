@@ -53,6 +53,8 @@ Group latency uses selected mode:
 - `MAX`: slowest member latency
 - `MIN`: fastest member latency
 
+A member without a value, such as a Prometheus member whose query failed, does not count. When no member has a value, the group has none. Latency alerts on a group compare this value.
+
 ## Execution delay {#execution-delay}
 
 `executionDelay` (in milliseconds) controls how long the group monitor waits before running its aggregation. This delay gives member monitors time to complete their own checks and update the cache before the group reads their statuses.

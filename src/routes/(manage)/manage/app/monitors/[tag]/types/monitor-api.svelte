@@ -30,23 +30,68 @@
 
   const methods = ["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"];
 
-  function addHeader() {
-    data.headers = [...(data.headers || []), { key: "", value: "" }];
+  type Headers = Array<{ key: string; value: string }>;
+  type HeaderOwner = { headers?: Headers };
+
+  function addHeader(request: HeaderOwner) {
+    request.headers = [...(request.headers || []), { key: "", value: "" }];
   }
 
-  function removeHeader(index: number) {
-    data.headers = data.headers?.filter((_: unknown, i: number) => i !== index);
+  function removeHeader(request: HeaderOwner, index: number) {
+    request.headers = request.headers?.filter((_, i) => i !== index);
   }
 
-  // Warn when a $SECRET env reference would travel over plain http — either to
-  // an http:// target (secrets in url/body/headers) or to an http:// proxy
-  // (credentials embedded in the proxy url).
+  // Off removes the key: the server refuses a token request without a url
+  function setTokenRequest(on: boolean) {
+    if (!on) {
+      delete data.token_request;
+      return;
+    }
+    data.token_request = {
+      url: "",
+      headers: [],
+      body: "grant_type=client_credentials&client_id=$OAUTH_CLIENT_ID&client_secret=$OAUTH_CLIENT_SECRET",
+      token_path: "access_token"
+    };
+  }
+
+  const isPlainHttp = (url: string | undefined) => /^http:\/\//i.test(url ?? "");
+  const hasReference = (request: HeaderOwner & { url?: string; body?: string }) =>
+    /\$\w+/.test(`${request.url} ${request.body || ""} ${JSON.stringify(request.headers || [])}`);
+
+  // Warn when a $SECRET env reference or an access token would travel over plain http: to an http:// target, an
+  // http:// token URL, or an http:// proxy (credentials embedded in the proxy url).
   const secretsOverHttp = $derived(
-    (/^http:\/\//i.test(data.url ?? "") &&
-      /\$\w+/.test(`${data.url} ${data.body || ""} ${JSON.stringify(data.headers || [])}`)) ||
-      (/^http:\/\//i.test(data.proxy ?? "") && /\$\w+/.test(data.proxy))
+    (isPlainHttp(data.url) && (!!data.token_request || hasReference(data))) ||
+      (isPlainHttp(data.token_request?.url) && hasReference(data.token_request)) ||
+      (isPlainHttp(data.proxy) && /\$\w+/.test(data.proxy))
   );
 </script>
+
+{#snippet headerRows(request: HeaderOwner, title: string, name: string)}
+  <div>
+    <div class="mb-2 flex items-center justify-between">
+      <Label>{title}</Label>
+      <Button variant="outline" size="sm" onclick={() => addHeader(request)} aria-label="Add {name}">
+        <Plus class="mr-1 size-4" />
+        Add Header
+      </Button>
+    </div>
+    {#if request.headers && request.headers.length > 0}
+      <div class="space-y-2">
+        {#each request.headers as header, index (index)}
+          <div class="flex items-center gap-2">
+            <Input bind:value={header.key} placeholder="Header Key" aria-label="{name} key" class="flex-1" />
+            <Input bind:value={header.value} placeholder="Header Value" aria-label="{name} value" class="flex-1" />
+            <Button variant="ghost" size="icon" onclick={() => removeHeader(request, index)} aria-label="Remove {name}">
+              <X class="size-4" />
+            </Button>
+          </div>
+        {/each}
+      </div>
+    {/if}
+  </div>
+{/snippet}
 
 <div class="space-y-4">
   <div class="grid grid-cols-4 gap-4">
@@ -55,8 +100,8 @@
       <Input id="api-url" bind:value={data.url} placeholder="https://api.example.com/health" />
       {#if secretsOverHttp}
         <p class="text-xs text-amber-600 dark:text-amber-400">
-          $SECRET values are sent in cleartext — the URL or proxy uses plain http://. Use https:// unless the endpoint
-          is on a trusted network.
+          $SECRET values or the access token are sent in cleartext — the URL, token URL or proxy uses plain http://. Use
+          https:// unless the endpoint is on a trusted network.
         </p>
       {/if}
     </div>
@@ -73,7 +118,7 @@
           {data.method}
         </Select.Trigger>
         <Select.Content>
-          {#each methods as method}
+          {#each methods as method (method)}
             <Select.Item value={method}>{method}</Select.Item>
           {/each}
         </Select.Content>
@@ -92,33 +137,56 @@
     <p class="text-muted-foreground text-xs">Leave empty to use HTTP_PROXY / HTTPS_PROXY from the environment.</p>
   </div>
 
-  <div>
-    <div class="mb-2 flex items-center justify-between">
-      <Label>Headers</Label>
-      <Button variant="outline" size="sm" onclick={addHeader}>
-        <Plus class="mr-1 size-4" />
-        Add Header
-      </Button>
-    </div>
-    {#if data.headers && data.headers.length > 0}
-      <div class="space-y-2">
-        {#each data.headers as header, index}
-          <div class="flex items-center gap-2">
-            <Input bind:value={header.key} placeholder="Header Key" class="flex-1" />
-            <Input bind:value={header.value} placeholder="Header Value" class="flex-1" />
-            <Button variant="ghost" size="icon" onclick={() => removeHeader(index)}>
-              <X class="size-4" />
-            </Button>
-          </div>
-        {/each}
-      </div>
-    {/if}
-  </div>
+  {@render headerRows(data, "Headers", "header")}
 
   {#if data.method !== "GET" && data.method !== "HEAD"}
     <div class="flex flex-col gap-2">
       <Label for="api-body">Request Body</Label>
       <Textarea id="api-body" bind:value={data.body} placeholder={'{"key": "value"}'} rows={4} />
+    </div>
+  {/if}
+
+  <div class="flex flex-col gap-2">
+    <div class="flex items-center space-x-2">
+      <Switch id="api-token-request" bind:checked={() => !!data.token_request, setTokenRequest} />
+      <Label for="api-token-request">Get an access token first</Label>
+    </div>
+    <p class="text-muted-foreground text-xs">
+      Kener sends this request before each check that needs a new token, and adds the token to the check as
+      "Authorization: Bearer &lt;token&gt;". To put the token in a different place, write {"{{token}}"} in the URL, a header
+      or the body above.
+    </p>
+  </div>
+
+  {#if data.token_request}
+    <div class="space-y-4 rounded-md border p-4">
+      <div class="flex flex-col gap-2">
+        <Label for="api-token-url">Token URL <span class="text-destructive">*</span></Label>
+        <Input
+          id="api-token-url"
+          bind:value={data.token_request.url}
+          placeholder="https://auth.example.com/oauth/token"
+        />
+      </div>
+
+      {@render headerRows(data.token_request, "Token Request Headers", "token request header")}
+
+      <div class="flex flex-col gap-2">
+        <Label for="api-token-body">Token Request Body</Label>
+        <Textarea id="api-token-body" bind:value={data.token_request.body} rows={3} />
+        <p class="text-muted-foreground text-xs">
+          $NAME reads the environment variable KENER_VAR_NAME. For a JSON body, add the header Content-Type:
+          application/json.
+        </p>
+      </div>
+
+      <div class="flex flex-col gap-2">
+        <Label for="api-token-path">Token Field</Label>
+        <Input id="api-token-path" bind:value={data.token_request.token_path} placeholder="access_token" />
+        <p class="text-muted-foreground text-xs">
+          Where the token is in the JSON answer. Use dots for nested keys, for example data.token.
+        </p>
+      </div>
     </div>
   {/if}
 

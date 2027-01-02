@@ -17,9 +17,10 @@
     description: string;
     learnMoreUrl?: string;
     enforceSingleActive?: boolean;
+    readOnly?: boolean;
   }
 
-  let { initialProviders, description, learnMoreUrl, enforceSingleActive = false }: Props = $props();
+  let { initialProviders, description, learnMoreUrl, enforceSingleActive = false, readOnly = false }: Props = $props();
 
   let loading = $state(true);
   let saving = $state(false);
@@ -74,7 +75,7 @@
   }
 
   async function save() {
-    if (!selected) return;
+    if (!selected || readOnly) return;
 
     if (enforceSingleActive && selected.isEnabled && !loadSucceeded) {
       toast.error("Provider data hasn't finished loading. Reload the page and try again before enabling a provider.");
@@ -145,8 +146,11 @@
   <div>
     {description}
     {#if learnMoreUrl}
-      <a href={learnMoreUrl} target="_blank" rel="noopener noreferrer" class="text-primary ml-1 underline underline-offset-2"
-        >Learn more</a
+      <a
+        href={learnMoreUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="text-primary ml-1 underline underline-offset-2">Learn more</a
       >.
     {/if}
   </div>
@@ -207,6 +211,7 @@
                     type={req.type}
                     id={fieldId}
                     placeholder={req.placeholder}
+                    disabled={readOnly}
                     required={req.required}
                   />
                 </div>
@@ -215,6 +220,7 @@
                 <Label>Status</Label>
                 <Select.Root
                   type="single"
+                  disabled={readOnly}
                   value={selected.isEnabled ? "enabled" : "disabled"}
                   onValueChange={(value) => {
                     if (!value || !selected) return;
@@ -233,7 +239,7 @@
             </div>
 
             <div class="mt-4 flex flex-row items-center justify-between">
-              <Button type="submit" disabled={saving}>
+              <Button type="submit" disabled={saving || readOnly}>
                 Save Changes for {selected.label}
                 {#if saving}
                   <Loader class="ml-2 inline size-4 animate-spin" />

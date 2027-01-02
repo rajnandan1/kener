@@ -4,11 +4,10 @@ import {
   GetMinuteStartTimestampUTC,
   GetNowTimestampUTC,
   GetNowTimestampUTCInMs,
-  MatchStoredHeaders,
-  MASKED_SECRET,
-  UnparsePercentage,
+  EvaluateUptimeFormulas,
   UptimeCalculator,
 } from "../tool.js";
+import { LabelsFor, MaskStoredSecrets, MONITOR_LABELS, RestoreStoredSecrets } from "../storedSecrets.js";
 import { getCache, setCache } from "../cache/cache.js";
 import type {
   MonitorRecordInsert,
@@ -36,7 +35,7 @@ import {
   DeleteMonitorCaches,
 } from "../cache/setGet.js";
 import alertingQueue from "../queues/alertingQueue.js";
-import { CollapseStatusCounts } from "../../clientTools.js";
+import { CollapseStatusCounts, ResolveMonitorValueDisplay } from "../../clientTools.js";
 import { translate, isLocaleAvailable } from "../i18n.js";
 import type { HeartbeatMonitor, GroupMonitorTypeData } from "../types/monitor.js";
 import { IsValidProxyURL, IsValidHeartbeatSecret, HEARTBEAT_SECRET_RULE } from "../../anywhere.js";
@@ -101,7 +100,7 @@ interface MonitoringDataInput {
   monitor_tag: string;
   timestamp: number;
   status: string;
-  latency?: number;
+  latency?: number | null;
   type: string;
   error_message?: string | null;
   raw_status?: string | null;
@@ -122,15 +121,29 @@ export const InsertMonitoringData = async (data: MonitoringDataInput): Promise<M
     monitor_tag: data.monitor_tag,
     timestamp: data.timestamp,
     status: data.status,
-    latency: data.latency || 0,
+    // No reading is NULL, so that it stays apart from a reading of 0. An eval can give NaN.
+    latency: Number.isFinite(data.latency) ? (data.latency as number) : null,
     type: data.type,
     error_message: data.error_message,
     raw_status: data.raw_status,
   });
 };
 
-export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Promise<unknown[]> => {
+// `sent` is for a write of one minute: the fields that the request has. A row that exists keeps its value of the other
+// field. It is not part of `data`, which the dashboard passes through from the client.
+export const UpdateMonitoringData = async (
+  data: UpdateMonitoringDataInput,
+  sent?: ("status" | "latency")[],
+): Promise<unknown[]> => {
   const end = GetMinuteStartTimestampUTC(data.end);
+  // A NONE monitor that copies its last manual status forward: a status sent for a past minute must reach
+  // the rows the scheduler already filled in after it, or the newer copies keep the old status (#949).
+  // A range write changes only its range.
+  let carry = false;
+  if (sent?.includes("status")) {
+    const [monitor] = await GetMonitorsParsed({ tag: data.monitor_tag, monitor_type: "NONE" });
+    carry = !!monitor?.type_data?.overrideWithLastKnownStatus;
+  }
   const result = await db.updateMonitoringData(
     data.monitor_tag,
     GetMinuteStartTimestampUTC(data.start),
@@ -139,6 +152,8 @@ export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Pro
     data.type,
     data.latency ?? 0,
     data.deviation ?? 0,
+    carry,
+    sent,
   );
 
   const latestData = await db.getLatestMonitoringData(data.monitor_tag);
@@ -148,7 +163,8 @@ export const UpdateMonitoringData = async (data: UpdateMonitoringDataInput): Pro
   // Manual samples reach alerting: a NONE monitor has no other trigger for evaluation.
   // Best-effort: the rows are committed, so a queue outage must not fail the write.
   try {
-    await alertingQueue.push(data.monitor_tag, end, data.newStatus);
+    const stored = await db.getMonitoringDataAt(data.monitor_tag, end);
+    await alertingQueue.push(data.monitor_tag, end, stored?.status ?? data.newStatus);
   } catch (err) {
     console.error(`Failed to enqueue alert evaluation for ${data.monitor_tag} after MANUAL data write:`, err);
   }
@@ -216,35 +232,19 @@ export const GetMonitorsParsed = async (query: MonitorFilter): Promise<Array<Mon
   return parsedMonitors;
 };
 
-const TYPE_DATA_SECRET_FIELDS = ["body", "proxy", "connectionString", "secretString", "tlsKey"];
-
-type TypeDataHeader = { key?: unknown; value?: unknown } | null | undefined;
-
-function mapTypeDataSecrets(
-  typeData: Record<string, unknown>,
-  stored: Record<string, unknown> | null | undefined,
-  transform: (secret: string, storedSecret: unknown) => string,
-): Record<string, unknown> {
-  const result = { ...typeData };
-  for (const field of TYPE_DATA_SECRET_FIELDS) {
-    const value = result[field];
-    if (typeof value === "string" && value) result[field] = transform(value, stored?.[field]);
-  }
-  if (Array.isArray(result.headers)) {
-    const storedHeaders = (Array.isArray(stored?.headers) ? stored.headers : []) as TypeDataHeader[];
-    const matches = MatchStoredHeaders(result.headers, storedHeaders);
-    result.headers = result.headers.map((header: TypeDataHeader, i) => {
-      if (typeof header?.value !== "string" || !header.value) return header;
-      return { ...header, value: transform(header.value, matches[i]?.value) };
-    });
-  }
-  return result;
+type TypeData = Record<string, unknown>;
+interface MonitorSecrets {
+  monitor_type?: string | null;
+  type_data: TypeData | null | undefined;
 }
 
-/** Returns a copy of a monitor with each non-empty type_data secret and header value replaced by `********`. */
+const maskTypeData = (monitorType: string | null | undefined, typeData: TypeData) =>
+  MaskStoredSecrets(typeData, LabelsFor(MONITOR_LABELS, monitorType)) as TypeData;
+
+/** Returns a copy of a monitor with each type_data secret masked as MONITOR_LABELS says. */
 export function MaskMonitorSecrets(monitor: MonitorRecordTyped): MonitorRecordTyped {
   if (!monitor.type_data) return monitor;
-  return { ...monitor, type_data: mapTypeDataSecrets(monitor.type_data, null, () => MASKED_SECRET) };
+  return { ...monitor, type_data: maskTypeData(monitor.monitor_type, monitor.type_data) };
 }
 
 /**
@@ -254,46 +254,59 @@ export function MaskMonitorSecrets(monitor: MonitorRecordTyped): MonitorRecordTy
 export function MaskMonitorRecordSecrets(monitor: MonitorRecord, keepHeartbeatSecret: boolean): MonitorRecord {
   if (!monitor.type_data) return monitor;
   const typeData = parseTypeData(monitor.type_data) ?? {};
-  const masked = mapTypeDataSecrets(typeData, null, () => MASKED_SECRET);
+  const masked = maskTypeData(monitor.monitor_type, typeData);
   if (keepHeartbeatSecret && typeData.secretString !== undefined) masked.secretString = typeData.secretString;
   return { ...monitor, type_data: JSON.stringify(masked) };
 }
 
 /**
- * Puts the stored secret back for each type_data secret or header value sent as `********`. A header is matched by key.
- * A mask with no stored secret saves an empty string, so a mask copied from another monitor is never stored.
+ * Puts the stored secret back for each masked type_data secret. A header is matched by key. Throws StoredSecretError
+ * when the monitor type or a destination field changed and a stored secret would go with it.
  */
-export function RestoreMonitorSecrets(
-  typeData: Record<string, unknown>,
-  stored: Record<string, unknown> | null | undefined,
-): Record<string, unknown> {
-  return mapTypeDataSecrets(typeData, stored, (value, storedValue) =>
-    value === MASKED_SECRET ? (typeof storedValue === "string" ? storedValue : "") : value,
-  );
+export function RestoreMonitorSecrets(sent: MonitorSecrets, stored: MonitorSecrets | undefined): TypeData {
+  const labels = LabelsFor(MONITOR_LABELS, sent.monitor_type);
+  const storedLabels = stored ? LabelsFor(MONITOR_LABELS, stored.monitor_type) : labels;
+  return RestoreStoredSecrets(sent.type_data ?? {}, stored?.type_data, labels, storedLabels) as TypeData;
 }
 
 /** RestoreMonitorSecrets against the saved monitor with this id. Without an id, the type_data comes back as sent. */
 export const RestoreSavedMonitorSecrets = async (
-  typeData: Record<string, unknown>,
+  monitorType: string,
+  typeData: TypeData,
   monitorId?: number,
-): Promise<Record<string, unknown>> => {
+): Promise<TypeData> => {
   const stored = monitorId ? (await db.getMonitors({ id: monitorId }))[0] : undefined;
-  return stored ? RestoreMonitorSecrets(typeData, parseTypeData(stored.type_data)) : typeData;
+  if (!stored) return typeData;
+  return RestoreMonitorSecrets(
+    { monitor_type: monitorType, type_data: typeData },
+    { monitor_type: stored.monitor_type, type_data: parseTypeData(stored.type_data) },
+  );
 };
 
 /**
+ * type_data.token_request must be an object with a url.
+ *
  * type_data.proxy must be a valid http(s):// URL. Node silently ignores any other scheme and
  * throws on a malformed authority, both at check time, so save is where a typo has to fail.
  * `$SECRET` tokens are still raw here and pass. Unparseable type_data is not this check's problem.
  * A proxy equal to `storedProxy` passes, so a bad stored value does not block an unrelated change.
  */
-export function ValidateTypeDataProxy(monitor: Pick<MonitorInput, "type_data">, storedProxy?: unknown): void {
+export function ValidateTypeData(monitor: Pick<MonitorInput, "type_data">, storedProxy?: unknown): void {
   if (!monitor.type_data) return;
   let typeData: unknown;
   try {
     typeData = typeof monitor.type_data === "string" ? JSON.parse(monitor.type_data) : monitor.type_data;
   } catch {
     return;
+  }
+  // Also protects reads: the mask code returns a token_request that is not an object as it is.
+  const tokenRequest = (typeData as { token_request?: unknown } | null)?.token_request;
+  if (tokenRequest !== undefined && tokenRequest !== null) {
+    // Text, an array and any other non-object have no `url`.
+    const url = (tokenRequest as { url?: unknown }).url;
+    if (Array.isArray(tokenRequest) || typeof url !== "string" || !url.trim()) {
+      throw new Error("token_request must be an object with a url");
+    }
   }
   // type_data is parsed JSON, so `proxy` can be any type. Absent or blank means no proxy;
   // anything else - an object or a number included - has to be a proxy URL.
@@ -339,11 +352,19 @@ export function WithValidHeartbeatSecret<T extends Pick<MonitorInput, "monitor_t
 export const CreateUpdateMonitor = async (monitor: MonitorInput): Promise<number | number[]> => {
   let monitorData = { ...monitor };
   const stored = monitorData.id ? (await db.getMonitors({ id: monitorData.id }))[0] : undefined;
+  // An update leaves out undefined columns, so the checks below must see the type that the row keeps.
+  if (stored && monitorData.monitor_type === undefined) monitorData.monitor_type = stored.monitor_type;
   const storedTypeData = parseTypeData(stored?.type_data);
   const typeData = monitorData.type_data ? parseTypeData(monitorData.type_data) : null;
   if (stored && monitorData.type_data === undefined) monitorData.type_data = stored.type_data;
-  else if (typeData) monitorData.type_data = JSON.stringify(RestoreMonitorSecrets(typeData, storedTypeData));
-  ValidateTypeDataProxy(monitorData, storedTypeData?.proxy);
+  else if (typeData) {
+    const restored = RestoreMonitorSecrets(
+      { monitor_type: monitorData.monitor_type, type_data: typeData },
+      stored && { monitor_type: stored.monitor_type, type_data: storedTypeData },
+    );
+    monitorData.type_data = JSON.stringify(restored);
+  }
+  ValidateTypeData(monitorData, storedTypeData?.proxy);
   monitorData = WithValidHeartbeatSecret(monitorData, storedTypeData?.secretString);
   if (monitorData.id) {
     return await db.updateMonitor(monitorData as MonitorRecord);
@@ -359,7 +380,7 @@ export const CreateMonitor = async (monitor: MonitorInput): Promise<number[]> =>
     throw new Error("monitor id must be empty or 0");
   }
   validateMonitorTag(monitorData.tag);
-  ValidateTypeDataProxy(monitorData);
+  ValidateTypeData(monitorData);
   return await db.insertMonitor(monitorData);
 };
 
@@ -555,7 +576,7 @@ export const RegisterHeartbeat = async (tag: string, secret: string): Promise<st
           monitor_tag: tag,
           timestamp: nowSec,
           status: GC.UP,
-          latency: 0,
+          latency: null,
           type: GC.SIGNAL,
           error_message: null,
         });
@@ -848,6 +869,7 @@ export const GetBadge = async (badgeType: BadgeType, params: BadgeParams): Promi
         stats,
         m.monitor_settings_json?.uptime_formula_numerator,
         m.monitor_settings_json?.uptime_formula_denominator,
+        ResolveMonitorValueDisplay(m.monitor_settings_json),
       );
     }
 
@@ -896,11 +918,23 @@ export const CalculateUptimeForLastNRows = async (
   denominatorStr: string,
 ): Promise<number> => {
   const statusCounts = await db.getStatusCountsForLastN(tag, lastX);
-  const uptime = UptimeCalculator([statusCounts], numeratorStr, denominatorStr);
-  return UnparsePercentage(uptime.uptime);
+  const [numerator, denominator] = EvaluateUptimeFormulas(
+    {
+      up: statusCounts.countOfUp,
+      degraded: statusCounts.countOfDegraded,
+      down: statusCounts.countOfDown,
+      maintenance: statusCounts.countOfMaintenance,
+    },
+    numeratorStr,
+    denominatorStr,
+  );
+  if (denominator === 0) return NaN;
+  // Not the displayed uptime, which has 4 decimals. 10 decimals removes the float error (57 / 100 * 100 is
+  // 56.99999999999999) and still separates a ratio from a 4-decimal value in windows of up to a million checks.
+  return Number(((numerator / denominator) * 100).toFixed(10));
 };
 
-export const IsUptimeGreaterThanXPercent = async (
+export const IsUptimeAtLeastXPercent = async (
   tag: string | string[],
   lastX: number,
   threshold: number,
@@ -908,7 +942,7 @@ export const IsUptimeGreaterThanXPercent = async (
   denominatorStr: string,
 ): Promise<boolean> => {
   const uptimePercent = await CalculateUptimeForLastNRows(tag, lastX, numeratorStr, denominatorStr);
-  return uptimePercent > threshold;
+  return uptimePercent >= threshold;
 };
 
 export const IsUptimeLessThanXPercent = async (
@@ -928,7 +962,7 @@ export const GetStatusCountsByIntervalGroupedByMonitor = async (
   numberOfPoints: number,
 ): Promise<Array<TimestampStatusCountByMonitor>> => {
   const sortedTags = [...monitorTags].sort();
-  const cacheKey = `status_counts_grouped:${sortedTags.join(",")}:${startTimestamp}:${intervalInSeconds}:${numberOfPoints}`;
+  const cacheKey = `status_counts_grouped:v2:${sortedTags.join(",")}:${startTimestamp}:${intervalInSeconds}:${numberOfPoints}`;
   const cached = await getCache<Array<TimestampStatusCountByMonitor>>(cacheKey);
   if (cached) {
     return cached;
@@ -943,6 +977,6 @@ export const GetStatusCountsByIntervalGroupedByMonitor = async (
   await setCache(cacheKey, result, 60);
   return result;
 };
-export const GetLastKnownStatus = async (monitor_tag: string): Promise<MonitoringData | undefined> => {
-  return await db.getLastKnownStatus(monitor_tag);
+export const GetLastKnownStatus = async (monitor_tag: string, until: number): Promise<MonitoringData | undefined> => {
+  return await db.getLastKnownStatus(monitor_tag, until);
 };

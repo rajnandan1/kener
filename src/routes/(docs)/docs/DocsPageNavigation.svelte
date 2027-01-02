@@ -15,17 +15,17 @@
   }
 </script>
 
-<nav class="border-border mt-16 border-t pt-8">
-  <div class="grid grid-cols-2 gap-4">
+<nav class="mt-16" aria-label="Previous and next page">
+  <div class="grid gap-1.5 sm:grid-cols-2">
     {#if prevPage}
       <a
         href={getHref(prevPage.slug)}
-        class=" text-foreground hover:bg-accent flex items-center justify-start gap-3 rounded p-4 no-underline transition-all duration-200"
+        class=" text-foreground border-border hover:bg-muted flex items-center justify-start gap-3 rounded-xl border p-5 no-underline transition-all duration-200"
       >
         <ChevronLeft class="h-4 w-4" />
         <div class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs tracking-wide uppercase">Previous</span>
-          <span class="text-[0.9375rem] font-medium">{prevPage.title}</span>
+          <span class="text-muted-foreground text-sm">Previous</span>
+          <span class="text-base font-medium">{prevPage.title}</span>
         </div>
       </a>
     {:else}
@@ -35,11 +35,11 @@
     {#if nextPage}
       <a
         href={getHref(nextPage.slug)}
-        class="text-foreground hover:bg-accent flex items-center justify-end gap-3 rounded p-4 text-right no-underline transition-all duration-200"
+        class="text-foreground border-border hover:bg-muted flex items-center justify-end gap-3 rounded-xl border p-5 text-right no-underline transition-all duration-200"
       >
         <div class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs tracking-wide uppercase">Next</span>
-          <span class="text-[0.9375rem] font-medium">{nextPage.title}</span>
+          <span class="text-muted-foreground text-sm">Next</span>
+          <span class="text-base font-medium">{nextPage.title}</span>
         </div>
         <ChevronRight class="h-4 w-4" />
       </a>

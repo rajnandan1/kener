@@ -28,6 +28,7 @@ const maintenance = (overrides: Partial<MaintenanceEventsMonitorList>): Maintena
   end_date_time: now,
   is_global: "NO",
   monitors: [],
+  updates: [],
   created_at: "",
   updated_at: "",
   ...overrides,
@@ -79,6 +80,34 @@ describe("/rss.xml with forceExclusivity off", () => {
   it("lists a global maintenance as affecting all monitors", async () => {
     const xml = await rootFeed([], [maintenance({ id: 8, is_global: "YES", monitors: [] })]);
     expect(itemFor(xml, "maintenance-8")).toContain("Affected: All monitors");
+  });
+
+  it("dates a maintenance by its latest update and ends the description with it", async () => {
+    const update = (id: number, message: string, posted_at: number) => ({
+      ...{ id, event_id: 9, message, posted_at },
+      ...{ created_at: "", updated_at: "" },
+    });
+    const updates = [update(2, "Still working", now - 60), update(1, "Started late", now - 1800)];
+    const xml = await rootFeed(
+      [incident({ id: 3, start_date_time: now - 600 })],
+      [
+        maintenance({ id: 9, description: "Kernel patches", updates }),
+        maintenance({ id: 10, description: "No news", start_date_time: now - 3600 }),
+      ],
+    );
+
+    const item = itemFor(xml, "maintenance-9");
+    expect(item).toContain(`<pubDate>${new Date((now - 60) * 1000).toUTCString()}</pubDate>`);
+    expect(item).toContain("\n\nKernel patches\n\nStill working]]></description>");
+    expect(item).not.toContain("Started late");
+    expect(itemFor(xml, "maintenance-10")).toContain(
+      `<pubDate>${new Date((now - 3600) * 1000).toUTCString()}</pubDate>`,
+    );
+    expect([...xml.matchAll(/<guid[^>]*>([^<]+)/g)].map((match) => match[1])).toEqual([
+      "maintenance-9",
+      "incident-3",
+      "maintenance-10",
+    ]);
   });
 
   it("lists every incident, with or without visible monitors", async () => {

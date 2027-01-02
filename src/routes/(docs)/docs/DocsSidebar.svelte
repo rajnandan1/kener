@@ -3,7 +3,7 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
 
-  import { base } from "$app/paths";
+  import { docsHref, docsTabHref } from "./docs-links";
 
   interface Props {
     config: DocsConfig;
@@ -97,25 +97,31 @@
   }
 
   function getHref(slug: string): string {
-    if (!config.activeVersion) {
-      return `${base}/docs/${slug}`;
-    }
-
-    if (slug.startsWith(`${config.activeVersion}/`)) {
-      return `${base}/docs/${slug}`;
-    }
-
-    return `${base}/docs/${config.activeVersion}/${slug}`;
+    return docsHref(config, `/docs/${slug}`);
   }
 </script>
 
-<nav class="p-6 pr-4 pl-4">
+<nav class="py-6 lg:pt-10" aria-label="Docs pages">
   <div class="scrollbar-hidden flex flex-col gap-6">
+    <!-- The navigation bar has no room for the tabs below lg. -->
+    <ul class="m-0 list-none p-0 lg:hidden">
+      {#each config.navigation?.tabs ?? [] as tab (tab.name)}
+        <li>
+          <a
+            href={docsTabHref(config, tab)}
+            rel={tab.url ? "external" : undefined}
+            class="block rounded-lg px-3 py-1.5 font-medium no-underline"
+            class:active={tab.key && tab.key === config.activeTabKey}
+            onclick={handleLinkClick}>{tab.name}</a
+          >
+        </li>
+      {/each}
+    </ul>
     {#each config.sidebar as group (group.group)}
-      <div class="mb-2">
+      <div>
         {#if group.collapsible}
           <button
-            class="text-foreground hover:text-accent-foreground flex w-full cursor-pointer items-center justify-start gap-2 rounded border-none bg-transparent px-3 py-2 text-xs font-semibold tracking-wide uppercase transition-all duration-200"
+            class="text-foreground hover:text-foreground flex w-full cursor-pointer items-center justify-start gap-2 rounded border-none bg-transparent px-3 py-2 text-sm font-medium transition-all duration-200"
             onclick={() => toggleGroup(group.group)}
             aria-expanded={isExpanded(group)}
           >
@@ -127,9 +133,7 @@
             {/if}
           </button>
         {:else}
-          <div
-            class="text-foreground flex w-full items-center justify-between px-3 py-0 text-xs font-semibold tracking-wide uppercase"
-          >
+          <div class="text-foreground flex w-full items-center justify-between px-3 py-0 text-sm font-medium">
             <span>{group.group}</span>
           </div>
         {/if}
@@ -140,7 +144,7 @@
                 {#if docPage.pages && docPage.pages.length > 0}
                   <!-- Parent page with nested pages -->
                   <button
-                    class="text-muted-foreground hover:text-accent-foreground flex w-full cursor-pointer items-center justify-start gap-2 rounded border-none bg-transparent px-3 py-1 text-left text-sm transition-all duration-200"
+                    class="text-muted-foreground hover:text-foreground flex w-full cursor-pointer items-center justify-start gap-2 rounded-lg border-none bg-transparent px-3 py-1.5 text-left text-sm transition-all duration-200"
                     class:active={isActiveSlug(docPage.slug)}
                     onclick={() => togglePage(docPage.slug)}
                     aria-expanded={isPageExpanded(docPage)}
@@ -160,7 +164,7 @@
                         <li>
                           <a
                             href={getHref(nestedPage.slug)}
-                            class="text-muted-foreground hover:text-accent-foreground block truncate rounded px-3 py-1 text-sm no-underline transition-all duration-200"
+                            class="text-muted-foreground hover:text-foreground block truncate rounded-lg px-3 py-1.5 text-sm no-underline transition-all duration-200"
                             class:active={isActiveSlug(nestedPage.slug)}
                             onclick={handleLinkClick}
                           >
@@ -174,7 +178,7 @@
                   <!-- Regular page without nested pages -->
                   <a
                     href={getHref(docPage.slug)}
-                    class="text-muted-foreground hover:text-accent-foreground block truncate rounded px-3 py-1 text-sm no-underline transition-all duration-200"
+                    class="text-muted-foreground hover:text-foreground block truncate rounded-lg px-3 py-1.5 text-sm no-underline transition-all duration-200"
                     class:active={isActiveSlug(docPage.slug)}
                     onclick={handleLinkClick}
                   >
@@ -187,12 +191,35 @@
         {/if}
       </div>
     {/each}
+
+    <ul class="border-border m-0 list-none border-t p-0 pt-4">
+      <li>
+        <a
+          href={getHref("llms.txt")}
+          rel="external"
+          class="text-muted-foreground hover:text-foreground block rounded-lg px-3 py-1.5 text-sm no-underline"
+          >llms.txt</a
+        >
+      </li>
+      {#each config.footerLinks ?? [] as link (link.url)}
+        <li>
+          <a
+            href={link.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="text-muted-foreground hover:text-foreground block rounded-lg px-3 py-1.5 text-sm no-underline"
+            >{link.name}</a
+          >
+        </li>
+      {/each}
+    </ul>
   </div>
 </nav>
 
 <style>
   .active {
-    color: var(--primary);
+    background: color-mix(in oklch, #ff6600 13%, transparent);
+    color: var(--foreground);
     font-weight: 500;
   }
 </style>

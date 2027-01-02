@@ -28,7 +28,8 @@
       page.data.monitorSharingOptions?.showShareEmbedMonitor &&
       page.data.subMenuOptions?.showShareEmbedMonitor
   );
-  let monitorTag = page.params.monitor_tag;
+  // Derived: a link from a group to a member changes the page without a new component
+  let monitorTag = $derived(page.params.monitor_tag);
   let monitorTheme = $state<"light" | "dark">(mode.current === "dark" ? "dark" : "light");
   let monitorEmbedType = $state<"script" | "iframe">("iframe");
 
@@ -191,7 +192,9 @@
 
       <!-- Latency Embed -->
       <div>
-        <Label class="mb-2 block text-sm font-semibold">{$t("Latency Embed")}</Label>
+        <Label class="mb-2 block text-sm font-semibold wrap-anywhere">
+          {page.data.monitorValueDisplay ? (page.data.monitorValueDisplay.label ?? $t("Value")) : $t("Latency Embed")}
+        </Label>
         <div class="flex flex-col gap-3 rounded-3xl border p-4">
           <iframe title="latency embed preview" src={latencyPreviewUrl()} width="100%" height="200" frameborder="0"
           ></iframe>
