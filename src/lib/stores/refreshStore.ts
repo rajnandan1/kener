@@ -32,7 +32,7 @@ function createRefreshStore() {
     updateLastRefresh: () =>
       update((state) => ({
         ...state,
-        lastRefresh: Date.now(),
+        lastRefresh: Math.floor(Date.now() / 1000),
       })),
 
     setState: (newState: RefreshState) => set(newState),

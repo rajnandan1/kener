@@ -86,10 +86,19 @@
     return Math.min(MAX_REFRESH_INTERVAL, Math.max(MIN_REFRESH_INTERVAL, Math.floor(interval)));
   }
 
+  function savePreference(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value);
+    } catch (error) {
+      // a full or blocked storage must not stop the timer change that follows
+      console.error("Failed to save refresh preference:", error);
+    }
+  }
+
   function saveRefreshInterval() {
     refreshInterval = normalizeRefreshInterval(refreshInterval);
 
-    localStorage.setItem("kener-global-refresh-interval", String(refreshInterval));
+    savePreference("kener-global-refresh-interval", String(refreshInterval));
 
     refreshStore.setInterval(refreshInterval);
 
@@ -100,7 +109,7 @@
 
   function toggleGlobalRefresh() {
     refreshStore.toggle();
-    localStorage.setItem("kener-global-refresh-enabled", String($refreshStore.enabled));
+    savePreference("kener-global-refresh-enabled", String($refreshStore.enabled));
 
     if ($refreshStore.enabled) {
       startGlobalRefresh();
@@ -116,10 +125,10 @@
     refreshInterval = normalizeRefreshInterval(savedInterval);
     refreshStore.setInterval(refreshInterval);
 
-    if (localStorage.getItem("kener-global-refresh-enabled") === "true") {
-      refreshStore.setState({ ...$refreshStore, enabled: true });
-      startGlobalRefresh();
-    }
+    // the store outlives this layout, so restore false too
+    const enabled = localStorage.getItem("kener-global-refresh-enabled") === "true";
+    refreshStore.setState({ ...$refreshStore, enabled });
+    if (enabled) startGlobalRefresh();
 
     return stopGlobalRefresh;
   });
