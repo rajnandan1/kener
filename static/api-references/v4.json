@@ -47,6 +47,9 @@
       "name": "Maintenance Events"
     },
     {
+      "name": "Maintenance Updates"
+    },
+    {
       "name": "Images"
     }
   ],
@@ -404,6 +407,7 @@
         "tags": ["Monitor Data"],
         "operationId": "upsertMonitorDataPoint",
         "summary": "Upsert one monitor data point",
+        "description": "On a None monitor with \"Override with last known status\", a status in the body also replaces the later minutes that the monitor filled in by itself, up to the next manual write.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1072,6 +1076,7 @@
         "tags": ["Site"],
         "operationId": "updateSiteConfig",
         "summary": "Update one site config entry",
+        "description": "For `font`, use letters, numbers, spaces, hyphens, and underscores in `family`. Leave `cssSrc` empty or use an HTTPS stylesheet on fonts.bunny.net or fonts.googleapis.com. For `customCSS`, send CSS without a closing style tag.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1568,6 +1573,200 @@
         }
       }
     },
+    "/api/v4/maintenances/{maintenance_id}/events/{event_id}/updates": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MaintenanceId"
+        },
+        {
+          "$ref": "#/components/parameters/EventId"
+        }
+      ],
+      "get": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "listMaintenanceUpdates",
+        "summary": "List the updates of one maintenance event",
+        "description": "Newest first.",
+        "responses": {
+          "200": {
+            "description": "Update list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["updates"],
+                  "properties": {
+                    "updates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MaintenanceUpdate"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "createMaintenanceUpdate",
+        "summary": "Post an update on one maintenance event",
+        "description": "Emails the subscribers to maintenance updates, unless the maintenance is inactive. The update does not change the end time of the event.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMaintenanceUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Update created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["update"],
+                  "properties": {
+                    "update": {
+                      "$ref": "#/components/schemas/MaintenanceUpdate"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v4/maintenances/{maintenance_id}/events/{event_id}/updates/{update_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MaintenanceId"
+        },
+        {
+          "$ref": "#/components/parameters/EventId"
+        },
+        {
+          "$ref": "#/components/parameters/UpdateId"
+        }
+      ],
+      "get": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "getMaintenanceUpdate",
+        "summary": "Get one update",
+        "responses": {
+          "200": {
+            "description": "Update",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["update"],
+                  "properties": {
+                    "update": {
+                      "$ref": "#/components/schemas/MaintenanceUpdate"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "updateMaintenanceUpdate",
+        "summary": "Change the message of one update",
+        "description": "Sends no email. The timestamp stays the same.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMaintenanceUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Update changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["update"],
+                  "properties": {
+                    "update": {
+                      "$ref": "#/components/schemas/MaintenanceUpdate"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "deleteMaintenanceUpdate",
+        "summary": "Delete one update",
+        "responses": {
+          "200": {
+            "description": "Update deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
     "/api/v4/images": {
       "post": {
         "tags": ["Images"],
@@ -1697,6 +1896,14 @@
         "schema": {
           "type": "integer"
         }
+      },
+      "UpdateId": {
+        "name": "update_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
       }
     },
     "responses": {
@@ -1821,7 +2028,7 @@
           },
           "type_data": {
             "type": "object",
-            "description": "Settings for the monitor's `monitor_type`. Every response except the `POST /api/v4/monitors` response shows `body`, `proxy`, `connectionString`, `secretString`, `tlsKey`, and each `headers` value as `********` when it is set. A `PATCH` that sends `********` back keeps the stored value.",
+            "description": "Settings for the monitor's `monitor_type`. Every response except the `POST /api/v4/monitors` response masks each stored secret: `body`, `token_request.body`, `connectionString`, `secretString`, `tlsKey`, and each `headers` and `token_request.headers` value show as `********`, and `url`, `proxy`, and `token_request.url` show their origin plus `/********`. A Docker `daemon` shows its `user:password` as `********`. A `PATCH` that sends a masked value back keeps the stored value while the destination stays the same: `url`, `proxy`, `token_request.url`, and the Docker `daemon` and `connectionType`. A `PATCH` with `type_data` that changes a destination or `monitor_type` must send each stored secret again, or an empty value to remove it; otherwise it returns `400` with code `BAD_REQUEST`. A `PATCH` without `type_data` keeps every stored value. A `PATCH` replaces `token_request` as a whole, so a stored header or body that it leaves out is removed.",
             "additionalProperties": true
           },
           "include_degraded_in_downtime": {
@@ -1832,6 +2039,12 @@
           },
           "monitor_settings_json": {
             "type": "object",
+            "properties": {
+              "value_display": {
+                "description": "`value_display` names the value of the monitor and gives it a unit: an object with `label` (up to 64 characters), `unit` (up to 16 characters; without it the value is a time, and `\"\"` shows the number alone) and `decimals` (whole number from 0 to 6, used with `unit`). It changes only what is shown. The API does not validate it, and an invalid key is ignored. A `PATCH` merges `monitor_settings_json` one level deep, so send `\"value_display\": null` to remove it.",
+                "examples": [{ "unit": "°C", "decimals": 1, "label": "Water temperature" }]
+              }
+            },
             "additionalProperties": true
           },
           "external_url": {
@@ -1857,6 +2070,56 @@
             "pattern": "^[A-Za-z0-9._~-]+$",
             "description": "`HEARTBEAT` only. The heartbeat secret: the last segment of `/ext/heartbeat/{tag}/{secret}`. Use at least 12 characters from `A-Z a-z 0-9 . _ ~ -`. A new or changed value that breaks this rule returns `400` with code `BAD_REQUEST`. A stored value sent back unchanged is accepted. If a `HEARTBEAT` monitor is saved without it, the server generates one (for example `focused-galois-sharp-chaum`). The `POST` response shows it. `GET` and `PATCH` responses mask it. A cloned heartbeat monitor gets a new secret.",
             "examples": ["my-job-hb-secret-01"]
+          },
+          "dbType": {
+            "description": "`SQL` only, and required for it. `pg` for PostgreSQL, or `mysql2` for MySQL and MariaDB. A `POST` with any other value, or without it, returns `400` with code `BAD_REQUEST`. A `PATCH` does too, unless the monitor is already an `SQL` monitor with that same value: such a monitor stays `DOWN`, but you can still pause, hide, or rename it.",
+            "examples": ["pg"]
+          },
+          "disableDegraded": {
+            "type": "boolean",
+            "description": "`HEARTBEAT` only. When `true`, a late heartbeat goes from `UP` straight to `DOWN`: only `downRemainingMinutes` counts. Off when missing. Any value other than the boolean `true` leaves it off."
+          },
+          "token_request": {
+            "type": ["object", "null"],
+            "description": "`API` only. A `POST` that Kener sends before the check to get an access token. The check sends it as `Authorization: Bearer <token>`, or where `{{token}}` stands in `url`, `headers`, or `body`. `GET` and `PATCH` responses mask each `headers` value and `body` as `********`, and `url` shows its origin plus `/********`. A `PATCH` replaces this object as a whole, so send all of its fields. `null` removes it. Adding it, removing it, or changing its `url` is a change of destination: send each stored secret again. The whole request must finish within the monitor's `timeout`.",
+            "required": ["url"],
+            "properties": {
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The token URL. A `$NAME` reads `KENER_VAR_NAME`."
+              },
+              "headers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "body": {
+                "type": "string",
+                "description": "The content type is `application/x-www-form-urlencoded` unless `headers` has a `Content-Type`. In a form body, the value of each `$NAME` is percent-encoded."
+              },
+              "token_path": {
+                "type": "string",
+                "default": "access_token",
+                "description": "Where the token is in the JSON answer, with dots for nested keys."
+              }
+            },
+            "examples": [
+              {
+                "url": "https://auth.example.com/oauth/token",
+                "body": "grant_type=client_credentials&client_id=$OAUTH_CLIENT_ID&client_secret=$OAUTH_CLIENT_SECRET",
+                "token_path": "access_token"
+              }
+            ]
           }
         },
         "additionalProperties": true
@@ -1952,6 +2215,12 @@
           },
           "monitor_settings_json": {
             "type": "object",
+            "properties": {
+              "value_display": {
+                "description": "`value_display` names the value of the monitor and gives it a unit: an object with `label` (up to 64 characters), `unit` (up to 16 characters; without it the value is a time, and `\"\"` shows the number alone) and `decimals` (whole number from 0 to 6, used with `unit`). It changes only what is shown. The API does not validate it, and an invalid key is ignored. A `PATCH` merges `monitor_settings_json` one level deep, so send `\"value_display\": null` to remove it.",
+                "examples": [{ "unit": "°C", "decimals": 1, "label": "Water temperature" }]
+              }
+            },
             "additionalProperties": true
           },
           "external_url": {
@@ -2073,6 +2342,12 @@
             "oneOf": [
               {
                 "type": "object",
+                "properties": {
+                  "value_display": {
+                    "description": "`value_display` names the value of the monitor and gives it a unit: an object with `label` (up to 64 characters), `unit` (up to 16 characters; without it the value is a time, and `\"\"` shows the number alone) and `decimals` (whole number from 0 to 6, used with `unit`). It changes only what is shown. The API does not validate it, and an invalid key is ignored. A `PATCH` merges `monitor_settings_json` one level deep, so send `\"value_display\": null` to remove it.",
+                    "examples": [{ "unit": "°C", "decimals": 1, "label": "Water temperature" }]
+                  }
+                },
                 "additionalProperties": true
               },
               {
@@ -2122,7 +2397,8 @@
           },
           "latency": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "description": "The value of the check. `0` also means that the check got no reading."
           },
           "type": {
             "type": "string"
@@ -2484,7 +2760,7 @@
             "type": "string"
           },
           "value": {
-            "description": "Secret fields (`oidcSettings.client_secret` and the `Secret Key` of `captcha.*` entries) are returned masked. A PATCH that sends the masked value back keeps the stored secret, or saves an empty secret when none is stored."
+            "description": "Secret fields (`oidcSettings.client_secret` and the `Secret Key` of `captcha.*` entries) are returned masked. A PATCH that sends the masked value back, or leaves it out, keeps the stored secret, or saves an empty secret when none is stored. A PATCH that changes `oidcSettings.issuer_url` must send `client_secret` again; otherwise it returns `400` with code `BAD_REQUEST`."
           },
           "data_type": {
             "type": "string"
@@ -2510,6 +2786,18 @@
           },
           "rrule": {
             "type": "string"
+          },
+          "timezone": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA time zone the rrule repeats in, such as America/New_York. Empty or null repeats in UTC. An unknown zone returns 400.",
+            "examples": ["America/New_York"]
           },
           "duration_seconds": {
             "type": "integer",
@@ -2560,6 +2848,18 @@
             "minLength": 1,
             "description": "Valid RRULE string"
           },
+          "timezone": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA time zone the rrule repeats in, such as America/New_York. Empty or null repeats in UTC. An unknown zone returns 400.",
+            "examples": ["America/New_York"]
+          },
           "duration_seconds": {
             "type": "integer",
             "minimum": 1
@@ -2593,6 +2893,18 @@
           },
           "rrule": {
             "type": "string"
+          },
+          "timezone": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA time zone the rrule repeats in, such as America/New_York. Empty or null repeats in UTC. An unknown zone returns 400.",
+            "examples": ["America/New_York"]
           },
           "duration_seconds": {
             "type": "integer",
@@ -2686,6 +2998,60 @@
           }
         ]
       },
+      "MaintenanceUpdate": {
+        "type": "object",
+        "required": ["id", "maintenance_id", "event_id", "message", "timestamp", "created_at", "updated_at"],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "maintenance_id": {
+            "type": "integer"
+          },
+          "event_id": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string",
+            "description": "Markdown text.",
+            "examples": ["The work takes longer than expected."]
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Time of posting, in Unix seconds. Clients cannot set it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateMaintenanceUpdateRequest": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Markdown text. It cannot be empty."
+          }
+        }
+      },
+      "UpdateMaintenanceUpdateRequest": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Markdown text. It cannot be empty."
+          }
+        }
+      },
       "PageSettings": {
         "type": "object",
         "description": "Per-page display configuration. On update, provided fields are deep-merged into the current settings; omitted fields are left untouched.",
@@ -2723,6 +3089,16 @@
             "enum": ["default-list", "default-grid", "compact-list", "compact-grid"],
             "default": "default-list",
             "description": "How monitors are laid out on the status page."
+          },
+          "monitor_latency_display": {
+            "type": "object",
+            "description": "Which values a monitor row shows, always in the order current, avg, min, max. current is the value of the latest check; avg, min and max cover the days on display. With avg alone the row shows the bare value, and other choices are labelled. SSL monitors show certificate details instead.",
+            "properties": {
+              "current": { "type": "boolean", "default": false },
+              "avg": { "type": "boolean", "default": true },
+              "min": { "type": "boolean", "default": false },
+              "max": { "type": "boolean", "default": false }
+            }
           },
           "meta_page_title": {
             "type": "string",

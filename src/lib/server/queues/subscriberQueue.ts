@@ -27,6 +27,14 @@ const getQueue = () => {
   return subscriberQueue;
 };
 
+export const GetSubscriberEmailTemplate = async (variables: SubscriptionVariableMap) => {
+  if (variables.is_maintenance === true) {
+    const maintenanceTemplate = await GetGeneralEmailTemplateById("maintenance_update");
+    if (maintenanceTemplate) return maintenanceTemplate;
+  }
+  return await GetGeneralEmailTemplateById("subscription_update");
+};
+
 const addWorker = () => {
   if (worker) return worker;
 
@@ -38,7 +46,7 @@ const addWorker = () => {
       const siteData = await GetAllSiteData();
       const templateSiteVars = siteDataToVariables(siteData);
 
-      const template = await GetGeneralEmailTemplateById("subscription_update");
+      const template = await GetSubscriberEmailTemplate(variables);
       if (!template) {
         throw new Error("Subscription email template not found");
       }

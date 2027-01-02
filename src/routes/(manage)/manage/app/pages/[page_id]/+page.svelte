@@ -10,6 +10,7 @@
   import { Spinner } from "$lib/components/ui/spinner/index.js";
   import { Switch } from "$lib/components/ui/switch/index.js";
   import { Textarea } from "$lib/components/ui/textarea/index.js";
+  import { Checkbox } from "$lib/components/ui/checkbox/index.js";
   import { toast } from "svelte-sonner";
   import Loader from "@lucide/svelte/icons/loader";
   import SaveIcon from "@lucide/svelte/icons/save";
@@ -29,6 +30,7 @@
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   import GC from "$lib/global-constants.js";
+  import { ResolveMonitorLatencyDisplay } from "$lib/clientTools.js";
 
   // Default page settings
   const defaultPageSettings: PageSettingsType = {
@@ -36,7 +38,8 @@
       desktop: GC.DEFAULT_STATUS_HISTORY_DAYS_DESKTOP,
       mobile: GC.DEFAULT_STATUS_HISTORY_DAYS_MOBILE
     },
-    monitor_layout_style: GC.DEFAULT_MONITOR_LAYOUT_STYLE
+    monitor_layout_style: GC.DEFAULT_MONITOR_LAYOUT_STYLE,
+    monitor_latency_display: ResolveMonitorLatencyDisplay(undefined)
   };
 
   interface PageWithMonitors extends PageRecord {
@@ -141,6 +144,7 @@
                 ? JSON.parse(foundPage.page_settings_json)
                 : foundPage.page_settings_json;
             pageSettings = { ...structuredClone(defaultPageSettings), ...parsed };
+            pageSettings.monitor_latency_display = ResolveMonitorLatencyDisplay(parsed?.monitor_latency_display);
           } catch {
             pageSettings = structuredClone(defaultPageSettings);
           }
@@ -857,6 +861,36 @@
             <p class="text-muted-foreground text-xs">
               Default is <code class="bg-muted rounded px-1 font-mono">default-list</code>
             </p>
+          </div>
+
+          <hr class="border-muted" />
+
+          <!-- Monitor Latency Display -->
+          <div class="space-y-4">
+            <div>
+              <Label class="text-base font-medium">Monitor Latency Display</Label>
+              <p class="text-muted-foreground text-sm">
+                Choose which values each monitor row shows. SSL monitors always show certificate details.
+              </p>
+            </div>
+            <div class="flex flex-col gap-3">
+              <div class="flex items-center space-x-3">
+                <Checkbox id="latency-current" bind:checked={pageSettings.monitor_latency_display.current} />
+                <Label for="latency-current" class="cursor-pointer">Current</Label>
+              </div>
+              <div class="flex items-center space-x-3">
+                <Checkbox id="latency-avg" bind:checked={pageSettings.monitor_latency_display.avg} />
+                <Label for="latency-avg" class="cursor-pointer">Average</Label>
+              </div>
+              <div class="flex items-center space-x-3">
+                <Checkbox id="latency-min" bind:checked={pageSettings.monitor_latency_display.min} />
+                <Label for="latency-min" class="cursor-pointer">Minimum</Label>
+              </div>
+              <div class="flex items-center space-x-3">
+                <Checkbox id="latency-max" bind:checked={pageSettings.monitor_latency_display.max} />
+                <Label for="latency-max" class="cursor-pointer">Maximum</Label>
+              </div>
+            </div>
           </div>
         </Card.Content>
         <Card.Footer class="flex justify-end">

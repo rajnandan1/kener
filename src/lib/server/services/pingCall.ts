@@ -18,7 +18,7 @@ class PingCall {
     if (hosts === undefined) {
       return {
         status: GC.DOWN,
-        latency: 0,
+        latency: null,
         type: GC.ERROR,
         error_message:
           "Hosts is undefined. The ping monitor has changed in version 3.0.10. Please update your monitor with tag " +
@@ -40,7 +40,8 @@ class PingCall {
       const { status, latency } = await RunMonitorEval(pingEval, [arrayOfPings]);
       return {
         status,
-        latency: latency ?? 0,
+        // The default eval averages to 0 when no host replies, which is not a measurement.
+        latency: arrayOfPings.some((ping) => ping.alive) ? (latency ?? null) : latency || null,
         type: GC.REALTIME,
         error_message: errorMessages.length > 0 ? errorMessages.join("; ") : undefined,
       };
@@ -49,7 +50,7 @@ class PingCall {
       console.log(`Error in pingEval for ${tag}`, message);
       return {
         status: GC.DOWN,
-        latency: 0,
+        latency: null,
         type: GC.ERROR,
         error_message: `Error in pingEval: ${message}`,
       };

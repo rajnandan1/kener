@@ -1,6 +1,6 @@
 ---
 title: Base Path Deployment
-description: Deploy Kener under a subpath like /status using KENER_BASE_PATH with Docker and reverse proxies
+description: Deploy Kener under a subpath like /status using KENER_BASE_PATH with Node.js, Docker and reverse proxies
 ---
 
 Use this guide when Kener should be served from a subpath (for example `https://example.com/status`) instead of domain root.
@@ -16,6 +16,8 @@ Set these values:
 
 > [!IMPORTANT]
 > `ORIGIN` must be the site origin only (scheme + host + optional port), not the full `/status` URL.
+
+For Node.js deployments, follow the [source build instructions](/docs/v4/setup/deployment#build-and-start-kener) so the build and runtime paths match.
 
 ## Prebuilt Docker images for subpath {#prebuilt-images}
 

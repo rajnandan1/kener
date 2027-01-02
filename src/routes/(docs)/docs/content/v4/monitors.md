@@ -15,8 +15,8 @@ Each monitor type has its own page with its `type_data` options and an example. 
 
 1. Navigate to `/manage/app/monitors`
 2. Click "New Monitor"
-3. Fill in the monitor details
-4. Save and activate
+3. Enter a tag and a name in **General Settings**, and pick the monitor type in **Configuration**
+4. Click **Test Monitor** to check the settings, then **Create Monitor** in **General Settings**. A new monitor is active. You can test a Heartbeat monitor only after you create it. A Manual monitor has no test
 
 ### Via API {#via-api}
 

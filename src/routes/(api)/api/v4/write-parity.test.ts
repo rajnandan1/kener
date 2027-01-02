@@ -38,7 +38,7 @@ vi.mock("$lib/server/controllers/oidcController", async (importOriginal) => ({
 
 import db from "$lib/server/db/db";
 import GC from "$lib/global-constants";
-import { GenerateToken } from "$lib/server/controllers/commonController";
+import { GenerateSessionToken } from "$lib/server/controllers/commonController";
 import { GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
 import { GetNowTimestampUTC, GetMinuteStartNowTimestampUTC } from "$lib/server/tool";
 import { seed as seedPermissions } from "../../../../../seeds/permissions";
@@ -54,6 +54,8 @@ import * as comment from "./incidents/[incident_id]/comments/[comment_id]/+serve
 import * as maintenances from "./maintenances/+server";
 import * as maintenance from "./maintenances/[maintenance_id]/+server";
 import * as maintenanceEvent from "./maintenances/[maintenance_id]/events/[event_id]/+server";
+import * as updates from "./maintenances/[maintenance_id]/events/[event_id]/updates/+server";
+import * as update from "./maintenances/[maintenance_id]/events/[event_id]/updates/[update_id]/+server";
 import * as monitors from "./monitors/+server";
 import * as monitor from "./monitors/[monitor_tag]/+server";
 import * as monitorData from "./monitors/[monitor_tag]/data/+server";
@@ -76,6 +78,7 @@ const COUNTED: Record<string, string | null> = {
   maintenances: "status",
   maintenances_events: "status",
   maintenance_monitors: "monitor_impact",
+  maintenance_updates: null,
   pages: null,
   pages_monitors: null,
   monitors: "status",
@@ -85,7 +88,7 @@ const COUNTED: Record<string, string | null> = {
 };
 
 // Columns that differ between two runs of one write: the timestamps, and the surface that made the write.
-const UNCOMPARED = new Set(["created_at", "updated_at", "incident_source"]);
+const UNCOMPARED = new Set(["created_at", "updated_at", "posted_at", "incident_source"]);
 const comparable = (value: unknown): unknown =>
   value && typeof value === "object" && !Array.isArray(value)
     ? Object.fromEntries(Object.entries(value).filter(([key]) => !UNCOMPARED.has(key)))
@@ -156,6 +159,7 @@ async function clearTables(): Promise<void> {
 
 const T0 = GetMinuteStartNowTimestampUTC() - 3600;
 const FUTURE = GetMinuteStartNowTimestampUTC() + 2 * 86400;
+const PAGE_SETTINGS = { monitor_latency_display: { current: true, avg: false, min: true, max: true } };
 
 async function seed() {
   await clearTables();
@@ -237,12 +241,13 @@ async function seed() {
     end_date_time: FUTURE + 3600,
     status: "SCHEDULED",
   });
-  await insert("maintenances_events", {
+  const cancelledEvent = await insert("maintenances_events", {
     maintenance_id: cancelledMaintenance,
     start_date_time: FUTURE,
     end_date_time: FUTURE + 3600,
     status: "CANCELLED",
   });
+  const { id: scheduledUpdate } = await db.insertMaintenanceUpdate(scheduledEvent, "Parts are here", T0);
   await knex("maintenance_monitors").insert([
     { maintenance_id: scheduledMaintenance, monitor_tag: "api", monitor_impact: "MAINTENANCE" },
     { maintenance_id: cancelledMaintenance, monitor_tag: "api", monitor_impact: "MAINTENANCE" },
@@ -263,6 +268,8 @@ async function seed() {
     scheduledMaintenance,
     cancelledMaintenance,
     scheduledEvent,
+    cancelledEvent,
+    scheduledUpdate,
     statusPage,
   };
 }
@@ -452,6 +459,43 @@ const pairs: Pair[] = [
         is_global: "YES",
       }),
   },
+  {
+    name: "POST /maintenances with a timezone = createMaintenance",
+    api: () =>
+      v4(maintenances.POST, {
+        title: "Patch night",
+        start_date_time: FUTURE,
+        rrule: "FREQ=WEEKLY;BYDAY=MO",
+        timezone: "America/New_York",
+        duration_seconds: 3600,
+      }),
+    dashboard: () =>
+      dashboard("createMaintenance", {
+        title: "Patch night",
+        description: null,
+        start_date_time: FUTURE,
+        rrule: "FREQ=WEEKLY;BYDAY=MO",
+        timezone: "America/New_York",
+        duration_seconds: 3600,
+        monitors: [],
+        is_global: "YES",
+      }),
+  },
+  {
+    name: "PATCH /maintenances/{id} setting a timezone = updateMaintenance",
+    api: async (f) =>
+      v4(
+        maintenance.PATCH,
+        { rrule: "FREQ=WEEKLY;BYDAY=MO", timezone: "Asia/Kolkata" },
+        await maintenanceLocals(f.scheduledMaintenance),
+      ),
+    dashboard: (f) =>
+      dashboard("updateMaintenance", {
+        id: f.scheduledMaintenance,
+        rrule: "FREQ=WEEKLY;BYDAY=MO",
+        timezone: "Asia/Kolkata",
+      }),
+  },
   ...(["scheduledMaintenance", "cancelledMaintenance"] as const).map(
     (which): Pair => ({
       name: `PATCH /maintenances/{id} moving a one-time ${which.replace("Maintenance", "")} event = updateMaintenance`,
@@ -511,6 +555,37 @@ const pairs: Pair[] = [
         event_id: String(f.scheduledEvent),
       }),
     dashboard: (f) => dashboard("deleteMaintenanceEvent", { id: f.scheduledEvent }),
+  },
+  {
+    name: "POST …/events/{event_id}/updates = addMaintenanceUpdate",
+    api: async (f) =>
+      v4(updates.POST, { message: "Started late" }, await maintenanceLocals(f.scheduledMaintenance), {
+        event_id: String(f.scheduledEvent),
+      }),
+    dashboard: (f) => dashboard("addMaintenanceUpdate", { event_id: f.scheduledEvent, message: "Started late" }),
+  },
+  {
+    name: "PATCH …/updates/{update_id} = updateMaintenanceUpdate",
+    api: async (f) =>
+      v4(update.PATCH, { message: "All parts are here" }, await maintenanceLocals(f.scheduledMaintenance), {
+        event_id: String(f.scheduledEvent),
+        update_id: String(f.scheduledUpdate),
+      }),
+    dashboard: (f) =>
+      dashboard("updateMaintenanceUpdate", {
+        event_id: f.scheduledEvent,
+        id: f.scheduledUpdate,
+        message: "All parts are here",
+      }),
+  },
+  {
+    name: "DELETE …/updates/{update_id} = deleteMaintenanceUpdate",
+    api: async (f) =>
+      v4(update.DELETE, undefined, await maintenanceLocals(f.scheduledMaintenance), {
+        event_id: String(f.scheduledEvent),
+        update_id: String(f.scheduledUpdate),
+      }),
+    dashboard: (f) => dashboard("deleteMaintenanceUpdate", { event_id: f.scheduledEvent, id: f.scheduledUpdate }),
   },
   {
     name: "POST /monitors = storeMonitorData",
@@ -581,7 +656,14 @@ const pairs: Pair[] = [
   },
   {
     name: "POST /pages = createPage + addMonitorToPage",
-    api: () => v4(pages.POST, { page_path: "eu", page_title: "EU", page_header: "EU", monitors: ["api", "web"] }),
+    api: () =>
+      v4(pages.POST, {
+        page_path: "eu",
+        page_title: "EU",
+        page_header: "EU",
+        page_settings: PAGE_SETTINGS,
+        monitors: ["api", "web"],
+      }),
     dashboard: async () => {
       const { id } = await dashboard("createPage", {
         page_path: "eu",
@@ -589,6 +671,7 @@ const pairs: Pair[] = [
         page_header: "EU",
         page_subheader: null,
         page_logo: null,
+        page_settings_json: JSON.stringify(PAGE_SETTINGS),
       });
       await dashboard("addMonitorToPage", { page_id: id, monitor_tag: "api" });
       await dashboard("addMonitorToPage", { page_id: id, monitor_tag: "web" });
@@ -596,7 +679,12 @@ const pairs: Pair[] = [
   },
   {
     name: "PATCH /pages/{page_path} = updatePage + removeMonitorFromPage",
-    api: async () => v4(page.PATCH, { page_title: "Status 2", monitors: ["web"] }, await pageLocals("status")),
+    api: async () =>
+      v4(
+        page.PATCH,
+        { page_title: "Status 2", page_settings: PAGE_SETTINGS, monitors: ["web"] },
+        await pageLocals("status"),
+      ),
     dashboard: async (f) => {
       await dashboard("updatePage", {
         id: f.statusPage,
@@ -605,6 +693,7 @@ const pairs: Pair[] = [
         page_header: "Status",
         page_subheader: null,
         page_logo: null,
+        page_settings_json: JSON.stringify(PAGE_SETTINGS),
       });
       await dashboard("removeMonitorFromPage", { page_id: f.statusPage, monitor_tag: "api" });
       await dashboard("reorderPageMonitors", { page_id: f.statusPage, monitor_tags: ["web"] });
@@ -619,6 +708,16 @@ const pairs: Pair[] = [
     name: "PATCH /site/siteName = storeSiteData",
     api: () => v4(siteKey.PATCH, { value: "Acme Status" }, {}, { config_key: "siteName" }),
     dashboard: () => dashboard("storeSiteData", { siteName: "Acme Status" }),
+  },
+  {
+    name: "PATCH /site/barLayout = storeSiteData",
+    api: () => v4(siteKey.PATCH, { value: "SEPARATED" }, {}, { config_key: "barLayout" }),
+    dashboard: () => dashboard("storeSiteData", { barLayout: "SEPARATED" }),
+  },
+  {
+    name: "PATCH /site/barStyle = storeSiteData",
+    api: () => v4(siteKey.PATCH, { value: "FULL" }, {}, { config_key: "barStyle" }),
+    dashboard: () => dashboard("storeSiteData", { barStyle: "FULL" }),
   },
   {
     name: "PATCH /site/oidcSettings = storeSiteData",
@@ -657,7 +756,7 @@ beforeAll(async () => {
   await seedPermissions(knex);
   await seedRoles(knex);
   await seed();
-  const token = await GenerateToken((await db.getUserByEmail(ADMIN_EMAIL))!);
+  const token = await GenerateSessionToken((await db.getUserByEmail(ADMIN_EMAIL))!, "x", 0);
   adminCookies = { get: (name: string) => (name === "kener-user" ? token : undefined) } as unknown as Cookies;
 });
 
@@ -760,6 +859,51 @@ describe("v4 writes the dashboard cannot make keep working through the dashboard
     }
   });
 
+  it.each(["Mars/Olympus_Mons", "+05:30"])("POST and PATCH /maintenances return 400 for timezone %s", async (zone) => {
+    const f = await seed();
+    const before = await signals();
+    const created = await send(maintenances.POST, {
+      title: "Bad zone",
+      start_date_time: FUTURE,
+      rrule: "FREQ=DAILY",
+      duration_seconds: 60,
+      timezone: zone,
+    });
+    const updated = await send(maintenance.PATCH, { timezone: zone }, await maintenanceLocals(f.scheduledMaintenance));
+
+    for (const response of [created, updated]) {
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toEqual({
+        code: "BAD_REQUEST",
+        message: "timezone must be a known IANA time zone, such as America/New_York",
+      });
+    }
+    expect(await signals()).toEqual(before);
+  });
+
+  it("returns the timezone from POST, GET and PATCH /maintenances, and null when it is cleared", async () => {
+    const f = await seed();
+    const body = { title: "Patch", start_date_time: FUTURE, rrule: "FREQ=DAILY", duration_seconds: 60 };
+    const created = await send(maintenances.POST, { ...body, timezone: "Asia/Kolkata" });
+    const plain = await send(maintenances.POST, body);
+    const { maintenance: row } = await created.json();
+    const locals = await maintenanceLocals(row.id);
+
+    expect(row.timezone).toBe("Asia/Kolkata");
+    expect((await plain.json()).maintenance.timezone).toBeNull();
+    const fetched = await maintenance.GET({ locals } as unknown as RequestEvent as never);
+    expect((await fetched.json()).maintenance.timezone).toBe("Asia/Kolkata");
+    const listed = await maintenances.GET({ url: new URL("http://x/") } as unknown as RequestEvent as never);
+    const rows: { id: number; timezone: string | null }[] = (await listed.json()).maintenances;
+    expect(rows.find((item) => item.id === row.id)?.timezone).toBe("Asia/Kolkata");
+    expect(rows.find((item) => item.id === f.scheduledMaintenance)?.timezone).toBeNull();
+    for (const empty of [null, "", "  "]) {
+      await send(maintenance.PATCH, { timezone: "Asia/Kolkata" }, locals);
+      const cleared = await send(maintenance.PATCH, { timezone: empty }, locals);
+      expect((await cleared.json()).maintenance.timezone).toBeNull();
+    }
+  });
+
   it("PATCH …/events/{event_id} returns 400 for a window shorter than one minute, and saves nothing", async () => {
     const f = await seed();
     const before = await signals();
@@ -776,6 +920,92 @@ describe("v4 writes the dashboard cannot make keep working through the dashboard
       start_date_time: FUTURE,
       end_date_time: FUTURE + 3600,
     });
+  });
+
+  it("lists the updates of one event newest first, and returns the same fields for one update", async () => {
+    const f = await seed();
+    const { id: later } = await db.insertMaintenanceUpdate(f.scheduledEvent, "Nearly done", T0 + 60);
+    await db.insertMaintenanceUpdate(f.cancelledEvent, "Not this event", T0 + 120);
+    const locals = await maintenanceLocals(f.scheduledMaintenance);
+    const params = { event_id: String(f.scheduledEvent) };
+    const expected = (id: number, message: string, timestamp: number) => ({
+      ...{ id, maintenance_id: f.scheduledMaintenance, event_id: f.scheduledEvent, message, timestamp },
+      created_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
+      updated_at: expect.stringMatching(/^\d{4}-\d\d-\d\dT[\d:.]+Z$/),
+    });
+
+    const list = await send(updates.GET, undefined, locals, params);
+    expect(list.status).toBe(200);
+    expect(await list.json()).toEqual({
+      updates: [expected(later, "Nearly done", T0 + 60), expected(f.scheduledUpdate, "Parts are here", T0)],
+    });
+
+    const one = await send(update.GET, undefined, locals, { ...params, update_id: String(later) });
+    expect(one.status).toBe(200);
+    expect(await one.json()).toEqual({ update: expected(later, "Nearly done", T0 + 60) });
+  });
+
+  it("POST …/updates ignores a timestamp, and PATCH keeps the time of posting", async () => {
+    const f = await seed();
+    const locals = await maintenanceLocals(f.scheduledMaintenance);
+    const params = { event_id: String(f.scheduledEvent) };
+    const before = GetNowTimestampUTC();
+
+    const created = await send(updates.POST, { message: " Started late ", timestamp: 5 }, locals, params);
+    expect(created.status).toBe(201);
+    const body = await created.json();
+    expect(body.update.message).toBe("Started late");
+    expect(body.update.timestamp).toBeGreaterThanOrEqual(before);
+
+    const changed = await send(update.PATCH, { message: "All parts are here", timestamp: 5 }, locals, {
+      ...params,
+      update_id: String(f.scheduledUpdate),
+    });
+    expect(changed.status).toBe(200);
+    expect((await changed.json()).update).toMatchObject({ message: "All parts are here", timestamp: T0 });
+  });
+
+  it("returns 404 for an update or event of a different parent and for a malformed ID, and saves nothing", async () => {
+    const f = await seed();
+    const { id: otherUpdate } = await db.insertMaintenanceUpdate(f.cancelledEvent, "Not this event", T0);
+    const before = await signals();
+    const locals = await maintenanceLocals(f.scheduledMaintenance);
+    const body = { message: "Probe" };
+    const event_id = String(f.scheduledEvent);
+    const update_id = String(f.scheduledUpdate);
+
+    for (const badEvent of [String(f.cancelledEvent), "999", `${event_id}abc`, "2147483648"]) {
+      for (const handler of [updates.GET, updates.POST, update.GET, update.PATCH, update.DELETE]) {
+        const response = await send(handler, body, locals, { event_id: badEvent, update_id });
+        expect(response.status, badEvent).toBe(404);
+        expect((await response.json()).error.code).toBe("NOT_FOUND");
+      }
+    }
+    for (const badUpdate of [String(otherUpdate), "999", `${update_id}abc`, "2147483648"]) {
+      for (const handler of [update.GET, update.PATCH, update.DELETE]) {
+        const response = await send(handler, body, locals, { event_id, update_id: badUpdate });
+        expect(response.status, badUpdate).toBe(404);
+        expect((await response.json()).error.code).toBe("NOT_FOUND");
+      }
+    }
+    expect(await signals()).toEqual(before);
+  });
+
+  it("POST and PATCH …/updates return 400 for an empty message, and save nothing", async () => {
+    const f = await seed();
+    const before = await signals();
+    const locals = await maintenanceLocals(f.scheduledMaintenance);
+    const params = { event_id: String(f.scheduledEvent), update_id: String(f.scheduledUpdate) };
+
+    for (const handler of [updates.POST, update.PATCH]) {
+      const response = await send(handler, { message: "   " }, locals, params);
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toEqual({
+        code: "BAD_REQUEST",
+        message: "message is required and must be a non-empty string",
+      });
+    }
+    expect(await signals()).toEqual(before);
   });
 
   it("PATCH /incidents/{id} returns 400 for a new start after the stored end, and saves nothing", async () => {
@@ -801,6 +1031,26 @@ describe("v4 writes the dashboard cannot make keep working through the dashboard
 
     expect(response.status).toBe(200);
     expect((await response.json()).incident).toMatchObject({ start_date_time: T0 + 1200, end_date_time: null });
+  });
+
+  it.each([
+    { config_key: "font", value: { family: "Lato", cssSrc: "https://example.com/fonts.css" } },
+    { config_key: "customCSS", value: "</style>" },
+  ])("PATCH /site/$config_key rejects invalid styles before saving", async ({ config_key, value }) => {
+    await seed();
+    const before = await signals();
+    const response = await send(siteKey.PATCH, { value }, {}, { config_key });
+    expect(response.status).toBe(400);
+    expect(await signals()).toEqual(before);
+  });
+
+  it("PATCH /site/barLayout returns 400 for a layout that does not exist, and saves nothing", async () => {
+    await seed();
+    const before = await signals();
+    const response = await send(siteKey.PATCH, { value: "ROUNDED" }, {}, { config_key: "barLayout" });
+
+    expect(response.status).toBe(400);
+    expect(await signals()).toEqual(before);
   });
 
   it("POST /pages and PATCH /pages/{page_path} return 400 for a repeated monitor tag, and save nothing", async () => {
@@ -982,6 +1232,18 @@ const writeTargets: Record<string, (f: Fixture) => Promise<WriteTarget>> = {
     valid: { start_date_time: FUTURE + 600, end_date_time: FUTURE + 4200 },
     locals: await maintenanceLocals(f.scheduledMaintenance),
     params: { event_id: String(f.scheduledEvent) },
+  }),
+  "POST /api/v4/maintenances/{maintenance_id}/events/{event_id}/updates": async (f) => ({
+    handler: updates.POST,
+    valid: { message: "Probe" },
+    locals: await maintenanceLocals(f.scheduledMaintenance),
+    params: { event_id: String(f.scheduledEvent) },
+  }),
+  "PATCH /api/v4/maintenances/{maintenance_id}/events/{event_id}/updates/{update_id}": async (f) => ({
+    handler: update.PATCH,
+    valid: { message: "Probe" },
+    locals: await maintenanceLocals(f.scheduledMaintenance),
+    params: { event_id: String(f.scheduledEvent), update_id: String(f.scheduledUpdate) },
   }),
   "POST /api/v4/images": async () => ({ handler: images.POST, valid: { base64: logo, mime_type: "image/png" } }),
 };

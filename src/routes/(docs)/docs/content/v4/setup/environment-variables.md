@@ -48,9 +48,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 
 ### ORIGIN {#origin}
 
-**Purpose**: The public-facing URL of your Kener instance. Required by SvelteKit for CSRF protection in production.
+**Purpose**: The public-facing URL of your Kener instance. Set it, unless you serve one instance on [several domains](#several-domains).
 
-**Why It's Required**: In production builds, SvelteKit validates that POST form submissions originate from the same site. Without `ORIGIN`, all form submissions (login, signup, settings, etc.) will fail with a **"Cross-site POST form submissions are forbidden"** error.
+On the first start, Kener also saves the origin of `ORIGIN` (scheme, host and port, without any path) as the Site URL, or `http://localhost:3000` when `ORIGIN` is unset. The Site URL is used in RSS links and in invitation, verification and password reset emails. Changing `ORIGIN` later does not change the saved Site URL, so update it in **Site Configurations**.
+
+**Why It's Required**: Kener rejects a form submission (login, signup, etc.) whose `Origin` header names another host, unless [`CSRF_TRUSTED_ORIGINS`](#several-domains) lists that origin. Without `ORIGIN` or `HOST_HEADER`, Kener shows **Set up not completed** and the admin pages stay closed.
 
 **Requirements**:
 
@@ -76,7 +78,34 @@ ORIGIN=https://example.com
 ```
 
 > [!CAUTION]
-> Without `ORIGIN`, **all form submissions will be rejected** in production. This includes login, signup, and admin panel actions. Always set this variable when deploying.
+> A wrong `ORIGIN` makes Kener reject form submissions with **"Cross-site POST form submissions are forbidden"**. Use the exact host that users open in their browser.
+
+#### Several domains on one instance {#several-domains}
+
+`ORIGIN` holds one URL. To serve one instance on several domains, for example a custom domain and the hosting platform's URL, leave `ORIGIN` unset and let Kener read the origin from each request:
+
+| Variable               | Value                   | Purpose                                                   |
+| :--------------------- | :---------------------- | :-------------------------------------------------------- |
+| `ORIGIN`               | not set                 | Turns off the fixed origin                                |
+| `PROTOCOL_HEADER`      | `x-forwarded-proto`     | Reads the scheme from the proxy header                    |
+| `HOST_HEADER`          | `x-forwarded-host`      | Reads the host from the proxy header                      |
+| `CSRF_TRUSTED_ORIGINS` | comma-separated origins | Lists more origins that may submit forms, such as sign-in |
+
+```bash
+PROTOCOL_HEADER=x-forwarded-proto
+HOST_HEADER=x-forwarded-host
+CSRF_TRUSTED_ORIGINS=https://status.example.com,https://kener.up.railway.app
+```
+
+- Leave `ORIGIN` out of your environment. Do not set it to an empty value, because the server then does not start.
+- The supplied `docker-compose.yml` does not pass these variables from `.env` to Kener. In the `environment` section of the `kener` service, remove the `ORIGIN` line and add `PROTOCOL_HEADER`, `HOST_HEADER` and `CSRF_TRUSTED_ORIGINS`.
+- Set `PROTOCOL_HEADER` and `HOST_HEADER` only behind a proxy that sets these headers on every request. A client can send them too.
+- Each `CSRF_TRUSTED_ORIGINS` entry is a full origin, such as `https://status.example.com`. The scheme and port must match the address in the browser. Kener ignores an entry without `http://` or `https://`.
+- Set `CSRF_TRUSTED_ORIGINS` when your proxy sends the same forwarded host for every domain. Cloudflare in front of Railway does this. Without it, sign-in from the other domains fails with **"Cross-site POST form submissions are forbidden"**, and the message names the origin.
+- On a single domain, leave `CSRF_TRUSTED_ORIGINS` unset.
+- Sign-in cookies are `Secure` when the proxy reports `https` in the `PROTOCOL_HEADER` header.
+- [OIDC](/docs/v4/oidc) sign-in works only on the domain that the proxy forwards. If your proxy forwards each domain's own host, register the redirect URI of each domain at your identity provider (`https://<domain>/account/oidc/callback`, with your base path before `/account` if you set one). If your proxy sends one host for every domain, OIDC sign-in from another domain ends on an error page with status 400.
+- Set the Site URL in **Site Configurations**. Email, RSS and sitemap links use it, not the domain of the request.
 
 ### REDIS_URL {#redis-url}
 
@@ -102,20 +131,20 @@ REDIS_URL=redis://localhost:6379
 
 **Use Case**: When running Kener behind a reverse proxy at a specific path.
 
-**Default**: `/` (root)
+**Default**: unset (domain root)
 
 **Examples**:
 
 ```bash
 # Serve at https://example.com/status
 KENER_BASE_PATH=/status
-
 ```
 
 **Important**:
 
 - Must start with `/`
 - No trailing slash
+- Use the same value for the [source build](/docs/v4/setup/deployment#build-and-start-kener) and at runtime
 - Update your reverse proxy configuration to match
 - See [Reverse Proxy Setup](/docs/v4/guides/reverse-proxy) for nginx/Apache examples
 
@@ -254,7 +283,7 @@ DOCKER_HOST=tcp://docker-socket-proxy:2375
 **Important**:
 
 - Kener reads `unix://` and `tcp://` addresses. Set `DOCKER_TLS_VERIFY=1` or `DOCKER_TLS=1` to start on `tls`. Any other value logs one warning and keeps the socket.
-- Only the dashboard form uses it. Saved monitors and monitors created through the API keep the connection they were given.
+- Only the dashboard form uses it as a default. Saved monitors and monitors created through the API keep the connection they were given. For credential-bearing addresses, the form uses a server-resolved `$DOCKER_HOST` reference; see [Default connection](/docs/v4/monitors/docker#default-connection).
 
 ## Integration Variables {#integration-variables}
 
@@ -349,6 +378,8 @@ REDIS_URL=redis://localhost:6379
 
 Beyond built-in variables, Kener supports custom environment variables for use in monitors and alert triggers. This keeps sensitive credentials secure and out of your configuration.
 
+Kener reads only environment variables whose names start with `KENER_VAR_`. A reference `$NAME` reads `KENER_VAR_NAME`, so `$API_TOKEN` reads `KENER_VAR_API_TOKEN`. A reference that already starts with `KENER_VAR_` reads that variable as written. No reference reads a variable without the prefix, except `$DOCKER_HOST` as the [default address of a Docker monitor](/docs/v4/monitors/docker#default-connection): `$KENER_SECRET_KEY` reads `KENER_VAR_KENER_SECRET_KEY`, never `KENER_SECRET_KEY`, because anyone who can edit a monitor or trigger could otherwise send a server secret to their own server. For the same reason, never copy a server variable such as `KENER_SECRET_KEY` into a `KENER_VAR_` name.
+
 ### Where Custom Variables Work {#where-custom-variables-work}
 
 Custom variables (format: `$VARIABLE_NAME`) can be used in:
@@ -360,20 +391,25 @@ Custom variables (format: `$VARIABLE_NAME`) can be used in:
 5. **Alert Trigger URLs**
 6. **Alert Trigger Headers**
 7. **Alert Trigger Bodies**
+8. **Monitor Proxy URLs** (API and Prometheus monitors)
+9. **Docker TLS Fields** (`tlsCa`, `tlsCert`, `tlsKey`)
+10. **Token Request URL, Headers and Body** (API monitors)
 
 ### Variable Syntax {#variable-syntax}
 
-Use `$VARIABLE_NAME` format (dollar sign + uppercase name):
+Define `KENER_VAR_NAME` in the environment, and write `$NAME` in the monitor or trigger:
 
 ```bash
 # In .env file
-API_TOKEN=abc123xyz
-WEBHOOK_SECRET=secret-key-here
-DB_PASSWORD=secure-password
+KENER_VAR_API_TOKEN=abc123xyz
+KENER_VAR_WEBHOOK_SECRET=secret-key-here
+KENER_VAR_DB_PASSWORD=secure-password
 ```
 
+Then write `Bearer $API_TOKEN` in a header.
+
 > [!IMPORTANT]
-> Variable names are **case-sensitive** and must match exactly in your .env file.
+> Variable names are **case-sensitive**. Kener v4.2.2 and earlier read `$API_TOKEN` from `API_TOKEN`. Later versions read only `KENER_VAR_API_TOKEN`, so rename the variable when you upgrade. Kener logs a warning when it finds only the old name.
 
 ### Examples {#custom-variable-examples}
 
@@ -382,8 +418,8 @@ DB_PASSWORD=secure-password
 **Environment Variables**:
 
 ```bash
-API_KEY=sk_live_abc123...
-API_SECRET=secret_xyz789...
+KENER_VAR_API_KEY=sk_live_abc123...
+KENER_VAR_API_SECRET=secret_xyz789...
 ```
 
 **Monitor Configuration**:
@@ -404,17 +440,17 @@ API_SECRET=secret_xyz789...
 }
 ```
 
-**At Runtime**: Kener replaces `$API_KEY` and `$API_SECRET` with actual values from your environment.
+**At Runtime**: Kener replaces `$API_KEY` and `$API_SECRET` with the values of `KENER_VAR_API_KEY` and `KENER_VAR_API_SECRET`.
 
 #### 2. SQL Monitor with Secure Credentials {#sql-credentials-example}
 
 **Environment Variables**:
 
 ```bash
-DB_USER=kener_monitor
-DB_PASSWORD=secure_db_password
-DB_HOST=db.production.com
-DB_NAME=production
+KENER_VAR_DB_USER=kener_monitor
+KENER_VAR_DB_PASSWORD=secure_db_password
+KENER_VAR_DB_HOST=db.production.com
+KENER_VAR_DB_NAME=production
 ```
 
 **Monitor Configuration**:
@@ -430,8 +466,8 @@ DB_NAME=production
 **Environment Variables**:
 
 ```bash
-TELEGRAM_BOT_TOKEN=123456789:ABCdefGHIjklMNOpqrsTUVwxyz
-PAGERDUTY_TOKEN=y_NbAkKc66ryYTWUXYEu
+KENER_VAR_TELEGRAM_BOT_TOKEN=123456789:ABCdefGHIjklMNOpqrsTUVwxyz
+KENER_VAR_PAGERDUTY_TOKEN=y_NbAkKc66ryYTWUXYEu
 ```
 
 **Trigger URL**:
@@ -456,10 +492,10 @@ https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage
 **Environment Variables**:
 
 ```bash
-API_PROTOCOL=https
-API_DOMAIN=api.example.com
-API_VERSION=v2
-API_KEY=secret123
+KENER_VAR_API_PROTOCOL=https
+KENER_VAR_API_DOMAIN=api.example.com
+KENER_VAR_API_VERSION=v2
+KENER_VAR_API_KEY=secret123
 ```
 
 **Monitor URL**:
@@ -494,14 +530,14 @@ https://api.example.com/v2/status?key=secret123
 
 ```bash
 # Production Database
-PROD_DB_USER=kener
-PROD_DB_PASS=secret123
-PROD_DB_HOST=db.prod.com
+KENER_VAR_PROD_DB_USER=kener
+KENER_VAR_PROD_DB_PASS=secret123
+KENER_VAR_PROD_DB_HOST=db.prod.com
 
 # Staging Database
-STAGING_DB_USER=kener_test
-STAGING_DB_PASS=test123
-STAGING_DB_HOST=db.staging.com
+KENER_VAR_STAGING_DB_USER=kener_test
+KENER_VAR_STAGING_DB_PASS=test123
+KENER_VAR_STAGING_DB_HOST=db.staging.com
 ```
 
 #### Never Commit .env Files {#never-commit-env}
@@ -520,11 +556,11 @@ Create `.env.example` with placeholders:
 
 ```bash
 # Required for production API monitoring
-PRODUCTION_API_KEY=your-key-here
-PRODUCTION_API_SECRET=your-secret-here
+KENER_VAR_PRODUCTION_API_KEY=your-key-here
+KENER_VAR_PRODUCTION_API_SECRET=your-secret-here
 
 # Required for database monitoring
-DB_ADMIN_PASSWORD=your-password-here
+KENER_VAR_DB_ADMIN_PASSWORD=your-password-here
 ```
 
 #### Rotate Secrets Regularly {#rotate-secrets}
@@ -638,7 +674,7 @@ After setting environment variables:
 4. **Warning Signs**:
     ```
     KENER_SECRET_KEY is not set. Sign-in, password reset, and API keys stay off until you set it, ...
-    ⚠ Variable $API_KEY not found in environment
+    $API_KEY is not replaced: Kener reads only KENER_VAR_API_KEY, never API_KEY.
     ```
 
 ## Troubleshooting {#troubleshooting}
@@ -651,7 +687,7 @@ After setting environment variables:
 
 1. **Check .env file location**: Must be in project root (same directory as `package.json`)
 2. **Restart Kener**: Changes to `.env` require restart
-3. **Check variable name**: Must be exact match (case-sensitive)
+3. **Check variable name**: `$NAME` reads `KENER_VAR_NAME`, and the match is case-sensitive. Kener v4.2.2 and earlier read `NAME`
 4. **Verify .env format**: Use `KEY=value` format (no spaces around `=`)
 
 ### Secret Key Warnings {#secret-key-warnings}

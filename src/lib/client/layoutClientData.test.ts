@@ -30,4 +30,15 @@ describe("GetLayoutClientData", () => {
       endOfDayTodayAtTz: Date.UTC(2026, 9, 21) / 1000,
     });
   });
+
+  it("keeps the current time when the selected timezone is not the browser's", async () => {
+    (selectedTimezone as Writable<string>).set("America/New_York");
+    vi.setSystemTime(new Date("2026-11-01T06:30:00Z"));
+    expect(await GetLayoutClientData(languageSetting, fetch)).toEqual({
+      localTz: "America/New_York",
+      startOfDayTodayAtTz: Date.UTC(2026, 10, 1, 4) / 1000,
+      nowAtTz: Date.UTC(2026, 10, 1, 6, 30) / 1000,
+      endOfDayTodayAtTz: Date.UTC(2026, 10, 2, 5) / 1000,
+    });
+  });
 });

@@ -34,7 +34,6 @@
 
   let protocol = $state("");
   let domain = $state("");
-  let shareLink = $state("");
   const eventsPath = $derived(`/events/${format(new Date(), "MMMM-yyyy")}`);
   const showNotificationsPopover = $derived(!hideNotificationsPopover);
 
@@ -83,7 +82,6 @@
   onMount(() => {
     protocol = window.location.protocol;
     domain = window.location.host;
-    shareLink = window.location.href;
   });
 </script>
 
@@ -126,7 +124,7 @@
     <ButtonGroup.Root class="rounded-btn-grp shrink-0">
       <CopyButton
         variant="outline"
-        text={shareLink}
+        text={page.url.href}
         class="bg-background/80 dark:bg-background/70 border-foreground/10 cursor-pointer rounded-full border shadow-none backdrop-blur-md"
         size="icon-sm"
         onclick={() => trackEvent("share_link_copied", { source: "theme_plus" })}

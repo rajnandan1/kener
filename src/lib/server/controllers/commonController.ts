@@ -139,6 +139,17 @@ export const ForgotPasswordJWT = async (data: object): Promise<string> => {
     throw err;
   }
 };
+/**
+ * A keyed hash of the stored password hash. Session and password reset tokens carry it, so every password
+ * change refuses the tokens issued before it. SSO accounts store an empty hash, so their tag stays the same.
+ */
+export const PasswordTag = (passwordHash: string): string =>
+  crypto.createHmac("sha512", GetSecretKey()).update(`password:${passwordHash}`).digest("hex");
+
+/** `sessionVersion` is users.session_version. The session ends when the stored value moves past it. */
+export const GenerateSessionToken = (user: object, passwordHash: string, sessionVersion: number): Promise<string> =>
+  GenerateToken({ ...user, type: "session", passwordTag: PasswordTag(passwordHash), sessionVersion });
+
 export const GenerateToken = async (data: object): Promise<string> => {
   try {
     const token = jwt.sign(data, GetSecretKey(), {
@@ -151,7 +162,10 @@ export const GenerateToken = async (data: object): Promise<string> => {
   }
 };
 
-export const CookieConfig = (): {
+/** `protocol` is the request's url.protocol. */
+export const CookieConfig = (
+  protocol: string,
+): {
   name: string;
   secure: boolean;
   maxAge: number;
@@ -162,9 +176,13 @@ export const CookieConfig = (): {
   //get base path from env
   let cookiePath = !!process.env.KENER_BASE_PATH ? process.env.KENER_BASE_PATH : "/";
 
+  // Without PROTOCOL_HEADER adapter-node reports https: for plain HTTP too, and a browser on plain HTTP
+  // drops a Secure cookie. So without ORIGIN only a protocol that a proxy reported can set the flag.
   let isSecuredDomain = false;
   if (!!process.env.ORIGIN) {
     isSecuredDomain = process.env.ORIGIN.startsWith("https://");
+  } else if (process.env.PROTOCOL_HEADER) {
+    isSecuredDomain = protocol === "https:";
   }
   return {
     name: "kener-user",

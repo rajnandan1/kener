@@ -17,7 +17,10 @@
   let { data, form }: PageProps = $props();
   const isAdminAccountCreated: boolean = $derived(data.isAdminAccountCreated);
   const isSetupComplete: boolean = $derived(data.isSetupComplete);
-  const authActionPath = $derived(!isAdminAccountCreated ? "?/signup" : "?/login");
+  // The form action replaces the query string, so "next" has to be part of it.
+  const authActionPath = $derived(
+    !isAdminAccountCreated ? "?/signup" : `?/login&next=${encodeURIComponent(data.returnPath)}`
+  );
   const emailValue = $derived(form?.values?.email ?? "");
   const nameValue = $derived(form?.values && "name" in form.values ? form.values.name : "");
 
@@ -55,7 +58,7 @@
             <p>Please make sure to set the below environment variables:</p>
             <ul class="list-inside list-disc text-sm">
               <li>KENER_SECRET_KEY</li>
-              <li>ORIGIN</li>
+              <li>ORIGIN (or PROTOCOL_HEADER and HOST_HEADER behind a proxy)</li>
               <li>REDIS_URL</li>
             </ul>
             <Button

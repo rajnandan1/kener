@@ -25,7 +25,7 @@ class TcpCall {
       );
       return {
         status: GC.DOWN,
-        latency: 0,
+        latency: null,
         type: GC.ERROR,
         error_message: message,
       };
@@ -57,7 +57,7 @@ class TcpCall {
       console.log(`Error in tcpEval for ${tag}`, message);
       return {
         status: GC.DOWN,
-        latency: 0,
+        latency: null,
         type: GC.ERROR,
         error_message: `Error in tcpEval: ${message}`,
       };

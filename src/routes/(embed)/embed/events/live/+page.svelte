@@ -38,7 +38,7 @@
     <div class="flex flex-col gap-3">
       {#each maintenanceEvents as maintenance, i (maintenance.id ?? i)}
         <div class="rounded-2xl border p-3 sm:p-4">
-          <MaintenanceItem {maintenance} />
+          <MaintenanceItem {maintenance} showUpdates={false} />
         </div>
       {/each}
     </div>

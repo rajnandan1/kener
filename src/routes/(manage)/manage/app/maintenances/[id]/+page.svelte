@@ -10,12 +10,16 @@
   import * as Card from "$lib/components/ui/card/index.js";
   import * as Dialog from "$lib/components/ui/dialog/index.js";
   import * as Select from "$lib/components/ui/select/index.js";
+  import * as Popover from "$lib/components/ui/popover/index.js";
+  import * as Command from "$lib/components/ui/command/index.js";
   import * as Breadcrumb from "$lib/components/ui/breadcrumb/index.js";
   import * as RadioGroup from "$lib/components/ui/radio-group/index.js";
   import SaveIcon from "@lucide/svelte/icons/save";
   import Loader from "@lucide/svelte/icons/loader";
   import TrashIcon from "@lucide/svelte/icons/trash";
   import AlertTriangleIcon from "@lucide/svelte/icons/alert-triangle";
+  import CheckIcon from "@lucide/svelte/icons/check";
+  import ChevronsUpDownIcon from "@lucide/svelte/icons/chevrons-up-down";
   import CalendarIcon from "@lucide/svelte/icons/calendar";
   import RepeatIcon from "@lucide/svelte/icons/repeat";
   import InfoIcon from "@lucide/svelte/icons/info";
@@ -23,16 +27,24 @@
   import CheckCircleIcon from "@lucide/svelte/icons/check-circle";
   import PlayCircleIcon from "@lucide/svelte/icons/play-circle";
   import XCircleIcon from "@lucide/svelte/icons/x-circle";
+  import PlusIcon from "@lucide/svelte/icons/plus";
+  import PencilIcon from "@lucide/svelte/icons/pencil";
   import type { PageProps } from "./$types";
-  import type { MonitorRecord } from "$lib/server/types/db.js";
+  import type { MaintenanceUpdateRecord, MonitorRecord } from "$lib/server/types/db.js";
   import { onMount } from "svelte";
   import { goto } from "$app/navigation";
   import { toast } from "svelte-sonner";
   import { format, formatDistanceToNow, isPast, isFuture, isWithinInterval } from "date-fns";
   import LocalTime from "$lib/components/LocalTime.svelte";
-  import { rrulestr } from "rrule";
+  import { getOccurrences, isValidRrule, startToWallClock, wallClockToStart } from "$lib/maintenanceOccurrences";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
+  import { mode } from "mode-watcher";
+  import { SveltePurify } from "@humanspeak/svelte-purify";
+  import CodeMirror from "svelte-codemirror-editor";
+  import { markdown } from "@codemirror/lang-markdown";
+  import { githubLight, githubDark } from "@uiw/codemirror-theme-github";
+  import mdToHTML from "$lib/marked";
 
   let { params }: PageProps = $props();
   const isNew = $derived(params.id === "new");
@@ -86,6 +98,12 @@
   // Custom RRULE input for recurring
   let customRrule = $state("FREQ=WEEKLY;BYDAY=SU");
 
+  const NO_TIMEZONE = "None (repeat in UTC)";
+  const timezones = Intl.supportedValuesOf("timeZone");
+  let timezone = $state("");
+  let timezonePickerOpen = $state(false);
+  const scheduleTimezone = $derived(scheduleType === "RECURRING" ? timezone : "");
+
   // Sample RRULE patterns
   const sampleRrules = [
     { label: "Every Sunday", value: "FREQ=WEEKLY;BYDAY=SU" },
@@ -111,6 +129,13 @@
   // Events for existing maintenance
   let events = $state<MaintenanceEvent[]>([]);
   let loadingEvents = $state(false);
+
+  // Updates of all events, newest first
+  let updates = $state<MaintenanceUpdateRecord[]>([]);
+  // The one open update form. updateId is null for a new update
+  let updateForm = $state<{ eventId: number; updateId: number | null } | null>(null);
+  let updateMessage = $state("");
+  let savingUpdate = $state(false);
 
   // Event status confirmation dialog
   type EventActionStatus = "COMPLETED" | "CANCELLED";
@@ -166,6 +191,31 @@
     return Math.floor(date.getTime() / 1000);
   }
 
+  function startTimestamp(): number {
+    return scheduleTimezone
+      ? wallClockToStart(startDateTimeLocal, scheduleTimezone)
+      : localDatetimeToTimestamp(startDateTimeLocal);
+  }
+
+  function formatPreviewDate(date: Date): string {
+    if (!scheduleTimezone) return format(date, "EEE, MMM d, yyyy 'at' h:mm a");
+    return date.toLocaleString("en-US", {
+      timeZone: scheduleTimezone,
+      weekday: "short",
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZoneName: "short"
+    });
+  }
+
+  function selectTimezone(zone: string) {
+    timezone = zone;
+    timezonePickerOpen = false;
+  }
+
   // Get the RRULE to use
   function getRrule(): string {
     if (scheduleType === "ONE_TIME") {
@@ -191,20 +241,8 @@
     }
 
     try {
-      const dtstart = new Date(startDateTimeLocal);
-      const fullRrule = `DTSTART:${dtstart.toISOString().replace(/[-:]/g, "").split(".")[0]}Z\nRRULE:${customRrule}`;
-      const rule = rrulestr(fullRrule);
-      const occurrences: Date[] = [];
-      let searchFrom = new Date();
-
-      for (let i = 0; i < 5; i++) {
-        const next = rule.after(searchFrom, i === 0);
-        if (!next) break;
-        occurrences.push(next);
-        searchFrom = next;
-      }
-
-      return occurrences.map((d) => format(d, "EEE, MMM d, yyyy 'at' h:mm a"));
+      const schedule = { start_date_time: startTimestamp(), rrule: customRrule, timezone: scheduleTimezone };
+      return getOccurrences(schedule, new Date(), { limit: 5 }).map(formatPreviewDate);
     } catch (e) {
       return [];
     }
@@ -216,14 +254,7 @@
       return null;
     }
 
-    try {
-      const dtstart = new Date();
-      const fullRrule = `DTSTART:${dtstart.toISOString().replace(/[-:]/g, "").split(".")[0]}Z\nRRULE:${customRrule}`;
-      rrulestr(fullRrule);
-      return null;
-    } catch (e) {
-      return "Invalid RRULE format";
-    }
+    return isValidRrule(customRrule) ? null : "Invalid RRULE format";
   }
 
   // Reactive preview dates
@@ -255,6 +286,7 @@
     if (isNew) {
       // Set default start time (1 hour from now)
       startDateTimeLocal = timestampToLocalDatetime(Math.floor(Date.now() / 1000) + 3600);
+      timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
       loading = false;
       return;
     }
@@ -284,9 +316,12 @@
 
         // Parse RRULE for UI
         parseRrule(result.rrule);
+        timezone = result.timezone ?? "";
 
         // Set UI values
-        startDateTimeLocal = timestampToLocalDatetime(result.start_date_time);
+        startDateTimeLocal = scheduleTimezone
+          ? startToWallClock(result.start_date_time, scheduleTimezone)
+          : timestampToLocalDatetime(result.start_date_time);
         updateDurationInputs(result.duration_seconds);
 
         // Set monitors with their statuses
@@ -298,6 +333,7 @@
         }
 
         events = result.events || [];
+        await fetchUpdates();
       } else {
         error = "Maintenance not found";
       }
@@ -321,10 +357,74 @@
       if (!result.error) {
         events = result;
       }
+      await fetchUpdates();
     } catch {
       // Ignore errors
     } finally {
       loadingEvents = false;
+    }
+  }
+
+  async function callApi(action: string, data: Record<string, unknown>) {
+    const response = await fetch(clientResolver(resolve, "/manage/api"), {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action, data })
+    });
+    const result = await response.json();
+    if (result.error) throw new Error(result.error);
+    return result;
+  }
+
+  let lastUpdatesRequest = 0;
+
+  async function fetchUpdates() {
+    const request = ++lastUpdatesRequest;
+    try {
+      const result = await callApi("getMaintenanceUpdates", { maintenance_id: parseInt(params.id) });
+      // An older request can end after a newer one
+      if (request === lastUpdatesRequest) updates = result;
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to load updates");
+    }
+  }
+
+  function openUpdateForm(eventId: number, update?: MaintenanceUpdateRecord) {
+    updateForm = { eventId, updateId: update?.id ?? null };
+    updateMessage = update?.message ?? "";
+  }
+
+  async function saveUpdate() {
+    if (!updateForm || !updateMessage.trim()) return;
+    const form = updateForm;
+    const { eventId, updateId } = form;
+    savingUpdate = true;
+    try {
+      if (updateId === null) {
+        await callApi("addMaintenanceUpdate", { event_id: eventId, message: updateMessage });
+      } else {
+        await callApi("updateMaintenanceUpdate", { event_id: eventId, id: updateId, message: updateMessage });
+      }
+      toast.success(updateId === null ? "Update added" : "Update saved");
+      // Another form can be open by now, with a draft in it
+      if (updateForm === form) updateForm = null;
+      await fetchUpdates();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to save update");
+    } finally {
+      savingUpdate = false;
+    }
+  }
+
+  async function deleteUpdate(update: MaintenanceUpdateRecord) {
+    if (!confirm("Are you sure you want to delete this update?")) return;
+    try {
+      await callApi("deleteMaintenanceUpdate", { event_id: update.event_id, id: update.id });
+      toast.success("Update deleted");
+      if (updateForm?.updateId === update.id) updateForm = null;
+      await fetchUpdates();
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to delete update");
     }
   }
 
@@ -353,7 +453,7 @@
 
     try {
       const rrule = getRrule();
-      const startTime = localDatetimeToTimestamp(startDateTimeLocal);
+      const startTime = startTimestamp();
 
       if (isNew) {
         const createData = {
@@ -361,6 +461,7 @@
           description: maintenance.description || null,
           start_date_time: startTime,
           rrule,
+          timezone: scheduleTimezone || null,
           duration_seconds: calculatedDurationSeconds,
           monitors: selectedMonitors.map((m) => ({ monitor_tag: m.tag, monitor_impact: m.status })),
           is_global: maintenance.is_global
@@ -385,6 +486,7 @@
           description: maintenance.description || null,
           start_date_time: startTime,
           rrule,
+          timezone: scheduleTimezone || null,
           duration_seconds: calculatedDurationSeconds,
           status: maintenance.status,
           monitors: selectedMonitors.map((m) => ({ monitor_tag: m.tag, monitor_impact: m.status })),
@@ -401,6 +503,8 @@
           toast.error(result.error);
         } else {
           toast.success("Maintenance updated successfully");
+          // A schedule change moves or replaces events
+          await fetchEvents();
         }
       }
     } catch (e) {
@@ -412,7 +516,10 @@
 
   // Delete maintenance
   async function deleteMaintenance() {
-    if (!confirm("Are you sure you want to delete this maintenance? All events will also be deleted.")) return;
+    if (
+      !confirm("Are you sure you want to delete this maintenance? All events and their updates will also be deleted.")
+    )
+      return;
 
     try {
       const response = await fetch(clientResolver(resolve, "/manage/api"), {
@@ -434,7 +541,7 @@
 
   // Delete event
   async function deleteEvent(eventId: number) {
-    if (!confirm("Are you sure you want to delete this event?")) return;
+    if (!confirm("Are you sure you want to delete this event? Its updates will also be deleted.")) return;
 
     try {
       const response = await fetch(clientResolver(resolve, "/manage/api"), {
@@ -575,6 +682,39 @@
   });
 </script>
 
+{#snippet updateEditor(help: string, submitLabel: string)}
+  <div class="space-y-4">
+    <div class="flex flex-col gap-2">
+      <Label>Update Message</Label>
+      <div class="overflow-hidden rounded-md border">
+        <CodeMirror
+          bind:value={updateMessage}
+          nodebounce
+          lang={markdown()}
+          theme={mode.current === "dark" ? githubDark : githubLight}
+          styles={{
+            "&": {
+              width: "100%",
+              maxWidth: "100%",
+              height: "120px"
+            }
+          }}
+        />
+      </div>
+      <p class="text-muted-foreground text-xs">{help}</p>
+    </div>
+    <div class="flex justify-end gap-2">
+      <Button variant="outline" size="sm" onclick={() => (updateForm = null)}>Cancel</Button>
+      <Button size="sm" onclick={saveUpdate} disabled={!updateMessage.trim() || savingUpdate}>
+        {#if savingUpdate}
+          <Loader class="size-4 animate-spin" />
+        {/if}
+        {submitLabel}
+      </Button>
+    </div>
+  </div>
+{/snippet}
+
 <div class="container space-y-6 py-6">
   <div class="flex justify-between gap-2">
     <!-- Breadcrumb -->
@@ -695,10 +835,56 @@
           <Input id="start-time" type="datetime-local" bind:value={startDateTimeLocal} />
           {#if scheduleType === "RECURRING"}
             <p class="text-muted-foreground text-xs">
-              Recurring maintenances will occur at this same time of day. The date pattern is configured below.
+              {#if timezone}
+                Recurring maintenances run at this local time in {timezone} all year, also after a daylight saving change.
+                The date pattern is configured below.
+              {:else}
+                This is your browser time. Without a timezone the maintenance repeats in UTC, so its local time moves by
+                1 hour after a daylight saving change. The date pattern is configured below.
+              {/if}
             </p>
           {/if}
         </div>
+
+        <!-- Timezone -->
+        {#if scheduleType === "RECURRING"}
+          <div class="flex flex-col gap-2">
+            <Label for="timezone">Timezone</Label>
+            <Popover.Root bind:open={timezonePickerOpen}>
+              <Popover.Trigger>
+                {#snippet child({ props })}
+                  <Button
+                    {...props}
+                    id="timezone"
+                    variant="outline"
+                    role="combobox"
+                    aria-expanded={timezonePickerOpen}
+                    class="w-full justify-between font-normal"
+                  >
+                    <span class="truncate">{timezone || NO_TIMEZONE}</span>
+                    <ChevronsUpDownIcon class="text-muted-foreground size-4 shrink-0" />
+                  </Button>
+                {/snippet}
+              </Popover.Trigger>
+              <Popover.Content class="w-[var(--bits-popover-trigger-width)] p-0" align="start">
+                <Command.Root>
+                  <Command.Input placeholder="Search timezone..." />
+                  <Command.List class="max-h-60">
+                    <Command.Empty>No timezone found.</Command.Empty>
+                    <Command.Group>
+                      {#each ["", ...timezones] as zone (zone)}
+                        <Command.Item value={zone || NO_TIMEZONE} onSelect={() => selectTimezone(zone)}>
+                          <CheckIcon class="size-4 {timezone === zone ? 'opacity-100' : 'opacity-0'}" />
+                          {zone || NO_TIMEZONE}
+                        </Command.Item>
+                      {/each}
+                    </Command.Group>
+                  </Command.List>
+                </Command.Root>
+              </Popover.Content>
+            </Popover.Root>
+          </div>
+        {/if}
 
         <!-- Duration -->
         <div class="flex flex-col gap-2">
@@ -915,47 +1101,108 @@
             <div class="space-y-3">
               {#each events as event (event.id)}
                 {@const displayStatus = getEventDisplayStatus(event)}
-                <div class="flex items-center justify-between rounded-md border p-4">
-                  <div class="flex items-center gap-3">
-                    <div class="bg-muted flex size-8 items-center justify-center rounded-full">
-                      {#if displayStatus.icon === "play"}
-                        <PlayCircleIcon class="text-primary size-4" />
-                      {:else if displayStatus.icon === "check"}
-                        <CheckCircleIcon class="text-muted-foreground size-4" />
-                      {:else if displayStatus.icon === "x"}
-                        <XCircleIcon class="text-muted-foreground size-4" />
+                {@const eventUpdates = updates.filter((update) => update.event_id === event.id)}
+                <div class="space-y-4 rounded-md border p-4">
+                  <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex items-center gap-3">
+                      <div class="bg-muted flex size-8 items-center justify-center rounded-full">
+                        {#if displayStatus.icon === "play"}
+                          <PlayCircleIcon class="text-primary size-4" />
+                        {:else if displayStatus.icon === "check"}
+                          <CheckCircleIcon class="text-muted-foreground size-4" />
+                        {:else if displayStatus.icon === "x"}
+                          <XCircleIcon class="text-muted-foreground size-4" />
+                        {:else}
+                          <ClockIcon class="text-muted-foreground size-4" />
+                        {/if}
+                      </div>
+                      <div class="space-y-1">
+                        <div class="flex items-center gap-2">
+                          <Badge variant={displayStatus.variant}>{displayStatus.label}</Badge>
+                        </div>
+                        <p class="text-muted-foreground text-sm">
+                          <LocalTime value={event.start_date_time} format="MMM d, yyyy HH:mm" />
+                          →
+                          <LocalTime value={event.end_date_time} format="MMM d, yyyy HH:mm" />
+                        </p>
+                      </div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                      <Button variant="outline" size="sm" onclick={() => openUpdateForm(event.id)}>
+                        <PlusIcon class="size-4" />
+                        Add Update
+                      </Button>
+                      {#if event.status === "ONGOING"}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onclick={() => openEventStatusDialog(event.id, "COMPLETED")}
+                        >
+                          <CheckCircleIcon class="size-4" />
+                          Complete
+                        </Button>
+                      {/if}
+                      {#if event.status === "SCHEDULED" || event.status === "READY" || event.status === "ONGOING"}
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onclick={() => openEventStatusDialog(event.id, "CANCELLED")}
+                        >
+                          <XCircleIcon class="size-4" />
+                          Cancel
+                        </Button>
+                      {/if}
+                      <Button variant="ghost" size="icon" onclick={() => deleteEvent(event.id)}>
+                        <TrashIcon class="size-4" />
+                      </Button>
+                    </div>
+                  </div>
+                  {#if updateForm?.eventId === event.id && updateForm.updateId === null}
+                    <div class="border-t pt-4">
+                      {@render updateEditor(
+                        "Supports Markdown formatting. Subscribers to maintenance updates get an email.",
+                        "Add Update"
+                      )}
+                    </div>
+                  {/if}
+                  {#each eventUpdates as update (update.id)}
+                    <div class="border-t pt-4">
+                      {#if updateForm?.updateId === update.id}
+                        {@render updateEditor("Supports Markdown formatting", "Save")}
                       {:else}
-                        <ClockIcon class="text-muted-foreground size-4" />
+                        <div class="flex items-start justify-between">
+                          <div class="min-w-0 flex-1 space-y-2">
+                            <span class="text-muted-foreground text-sm">
+                              <LocalTime value={update.posted_at} format="MMM d, yyyy HH:mm" />
+                            </span>
+                            <div
+                              class="kener-md prose prose-neutral dark:prose-invert prose-code:rounded prose-code:py-[0.2rem] prose-code:font-mono prose-code:text-sm prose-code:font-normal prose-pre:bg-opacity-0 dark:prose-pre:bg-neutral-800 max-w-none overflow-x-auto wrap-break-word"
+                            >
+                              <SveltePurify html={mdToHTML(update.message)} />
+                            </div>
+                          </div>
+                          <div class="ml-4 flex gap-1">
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Edit update"
+                              onclick={() => openUpdateForm(event.id, update)}
+                            >
+                              <PencilIcon class="size-4" />
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              aria-label="Delete update"
+                              onclick={() => deleteUpdate(update)}
+                            >
+                              <TrashIcon class="size-4" />
+                            </Button>
+                          </div>
+                        </div>
                       {/if}
                     </div>
-                    <div class="space-y-1">
-                      <div class="flex items-center gap-2">
-                        <Badge variant={displayStatus.variant}>{displayStatus.label}</Badge>
-                      </div>
-                      <p class="text-muted-foreground text-sm">
-                        <LocalTime value={event.start_date_time} format="MMM d, yyyy HH:mm" />
-                        →
-                        <LocalTime value={event.end_date_time} format="MMM d, yyyy HH:mm" />
-                      </p>
-                    </div>
-                  </div>
-                  <div class="flex items-center gap-2">
-                    {#if event.status === "ONGOING"}
-                      <Button variant="outline" size="sm" onclick={() => openEventStatusDialog(event.id, "COMPLETED")}>
-                        <CheckCircleIcon class="size-4" />
-                        Complete
-                      </Button>
-                    {/if}
-                    {#if event.status === "SCHEDULED" || event.status === "READY" || event.status === "ONGOING"}
-                      <Button variant="outline" size="sm" onclick={() => openEventStatusDialog(event.id, "CANCELLED")}>
-                        <XCircleIcon class="size-4" />
-                        Cancel
-                      </Button>
-                    {/if}
-                    <Button variant="ghost" size="icon" onclick={() => deleteEvent(event.id)}>
-                      <TrashIcon class="size-4" />
-                    </Button>
-                  </div>
+                  {/each}
                 </div>
               {/each}
             </div>

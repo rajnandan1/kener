@@ -1,6 +1,7 @@
 import { redirect } from "@sveltejs/kit";
 import MobileDetect from "mobile-detect";
 import type { LayoutServerLoad } from "./$types";
+import { ResolveLayoutFont } from "$lib/server/controllers/layoutController.js";
 import { IsEmailSetup } from "$lib/server/controllers/controller.js";
 import { RequirePermission } from "$lib/server/controllers/userController.js";
 import seedSiteData from "$lib/server/db/seedSiteData.js";
@@ -48,7 +49,7 @@ export const load: LayoutServerLoad = async ({ cookies, route }) => {
 
   const siteStatusColors = siteData.colors;
   const siteStatusColorsDark = siteData.colorsDark || siteStatusColors;
-  const font = siteData.font || { cssSrc: "", family: "" };
+  const font = ResolveLayoutFont(siteData.font);
   const defaultSiteTheme = siteData.theme || "system";
   return {
     userDb: loggedInUser,

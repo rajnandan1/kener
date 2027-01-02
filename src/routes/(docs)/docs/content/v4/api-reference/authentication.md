@@ -12,6 +12,8 @@ Every `/api/v4` request needs an API key in the `Authorization` header.
 3. Click **Create New API Key** and enter a name.
 4. Copy the key. Kener shows it only once.
 
+Every key has full access, so only users who hold every permission, such as admins, can create a key or turn a deactivated key back on. See [Limits on user and role changes](/docs/v4/user-management#limits-on-user-and-role-changes).
+
 ## Use an API key {#using-api-keys}
 
 ```bash

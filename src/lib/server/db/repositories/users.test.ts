@@ -89,3 +89,59 @@ describe("UsersRepository.getUserByEmail", () => {
     expect(user?.email).toBe(longLocal);
   });
 });
+
+describe("UsersRepository.getUserPermissionIdsAllRoles", () => {
+  let db: Knex;
+  let repo: UsersRepository;
+
+  beforeAll(async () => {
+    db = knex({
+      client: "better-sqlite3",
+      connection: { filename: ":memory:" },
+      useNullAsDefault: true,
+    });
+    await db.schema.createTable("roles", (table) => {
+      table.string("id").primary();
+      table.string("status").notNullable();
+    });
+    await db.schema.createTable("users_roles", (table) => {
+      table.string("roles_id").notNullable();
+      table.integer("users_id").notNullable();
+    });
+    await db.schema.createTable("roles_permissions", (table) => {
+      table.string("roles_id").notNullable();
+      table.string("permissions_id").notNullable();
+      table.string("status").notNullable();
+    });
+    await db("roles").insert([
+      { id: "on", status: "ACTIVE" },
+      { id: "off", status: "INACTIVE" },
+      { id: "other", status: "ACTIVE" },
+    ]);
+    await db("roles_permissions").insert([
+      { roles_id: "on", permissions_id: "users.read", status: "ACTIVE" },
+      { roles_id: "off", permissions_id: "users.read", status: "ACTIVE" },
+      { roles_id: "off", permissions_id: "users.write", status: "ACTIVE" },
+      { roles_id: "other", permissions_id: "roles.write", status: "ACTIVE" },
+    ]);
+    await db("users_roles").insert([
+      { users_id: 1, roles_id: "on" },
+      { users_id: 1, roles_id: "off" },
+      { users_id: 2, roles_id: "other" },
+    ]);
+    repo = new UsersRepository(db);
+  });
+
+  afterAll(async () => {
+    await db.destroy();
+  });
+
+  it("returns each permission once, inactive roles included", async () => {
+    expect((await repo.getUserPermissionIdsAllRoles(1)).sort()).toEqual(["users.read", "users.write"]);
+    expect(await repo.getUserPermissionIds(1)).toEqual(["users.read"]);
+  });
+
+  it("returns nothing for a user without roles", async () => {
+    expect(await repo.getUserPermissionIdsAllRoles(3)).toEqual([]);
+  });
+});
