@@ -44,7 +44,7 @@ For an SSL monitor, the status page shows the certificate state from the latest 
 
 It also shows the time remaining, the expiry date, and the issuer. These values come from the cache of the latest check. After a cache flush they show again after the next check.
 
-On `/monitors/{tag}`, the history card displays the certificate summary alongside range uptime and daily status bars (**Status history**) instead of the latency trend chart. TLS handshake latency remains available in day bar tooltips, the day detail dialog, latency badges, and `/embed/latency-{tag}` embeds.
+The [status embed](/docs/v4/sharing#embeds) `/embed/monitor-{tag}` shows the state, the uptime, and the time remaining in place of the average latency. The latency chart measures the TLS handshake time. If the monitor has a [value display](/docs/v4/monitors/overview#value-display), the embed shows that value instead of the certificate summary.
 
 ## Configuration fields {#configuration-fields}
 
