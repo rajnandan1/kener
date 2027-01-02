@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from "svelte";
+  import { onGlobalRefresh } from "$lib/stores/refreshStore";
   import { Button } from "$lib/components/ui/button/index.js";
   import { Spinner } from "$lib/components/ui/spinner/index.js";
   import * as Card from "$lib/components/ui/card/index.js";
@@ -154,6 +155,7 @@
 
   onMount(() => {
     fetchEvents();
+    return onGlobalRefresh(fetchEvents);
   });
 </script>
 

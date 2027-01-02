@@ -18,6 +18,7 @@
   import * as Popover from "$lib/components/ui/popover/index.js";
   import * as ToggleGroup from "$lib/components/ui/toggle-group/index.js";
   import GroupMonitorPopover from "$lib/components/GroupMonitorPopover.svelte";
+  import { onGlobalRefresh } from "$lib/stores/refreshStore";
   import { page } from "$app/state";
 
   interface Props {
@@ -109,17 +110,25 @@
 
   // Fetch data with days parameter
   let latestRequest = 0;
-  async function fetchData(days: number) {
+  // background refreshes keep the current view so open menus and drawers stay open
+  async function fetchData(days: number, background = false) {
+    // a visible load is already fetching fresh data and must keep its own error handling
+    if (background && loading) return;
     const request = ++latestRequest;
-    loading = true;
-    error = null;
+    if (!background) {
+      loading = true;
+      error = null;
+    }
 
     try {
       const data = await requestMonitorBar(monitorTag, days, endOfDayTodayAtTz, $selectedTimezone);
-      if (request === latestRequest) overviewData = data;
+      if (request === latestRequest) {
+        overviewData = data;
+        error = null;
+      }
     } catch (e) {
       console.error("Failed to fetch monitor data:", e);
-      if (request === latestRequest) error = e instanceof Error ? e.message : "Failed to load data";
+      if (request === latestRequest && !background) error = e instanceof Error ? e.message : "Failed to load data";
     } finally {
       if (request === latestRequest) loading = false;
     }
@@ -137,6 +146,7 @@
 
   onMount(() => {
     fetchData(dayOptions[selectedDayIndex].days);
+    return onGlobalRefresh(() => fetchData(dayOptions[selectedDayIndex].days, true));
   });
 
   // Re-fetch when timezone changes

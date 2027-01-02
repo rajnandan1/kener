@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 vi.mock("$app/environment", () => ({ browser: true }));
 vi.mock("$app/paths", () => ({ base: "", resolve: (path: string) => path }));
 
-import { clearMonitorBarCache, requestMonitorBar } from "./monitor-bar-client";
+import { clearMonitorBarCache, requestMonitorBar, waitForMonitorBars } from "./monitor-bar-client";
 
 const END = 1773201600;
 const fetchBars = vi.fn(async (url: string) => {
@@ -69,4 +69,26 @@ it("asks for all monitors of one timezone in one request", async () => {
   expect(fetchBars.mock.calls).toEqual([
     [`/dashboard-apis/monitor-bars?tags=api%2Cdb&endOfDayTodayAtTz=${END}&days=30&timezone=America%2FNew_York`],
   ]);
+});
+
+it("waitForMonitorBars resolves only after queued and in-flight requests finish", async () => {
+  let release!: () => void;
+  const gate = new Promise<void>((resolveGate) => (release = resolveGate));
+  fetchBars.mockImplementationOnce(async (url: string) => {
+    await gate;
+    return Response.json({ data: { api: { name: url } } });
+  });
+
+  let barsLoaded = false;
+  void requestMonitorBar("api", 90, END, "UTC").then(() => (barsLoaded = true));
+  let waited = false;
+  const wait = waitForMonitorBars().then(() => (waited = true));
+
+  await new Promise((r) => setTimeout(r, 10));
+  expect(waited).toBe(false);
+
+  release();
+  await wait;
+  expect(barsLoaded).toBe(true);
+  await expect(waitForMonitorBars()).resolves.toBeUndefined();
 });
