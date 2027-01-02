@@ -293,6 +293,10 @@
                       "content": "v4/guides/base-path"
                     },
                     {
+                      "title": "Deploy on Fly.io",
+                      "content": "v4/guides/fly"
+                    },
+                    {
                       "title": "Custom Fonts",
                       "content": "v4/guides/custom-fonts"
                     },

@@ -342,6 +342,7 @@ curl -fsS https://your-domain/healthcheck?strict=1
 ## Next steps {#next-steps}
 
 - For reverse proxy and TLS setup, continue with [Reverse Proxy Setup](/docs/v4/guides/reverse-proxy).
+- To deploy on Fly.io, follow [Deploy on Fly.io](/docs/v4/guides/fly).
 - If you deploy under a subpath (`/status`), follow [Base Path Deployment](/docs/v4/guides/base-path).
 - For initial local setup, see [Quick Start](/docs/v4/getting-started/quick-start).
 - For database-specific guidance, see [Database Setup](/docs/v4/setup/database-setup).
