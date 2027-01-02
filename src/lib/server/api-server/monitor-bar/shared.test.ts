@@ -33,6 +33,11 @@ describe("publicServiceUrl", () => {
     expect(publicServiceUrl("http://example.com")).toBe("http://example.com/");
   });
 
+  it("removes a user name and password and keeps the query string", () => {
+    expect(publicServiceUrl("https://alice:s3cret@example.com/p?id=1#a")).toBe("https://example.com/p?id=1#a");
+    expect(publicServiceUrl("https://alice@example.com")).toBe("https://example.com/");
+  });
+
   it.each([null, undefined, "", "javascript:alert(1)", "data:text/html,hi", "/relative/path", "not a url"])(
     "returns null for %j",
     (value) => {

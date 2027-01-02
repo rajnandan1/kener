@@ -2,7 +2,7 @@ import db from "$lib/server/db/db";
 import GC from "$lib/global-constants";
 import type { StatusType } from "$lib/types/status";
 import type { MonitorRecord, MonitoringData, TimestampStatusCount } from "$lib/server/types/db";
-import { UptimeCalculator } from "$lib/server/tool";
+import { UptimeCalculator, ValidateURL } from "$lib/server/tool";
 import type { MonitorBarResponse } from "./get";
 import { ResolveMonitorValueDisplay, ResolveSslExpiresAtMs } from "$lib/clientTools";
 import { AttachSslCacheFields } from "$lib/server/controllers/monitorsController";
@@ -115,15 +115,14 @@ export const buildMonitorBarResponse = async (
 
 /**
  * Returns the Service URL for a public link, or null. Only absolute http and https URLs are linked.
+ * A user name and password are removed, because every visitor receives this value.
  */
 export const publicServiceUrl = (value: string | null | undefined): string | null => {
-  if (!value) return null;
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
-  } catch {
-    return null;
-  }
+  if (!value || !ValidateURL(value)) return null;
+  const url = new URL(value);
+  url.username = "";
+  url.password = "";
+  return url.href;
 };
 
 export const buildMonitorBarResponseFromRawData = (

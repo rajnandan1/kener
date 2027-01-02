@@ -136,7 +136,7 @@
         {/if}
         {#if data.externalUrl && !compact}
           <a
-            class="text-muted-foreground hover:text-foreground block truncate text-xs hover:underline"
+            class="text-muted-foreground hover:text-foreground block w-fit max-w-full truncate text-xs hover:underline"
             href={data.externalUrl}
             target="_blank"
             rel="noopener noreferrer">{FormatServiceUrl(data.externalUrl)}</a

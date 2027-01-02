@@ -164,7 +164,11 @@ The dashboard and the REST API show these stored values as `********`: each head
 
 ## Service URL {#service-url}
 
-A monitor's **Service URL** (`external_url` in the API) is the public address of the service it checks. When it is an absolute `http` or `https` URL, the status page shows it as a link under the monitor's name; other values are not linked there, and compact layouts omit the link. The monitor page shows a button that opens any non-empty Service URL as stored.
+A monitor's **Service URL** (`external_url` in the API) is the public address of the service it checks. Visitors can see it, so do not put a password or token in it.
+
+- **Status page**: an absolute `http` or `https` URL shows as a link under the monitor's name and description. The label is the host and path. The link keeps the query string and leaves out a `user:password@` part. Other values get no link.
+- **Compact layouts**: `compact-list` and `compact-grid` leave the link out of the status list. The member list of a group still shows it, except an inline list on `compact-grid`.
+- **Monitor page**: a button opens any Service URL that is not empty, exactly as stored.
 
 ## Related docs {#related-docs}
 

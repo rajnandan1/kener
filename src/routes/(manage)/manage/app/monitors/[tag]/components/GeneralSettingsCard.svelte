@@ -173,7 +173,8 @@
       <Label for="monitor-external_url">Service URL</Label>
       <Input id="monitor-external_url" bind:value={monitor.external_url} placeholder="https://example.com" />
       <p class="text-muted-foreground text-xs">
-        The public address of the service. Shown as a link on the status page and the monitor page.
+        The public address of the service. The status page shows an http or https URL as a link, except in compact
+        layouts. The monitor page has a button that opens it. Do not put a password or token in it.
       </p>
     </div>
 
