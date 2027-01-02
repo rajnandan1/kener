@@ -159,6 +159,7 @@ async function clearTables(): Promise<void> {
 
 const T0 = GetMinuteStartNowTimestampUTC() - 3600;
 const FUTURE = GetMinuteStartNowTimestampUTC() + 2 * 86400;
+const PAGE_SETTINGS = { monitor_latency_display: { current: true, avg: false, min: true, max: true } };
 
 async function seed() {
   await clearTables();
@@ -655,7 +656,14 @@ const pairs: Pair[] = [
   },
   {
     name: "POST /pages = createPage + addMonitorToPage",
-    api: () => v4(pages.POST, { page_path: "eu", page_title: "EU", page_header: "EU", monitors: ["api", "web"] }),
+    api: () =>
+      v4(pages.POST, {
+        page_path: "eu",
+        page_title: "EU",
+        page_header: "EU",
+        page_settings: PAGE_SETTINGS,
+        monitors: ["api", "web"],
+      }),
     dashboard: async () => {
       const { id } = await dashboard("createPage", {
         page_path: "eu",
@@ -663,6 +671,7 @@ const pairs: Pair[] = [
         page_header: "EU",
         page_subheader: null,
         page_logo: null,
+        page_settings_json: JSON.stringify(PAGE_SETTINGS),
       });
       await dashboard("addMonitorToPage", { page_id: id, monitor_tag: "api" });
       await dashboard("addMonitorToPage", { page_id: id, monitor_tag: "web" });
@@ -670,7 +679,12 @@ const pairs: Pair[] = [
   },
   {
     name: "PATCH /pages/{page_path} = updatePage + removeMonitorFromPage",
-    api: async () => v4(page.PATCH, { page_title: "Status 2", monitors: ["web"] }, await pageLocals("status")),
+    api: async () =>
+      v4(
+        page.PATCH,
+        { page_title: "Status 2", page_settings: PAGE_SETTINGS, monitors: ["web"] },
+        await pageLocals("status"),
+      ),
     dashboard: async (f) => {
       await dashboard("updatePage", {
         id: f.statusPage,
@@ -679,6 +693,7 @@ const pairs: Pair[] = [
         page_header: "Status",
         page_subheader: null,
         page_logo: null,
+        page_settings_json: JSON.stringify(PAGE_SETTINGS),
       });
       await dashboard("removeMonitorFromPage", { page_id: f.statusPage, monitor_tag: "api" });
       await dashboard("reorderPageMonitors", { page_id: f.statusPage, monitor_tags: ["web"] });

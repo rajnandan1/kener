@@ -1,5 +1,6 @@
 import type { PageSettings, PageSettingsPatch } from "$lib/types/api";
 import GC from "$lib/global-constants";
+import { ResolveMonitorLatencyDisplay } from "$lib/clientTools";
 
 // Stored page_settings_json keys differ from the API contract for the meta
 // fields: the manage UI writes camelCase (metaPageTitle, metaPageDescription,
@@ -40,7 +41,7 @@ export function getDefaultPageSettings(): PageSettings {
       mobile: GC.DEFAULT_STATUS_HISTORY_DAYS_MOBILE,
     },
     monitor_layout_style: GC.DEFAULT_MONITOR_LAYOUT_STYLE,
-    monitor_latency_display: { current: false, avg: true, min: false, max: false },
+    monitor_latency_display: ResolveMonitorLatencyDisplay(undefined),
   };
 }
 
@@ -186,16 +187,6 @@ function sanitizeStoredMaintenances(value: unknown): PageSettingsPatch["include_
   };
 }
 
-function sanitizeStoredLatencyDisplay(value: unknown): PageSettingsPatch["monitor_latency_display"] {
-  if (!isPlainObject(value)) return undefined;
-  return {
-    current: boolOrUndefined(value.current),
-    avg: boolOrUndefined(value.avg),
-    min: boolOrUndefined(value.min),
-    max: boolOrUndefined(value.max),
-  };
-}
-
 function isValidLayoutStyle(value: unknown): value is PageSettings["monitor_layout_style"] {
   return (GC.MONITOR_LAYOUT_STYLES as readonly string[]).includes(value as string);
 }
@@ -217,7 +208,7 @@ export function toApiPageSettings(storedJson: string | null | undefined): PageSe
       mobile: isValidHistoryDays(storedDays.mobile) ? (storedDays.mobile as number) : undefined,
     },
     monitor_layout_style: isValidLayoutStyle(stored.monitor_layout_style) ? stored.monitor_layout_style : undefined,
-    monitor_latency_display: sanitizeStoredLatencyDisplay(stored.monitor_latency_display),
+    monitor_latency_display: ResolveMonitorLatencyDisplay(stored.monitor_latency_display),
     meta_page_title: typeof stored.metaPageTitle === "string" ? stored.metaPageTitle : undefined,
     meta_page_description: typeof stored.metaPageDescription === "string" ? stored.metaPageDescription : undefined,
     social_page_preview_image:

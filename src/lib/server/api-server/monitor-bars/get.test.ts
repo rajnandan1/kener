@@ -16,7 +16,10 @@ vi.mock("$lib/server/controllers/userController", () => ({
   CanSeeHiddenMonitors: vi.fn().mockResolvedValue(false),
 }));
 
-import { GetStatusCountsByIntervalGroupedByMonitor } from "$lib/server/controllers/monitorsController";
+import {
+  GetLatestMonitoringDataAllActive,
+  GetStatusCountsByIntervalGroupedByMonitor,
+} from "$lib/server/controllers/monitorsController";
 import db from "$lib/server/db/db";
 import type { APIServerRequest } from "$lib/server/types/api-server";
 import get from "./get";
@@ -111,5 +114,32 @@ describe("GET /dashboard-apis/monitor-bars value display", () => {
     for (const secret of ["prom.internal", "secret_query", "secret-header", "proxy.internal", "type_data"]) {
       expect(body).not.toContain(secret);
     }
+  });
+});
+
+describe("GET /dashboard-apis/monitor-bars current value", () => {
+  it.each([
+    ["a time", 42, undefined, "42ms"],
+    ["no reading", null, undefined, ""],
+    ["0 without a unit", 0, undefined, ""],
+    ["0 with a unit", 0, { unit: "°C" }, "0 °C"],
+    ["a reading with a unit", 17.25, { unit: "°C", decimals: 1 }, "17.3 °C"],
+    ["no reading with a unit", null, { unit: "°C" }, ""],
+  ])("formats the latest check like the average: %s", async (_, latency, display, text) => {
+    vi.mocked(db.getMonitors).mockResolvedValueOnce([
+      {
+        tag: "a",
+        name: "a",
+        monitor_type: "API",
+        monitor_settings_json: display ? JSON.stringify({ value_display: display }) : null,
+      },
+    ] as never);
+    vi.mocked(GetLatestMonitoringDataAllActive).mockResolvedValueOnce([
+      { monitor_tag: "a", status: "UP", latency },
+    ] as never);
+
+    const body = await (await get(request("tags=a&days=1"))).json();
+
+    expect(body.data.a.currentLatency).toBe(text);
   });
 });

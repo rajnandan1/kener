@@ -3092,7 +3092,7 @@
           },
           "monitor_latency_display": {
             "type": "object",
-            "description": "Which latency stats appear in the monitor bar. Order in the bar is always current, avg, min, max. 'current' is the latest reading.",
+            "description": "Which values a monitor row shows, always in the order current, avg, min, max. current is the value of the latest check; avg, min and max cover the days on display. With avg alone the row shows the bare value, and other choices are labelled. SSL monitors show certificate details instead.",
             "properties": {
               "current": { "type": "boolean", "default": false },
               "avg": { "type": "boolean", "default": true },

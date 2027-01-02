@@ -18,41 +18,56 @@ const baseData: MonitorBarResponse = {
   toTimeStamp: 1768564799,
 };
 
-// compact=true renders the latency block but skips the calendar/date block,
-// keeping the test independent of the page/date-format stores.
+// compact=true leaves out the calendar and the date labels, which need the page stores.
+const bar = (latencyDisplay?: Record<string, boolean>, data: Partial<MonitorBarResponse> = {}) =>
+  render(MonitorBar, {
+    tag: "test",
+    prefetchedData: { ...baseData, ...data },
+    compact: true,
+    latencyDisplay: latencyDisplay as never,
+  });
+
+// The small lines under the uptime, with non-breaking spaces made plain
+const lines = (container: Element) =>
+  [...container.querySelectorAll("span.text-xs")].map((el) => el.textContent?.replaceAll("\u00a0", " ").trim());
+
 describe("MonitorBar latency display", () => {
-  it("shows avg only by default", async () => {
-    const screen = await render(MonitorBar, { tag: "test", prefetchedData: baseData, compact: true });
-    await expect.element(screen.getByText("avg: 250ms")).toBeInTheDocument();
+  it("shows the average as a bare value by default", async () => {
+    const { container } = await bar();
+    expect(lines(container)).toEqual(["250ms"]);
+    expect(container.querySelector("span.text-xs")?.className).toBe("text-muted-foreground text-right text-xs");
   });
 
-  it("shows avg | min | max when all enabled", async () => {
-    const screen = await render(MonitorBar, {
-      tag: "test",
-      prefetchedData: baseData,
-      compact: true,
-      latencyDisplay: { current: false, avg: true, min: true, max: true },
-    });
-    await expect.element(screen.getByText("avg: 250ms · min: 10ms · max: 900ms")).toBeInTheDocument();
+  it("keeps the bare value for a saved setting with the average only", async () => {
+    const { container } = await bar({ avg: true });
+    expect(lines(container)).toEqual(["250ms"]);
   });
 
-  it("shows current (now:) when enabled", async () => {
-    const screen = await render(MonitorBar, {
-      tag: "test",
-      prefetchedData: baseData,
-      compact: true,
-      latencyDisplay: { current: true, avg: false, min: false, max: false },
-    });
-    await expect.element(screen.getByText("now: 123ms")).toBeInTheDocument();
+  it("labels the values once another one is on", async () => {
+    const { container } = await bar({ current: true, min: true, max: true });
+    expect(lines(container)).toEqual(["now: 123ms · avg: 250ms · min: 10ms · max: 900ms"]);
   });
 
-  it("renders no latency value when nothing is enabled", async () => {
-    const screen = await render(MonitorBar, {
-      tag: "test",
-      prefetchedData: baseData,
-      compact: true,
-      latencyDisplay: { current: false, avg: false, min: false, max: false },
-    });
-    await expect.element(screen.getByText("250ms")).not.toBeInTheDocument();
+  it("labels a value that is on by itself", async () => {
+    const { container } = await bar({ avg: false, min: true });
+    expect(lines(container)).toEqual(["min: 10ms"]);
+  });
+
+  it("renders no line when every value is off", async () => {
+    const { container } = await bar({ avg: false });
+    expect(lines(container)).toEqual([]);
+  });
+
+  it("renders no line when the only chosen value has no reading", async () => {
+    const { container } = await bar({ current: true, avg: false }, { currentLatency: "" });
+    expect(lines(container)).toEqual([]);
+  });
+
+  it("keeps the certificate text of an SSL monitor", async () => {
+    const { container } = await bar(
+      { current: true, avg: false, min: true },
+      { monitorType: "SSL", sslExpiresAt: null },
+    );
+    expect(lines(container)).toEqual(["Time Remaining: —"]);
   });
 });

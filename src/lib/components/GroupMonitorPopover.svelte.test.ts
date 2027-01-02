@@ -78,6 +78,19 @@ describe("GroupMonitorPopover", () => {
     timezone.setTimezone("UTC");
   });
 
+  it.each(["INLINE", "DRAWER"] as const)(
+    "gives the members the latency setting of the page when %s",
+    async (display) => {
+      const latencyDisplay = { current: false, avg: false, min: true, max: false };
+      requestMonitorBar.mockImplementation((tag: string) => Promise.resolve({ ...barFor(tag), minLatency: "3ms" }));
+      const screen = await render(GroupMonitorPopover, { ...props, tags: ["api"], display, latencyDisplay });
+      await screen.getByRole("button", { name: "Included Monitors" }).click();
+
+      await expect.element(browserPage.getByText("min: 3ms")).toBeInTheDocument();
+      await expect.element(browserPage.getByText("10ms")).not.toBeInTheDocument();
+    },
+  );
+
   it("retries a failed member when the list reopens", async () => {
     requestMonitorBar.mockRejectedValueOnce(new Error("offline"));
     const screen = await render(GroupMonitorPopover, { ...props, tags: ["api"], display: "INLINE" });
