@@ -108,15 +108,7 @@
     </Item.Root>
     {#if !compact}
       <div class="mx-auto flex w-full flex-col gap-1 px-4">
-        <div class="flex justify-end overflow-hidden rounded-full">
-          {#each Array(54) as _, i (i)}
-            <Skeleton
-              class="h-4 w-4 shrink-0 {i === 0 ? 'rounded-tl-full rounded-bl-full' : ''} {i === 53
-                ? 'rounded-tr-full rounded-br-full'
-                : ''}"
-            />
-          {/each}
-        </div>
+        <Skeleton class="h-4 w-full rounded-full" />
         <div class="flex justify-end">
           <Skeleton class="h-3 w-32" />
         </div>

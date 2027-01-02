@@ -223,6 +223,83 @@ describe("an alert with several triggers", () => {
   });
 });
 
+describe("the reads of a check", () => {
+  const addAlert = async () =>
+    CreateMonitorAlertConfig({
+      monitor_tags: [TAG],
+      alert_for: "STATUS",
+      alert_value: "DOWN",
+      failure_threshold: 1,
+      success_threshold: 1,
+      trigger_ids: [
+        await addTrigger("Mail", "email", { to: "ops@example.com", from: "", email_subject: "s", email_body: "b" }),
+      ],
+    });
+
+  beforeEach(() => sendEmail.mockReset());
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("do not include the monitor when it has no alert", async () => {
+    const getMonitors = vi.spyOn(db, "getMonitors");
+
+    await check("DOWN");
+
+    expect(getMonitors).not.toHaveBeenCalled();
+  });
+
+  it("include the site data only when there is a message to send", async () => {
+    await addAlert();
+    const getAllSiteData = vi.spyOn(db, "getAllSiteData");
+
+    await check("UP");
+    expect(getAllSiteData).not.toHaveBeenCalled();
+
+    await check("DOWN");
+    expect(getAllSiteData).toHaveBeenCalled();
+    expect(sendEmail).toHaveBeenCalledOnce();
+  });
+
+  describe("that fail", () => {
+    const lost = new Error("connection lost");
+    // The queue runs a failed job again, without a new result.
+    const again = (status: string) => alertingQueue.push(TAG, minute, status);
+
+    beforeEach(async () => {
+      await addAlert();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
+
+    it.each([
+      ["the site data cannot be read", "getAllSiteData", "getAllSiteData"],
+      ["the alert cannot be saved", "insertMonitorAlertV2", "updateMonitorAlertV2Status"],
+    ] as const)("run again and send each message once when %s", async (_name, onTrigger, onResolve) => {
+      vi.spyOn(db, onTrigger).mockRejectedValueOnce(lost);
+      await expect(check("DOWN")).rejects.toThrow(lost);
+      expect(await alertStatuses()).toEqual([]);
+      await again("DOWN");
+      expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+
+      vi.spyOn(db, onResolve).mockRejectedValueOnce(lost);
+      await expect(check("UP")).rejects.toThrow(lost);
+      expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+      await again("UP");
+      expect(await alertStatuses()).toEqual(["RESOLVED"]);
+      expect(sendEmail).toHaveBeenCalledTimes(2);
+    });
+
+    it("do not run again after the alert changed", async () => {
+      vi.spyOn(db, "getTriggersByIDs").mockRejectedValueOnce(lost);
+
+      await check("DOWN");
+
+      expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+      expect(console.error).toHaveBeenCalledWith("Error processing alerting job:", lost);
+    });
+  });
+});
+
 describe("several evaluations of one monitor at the same time", () => {
   type AlertWrite = "insertMonitorAlertV2" | "updateMonitorAlertV2Status" | "addIncidentToAlert";
 

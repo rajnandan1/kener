@@ -1,5 +1,6 @@
 import { spawn, type ChildProcess } from "node:child_process";
 import GC from "../../global-constants.js";
+import { DefaultAPIEval, DefaultGamedigEval, DefaultPingEval, DefaultTCPEval } from "../../anywhere.js";
 
 declare const __CHEERIO_GUEST__: string;
 
@@ -181,6 +182,21 @@ function truncate(message: string): string {
   return message.length > EVAL_ERROR_MAX_LENGTH ? `${message.substring(0, EVAL_ERROR_MAX_LENGTH)}...` : message;
 }
 
+// A monitor stores a copy of its eval. Older copies of a default have brackets around the function or spaces at line ends.
+function withoutWrapper(code: string): string {
+  const lines = code.trim().split("\n");
+  const text = lines.map((line) => line.trimEnd()).join("\n");
+  return text.startsWith("(") && text.endsWith(")") ? text.slice(1, -1) : text;
+}
+
+// Kener's own evals need no sandbox, so they run here, without a process per check. Only these constants reach Function.
+const DEFAULT_EVALS = new Map<string, (...args: unknown[]) => Promise<unknown>>(
+  [DefaultAPIEval, DefaultPingEval, DefaultTCPEval, DefaultGamedigEval].map((code) => [
+    withoutWrapper(code),
+    new Function(`return (${code}\n)`)(),
+  ]),
+);
+
 export interface EvalResult {
   status: (typeof EVAL_STATUSES)[number];
   latency?: number;
@@ -214,7 +230,8 @@ function parseEvalResult(output: unknown): EvalResult {
 export async function RunMonitorEval(code: string, args: unknown[]): Promise<EvalResult> {
   let output: unknown;
   try {
-    output = await runInProcess(code, args);
+    const defaultEval = DEFAULT_EVALS.get(withoutWrapper(code));
+    output = defaultEval ? JSON.stringify(await defaultEval(...args)) : await runInProcess(code, args);
   } catch (error: unknown) {
     throw new Error(`Eval error: ${truncate(error instanceof Error ? error.message : String(error))}`);
   }

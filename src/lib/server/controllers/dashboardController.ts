@@ -385,10 +385,11 @@ export const GetPageDashboardData = async (
   const eventSettings = layoutData.eventDisplaySettings;
   const showInlineEvents = eventSettings.showInlineEvents === true;
   // Fetch all dashboard data in parallel (respecting feature toggles)
-  const [latestData, parsedMonitors, ongoingIncidents, ongoingMaintenances, upcomingMaintenances] = await Promise.all([
+  const [latestData, groups, ongoingIncidents, ongoingMaintenances, upcomingMaintenances] = await Promise.all([
     GetLatestMonitoringDataAllActive(monitorTags),
     GetMonitorsParsed({
       tags: monitorTags,
+      monitor_type: "GROUP",
       status: "ACTIVE",
       is_hidden: layoutData.canSeeHiddenMonitors ? undefined : "NO",
     }),
@@ -411,12 +412,10 @@ export const GetPageDashboardData = async (
   const allGroupMembersByTag: Record<string, string[]> = {};
   const monitorGroupMemberDisplayByTag: Record<string, GroupMemberDisplay> = {};
 
-  for (const monitor of parsedMonitors) {
-    if (monitor.monitor_type !== "GROUP") continue;
-
-    const groupData = monitor.type_data as GroupMonitorTypeData;
-    allGroupMembersByTag[monitor.tag] = MemberTags(groupData);
-    monitorGroupMemberDisplayByTag[monitor.tag] = ResolveGroupMemberDisplay(groupData?.memberDisplay);
+  for (const group of groups) {
+    const groupData = group.type_data as GroupMonitorTypeData;
+    allGroupMembersByTag[group.tag] = MemberTags(groupData);
+    monitorGroupMemberDisplayByTag[group.tag] = ResolveGroupMemberDisplay(groupData?.memberDisplay);
   }
 
   const { membersByTag: monitorGroupMembersByTag, hiddenCountByTag: monitorGroupHiddenCountByTag } =

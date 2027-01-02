@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const state = vi.hoisted(() => ({ passwordMatches: true }));
+const state = vi.hoisted(() => ({ passwordMatches: true, users: 1 }));
 
 vi.mock("$lib/server/controllers/oidcController", () => ({ GetOidcSettings: async () => null }));
 vi.mock("$lib/server/controllers/userController", () => ({
-  GetUsersCount: async () => ({ count: 1 }),
+  GetUsersCount: async () => ({ count: state.users }),
   GetUserByEmail: async () => ({ id: 1, auth_provider: "local", is_active: 1, role_ids: ["admin"] }),
   GetUserPasswordHashById: async () => ({ password_hash: "hash" }),
   CreateFirstUser: vi.fn(),
@@ -36,6 +36,7 @@ const open = async (query: string, loggedInUser: object | null) =>
 
 beforeEach(() => {
   state.passwordMatches = true;
+  state.users = 1;
   // vite.config.ts loads .env, so a developer's base path would reach the redirects.
   vi.stubEnv("KENER_BASE_PATH", "");
 });
@@ -72,5 +73,15 @@ describe("load", () => {
   // The form action replaces the query string, so the page needs the value to post it again.
   it("gives the page the checked path, also while the URL names the action", async () => {
     await expect(open("?/login&next=%2Fteam", null)).resolves.toMatchObject({ returnPath: "/team" });
+  });
+
+  // PostgreSQL returns a count as text.
+  it.each([
+    [0, false],
+    ["0", false],
+    ["2", true],
+  ])("tells the page whether an account exists: %j gives %s", async (users, isAdminAccountCreated) => {
+    state.users = users as number;
+    await expect(open("", null)).resolves.toMatchObject({ isAdminAccountCreated });
   });
 });

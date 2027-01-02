@@ -142,6 +142,8 @@ Node.js and browser features do not exist in the sandbox. This includes `fetch`,
 
 When 2 evals already run, the next eval waits for a free slot. Its 10 seconds start when it begins to run.
 
+An unchanged default eval is Kener's own code, so it runs outside the sandbox and never waits for a slot. After you change it, it is a custom eval.
+
 An eval reports **DOWN** with type `ERROR` when it goes over a limit, throws an error, or returns a `status` that is not `UP`, `DEGRADED`, `DOWN`, or `MAINTENANCE`.
 
 Cheerio runs about 20 times slower in the sandbox than in Node.js. A 1 MB page takes about 2 seconds. A response body above 100 MB can go over the memory limit.

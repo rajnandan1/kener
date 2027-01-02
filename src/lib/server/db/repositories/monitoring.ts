@@ -39,7 +39,7 @@ const OVERLAY_TYPES = [GC.INCIDENT, GC.MAINTENANCE];
  * Repository for monitoring data operations
  */
 export class MonitoringRepository extends BaseRepository {
-  async insertMonitoringData(data: MonitoringDataInsert): Promise<MonitoringData | null> {
+  async insertMonitoringData(data: MonitoringDataInsert): Promise<void> {
     const { monitor_tag, timestamp, status, latency, type, error_message, raw_status } = data;
 
     // Perform insert/update - works across PostgreSQL, MySQL, and SQLite
@@ -47,14 +47,6 @@ export class MonitoringRepository extends BaseRepository {
       .insert({ monitor_tag, timestamp, status, latency, type, error_message, raw_status })
       .onConflict(["monitor_tag", "timestamp"])
       .merge({ status, latency, type, error_message, raw_status });
-
-    // Query and return the inserted/updated record (works consistently across all databases)
-    const record = await this.knex("monitoring_data")
-      .where("monitor_tag", monitor_tag)
-      .where("timestamp", timestamp)
-      .first();
-
-    return record as MonitoringData | null;
   }
 
   async getMonitoringData(monitor_tag: string, start: number, end: number): Promise<MonitoringData[]> {

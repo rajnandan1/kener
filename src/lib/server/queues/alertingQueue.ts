@@ -14,7 +14,7 @@ import {
   IsUptimeLessThanXPercent,
   IsUptimeAtLeastXPercent,
 } from "../controllers/controller.js";
-import type { MonitorSettings, MonitorAlertConfigRecord, MonitorAlertV2Record, TriggerMeta } from "../types/db.js";
+import type { MonitorAlertConfigRecord, MonitorAlertV2Record, TriggerMeta } from "../types/db.js";
 import { GetMonitorsParsed } from "../controllers/controller.js";
 import {
   AddIncidentToAlert,
@@ -44,16 +44,9 @@ const jobNamePrefix = "alertingJob";
 interface JobData {
   monitor_name: string;
   monitor_tag: string;
-  monitor_settings: MonitorSettings;
-  monitor_alerts_configured: MonitorAlertConfigRecord;
-  monitor_type: string;
-  monitor_image: string;
-  monitor_id: number;
-  monitor_description: string;
+  monitor_alerts_configured: Pick<MonitorAlertConfigRecord, "id">;
   numerator: string;
   denominator: string;
-  ts: number;
-  status: string;
 }
 
 async function createNewIncident(
@@ -186,9 +179,9 @@ const addWorker = () => {
   if (worker) return worker;
 
   worker = q.createWorker(getQueue(), async function evaluate(job: Job): Promise<void> {
-    const { monitor_name, monitor_tag, numerator, denominator, status } = job.data as JobData;
-    const siteData = await GetAllSiteData();
-    const templateSiteVars = siteDataToVariables(siteData);
+    const { monitor_name, monitor_tag, numerator, denominator } = job.data as JobData;
+    // Until the alert changes, a failed job can run again and still send the message.
+    let alertChanged = false;
     try {
       // Use the config as it is now. Evaluations with an old and a new threshold would undo each other's change.
       const [monitor_alerts_configured] = await GetMonitorAlertConfigs({
@@ -230,9 +223,11 @@ const addWorker = () => {
       if (isAffected) {
         // Trigger alert if not already active for this monitor
         if (!activeAlert) {
+          const templateSiteVars = siteDataToVariables(await GetAllSiteData());
           activeAlert = await CreateMonitorAlertV2(monitor_alerts_configured.id, monitor_tag, latestAlert?.id ?? 0);
           // Another evaluation created an alert, the dashboard reopened one, or the monitor is no longer in the config
           if (!activeAlert) return;
+          alertChanged = true;
           if (monitor_alerts_configured.create_incident === GC.YES) {
             let newIncidentNumber = await createNewIncident(
               activeAlert,
@@ -286,10 +281,12 @@ const addWorker = () => {
             return;
           }
 
+          const templateSiteVars = siteDataToVariables(await GetAllSiteData());
           //resolve the alert
           activeAlert = await ResolveMonitorAlertV2(activeAlert.id);
           // Another evaluation resolved the alert, and that one notifies
           if (!activeAlert) return;
+          alertChanged = true;
 
           // If alert has an incident, add closure comment
           if (activeAlert.incident_id) {
@@ -304,14 +301,8 @@ const addWorker = () => {
       }
     } catch (error) {
       console.error("Error processing alerting job:", error);
+      if (!alertChanged) throw error;
     }
-
-    // return { monitor_tag, monitor_settings_json, ts, status };
-  });
-
-  worker.on("completed", (job: Job, returnvalue: any) => {
-    // const { monitor_tag, ts, status } = job.data as JobData;
-    // console.log(`🚨 Alerting: ${monitor_tag} @ ${new Date(ts * 1000).toISOString()}`);
   });
 
   return worker;
@@ -331,22 +322,14 @@ export const push = async (monitor_tag: string, ts: number, status: string, opti
   const queue = getQueue();
   addWorker();
 
-  //fetch monitorTyped from monitor_tag
-  const monitors = await GetMonitorsParsed({ tag: monitor_tag });
-  if (monitors.length === 0) {
+  // Runs after every check, and most monitors have no alert: look for one before reading the monitor.
+  const monitorAlertsConfigurations = await GetMonitorAlertConfigs({ monitor_tag, is_active: GC.YES });
+  if (monitorAlertsConfigurations.length === 0) {
     return;
   }
-  const monitor = monitors[0];
-  const monitorSettings = monitor.monitor_settings_json as MonitorSettings;
 
-  //check if alerting is enabled for this monitor
-  //get all monitor alert configs
-  const monitorAlertsConfigurations = await GetMonitorAlertConfigs({
-    monitor_tag: monitor.tag,
-    is_active: GC.YES,
-  });
-
-  if (monitorAlertsConfigurations.length === 0) {
+  const [monitor] = await GetMonitorsParsed({ tag: monitor_tag });
+  if (!monitor) {
     return;
   }
 
@@ -364,16 +347,9 @@ export const push = async (monitor_tag: string, ts: number, status: string, opti
       {
         monitor_name: monitor.name,
         monitor_tag,
-        monitor_settings: monitorSettings,
-        monitor_alerts_configured: monitorAlertConfig,
-        monitor_type: monitor.monitor_type,
-        monitor_image: monitor.image,
-        monitor_id: monitor.id,
-        monitor_description: monitor.description,
+        monitor_alerts_configured: { id: monitorAlertConfig.id },
         numerator: monitor.monitor_settings_json?.uptime_formula_numerator || GC.defaultNumeratorStr,
         denominator: monitor.monitor_settings_json?.uptime_formula_denominator || GC.defaultDenominatorStr,
-        ts,
-        status,
       },
       jobOptions,
     );
