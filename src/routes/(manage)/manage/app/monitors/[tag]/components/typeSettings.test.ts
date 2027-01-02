@@ -14,7 +14,7 @@ describe("IsTypeSettingsValid", () => {
       );
       expect(IsTypeSettingsValid("GRPC", target)).toBe(valid);
       expect(IsTypeSettingsValid("GAMEDIG", { ...target, gameId: "minecraft" })).toBe(valid);
-      expect(IsTypeSettingsValid("DNS", { ...dns, tlsPort: port })).toBe(valid);
+      if (port != null) expect(IsTypeSettingsValid("DNS", { ...dns, tlsPort: port })).toBe(valid);
     },
   );
 
@@ -26,8 +26,10 @@ describe("IsTypeSettingsValid", () => {
     values: ["192.0.2.1"],
   };
 
-  it("uses the default TLS port for a DNS monitor saved without a port", () => {
+  it("uses the default TLS port when the DNS port is missing or empty", () => {
     expect(IsTypeSettingsValid("DNS", dns)).toBe(true);
+    expect(IsTypeSettingsValid("DNS", { ...dns, tlsPort: null })).toBe(true);
+    expect(IsTypeSettingsValid("DNS", { ...dns, tlsPort: undefined })).toBe(true);
   });
 
   it.each([

@@ -390,11 +390,11 @@ function isValidRange(value: string | number, min: number, max: number): boolean
   const num = Number(value);
   return !isNaN(num) && num >= min && num <= max;
 }
-function IsValidPort(port: number | string | null | undefined): boolean {
+function IsValidPort(port: number | string): boolean {
   // Number() alone reads "443.5", "0x1bb" and "4.43e2" as ports in range.
   // A port is a whole number, written in decimal when it arrives as text.
   const value = typeof port === "string" ? (/^\d+$/.test(port.trim()) ? Number(port.trim()) : NaN) : port;
-  return typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= 65535;
+  return Number.isInteger(value) && value >= 1 && value <= 65535;
 }
 
 export interface MonitorItem {

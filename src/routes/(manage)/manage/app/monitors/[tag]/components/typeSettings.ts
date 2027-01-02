@@ -115,8 +115,7 @@ export function IsTypeSettingsValid(
       const transport = data.transport || "UDP";
       if (transport === "TLS") {
         if (!nameServer || !IsValidDnsResolver(nameServer)) return false;
-        // Older records omit tlsPort. Clearing the number input sets it to undefined.
-        if ("tlsPort" in data && !IsValidPort(data.tlsPort)) return false;
+        if (!IsValidPort(data.tlsPort ?? 853)) return false;
         const tlsServername = (data.tlsServername || "").trim();
         if (tlsServername && !IsValidHost(tlsServername)) return false;
       } else if (nameServer && !IsValidNameServer(nameServer)) {
