@@ -5,6 +5,8 @@ description: Connect analytics providers to track traffic on your public status 
 
 Kener supports injecting analytics scripts into the public status page. Go to **Manage → Analytics Providers** to configure any of the supported providers.
 
+Changing analytics providers requires `settings.write` and [`advanced.write`](/docs/v4/user-management#advanced-settings).
+
 ## How it works {#how-it-works}
 
 When a provider is enabled, Kener injects its tracking script into every public status page response via `/capture.js`. Multiple providers can be active simultaneously.

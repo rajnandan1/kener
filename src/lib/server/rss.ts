@@ -185,7 +185,7 @@ export async function renderRssFeedResponse(args: RenderRssFeedArgs): Promise<Re
       id: maintenance.id,
       title: maintenance.title,
       link: joinUrl(siteURL, basePath, `/maintenances/${maintenance.id}`),
-      pubDate: maintenance.start_date_time,
+      pubDate: maintenance.updates[0]?.posted_at ?? maintenance.start_date_time,
       description: buildMaintenanceDescription(maintenance),
     });
   }
@@ -232,6 +232,11 @@ function buildMaintenanceDescription(maintenance: MaintenanceEventsMonitorList):
   if (maintenance.description) {
     lines.push("");
     lines.push(maintenance.description);
+  }
+  const latest = maintenance.updates[0];
+  if (latest) {
+    lines.push("");
+    lines.push(latest.message);
   }
   return lines.join("\n");
 }

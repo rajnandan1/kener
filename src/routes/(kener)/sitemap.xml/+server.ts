@@ -24,10 +24,11 @@ export const GET: RequestHandler = async () => {
   }
 
   // auto mode
-  const siteURL = (await GetSiteDataByKey("siteURL")) as string | null;
-  if (!siteURL) {
+  const savedSiteURL = (await GetSiteDataByKey("siteURL")) as string | null;
+  if (!savedSiteURL) {
     return new Response("Not found", { status: 404 });
   }
+  const siteURL = savedSiteURL.replace(/\/+$/, "");
 
   const locs: string[] = [];
 

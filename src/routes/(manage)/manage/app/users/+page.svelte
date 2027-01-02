@@ -179,6 +179,8 @@
 
       if (result.error) {
         creatingUserError = result.error;
+        // The user can exist even though the request failed, when only the invitation email failed.
+        await fetchUsers();
       } else {
         users = [...users, result];
         showAddUserDialog = false;
@@ -218,9 +220,9 @@
   }
 
   // Resend invitation email
-  async function resendInvitationEmail(email: string) {
+  async function resendInvitationEmail(email: string): Promise<boolean> {
     try {
-      await fetch(clientResolver(resolve, "/manage/api"), {
+      const response = await fetch(clientResolver(resolve, "/manage/api"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -228,9 +230,16 @@
           data: { email }
         })
       });
+      const result = await response.json();
+      if (result.error) {
+        toast.error(result.error);
+        return false;
+      }
       toast.success("Invitation email resent");
+      return true;
     } catch (error) {
       toast.error("Failed to resend invitation email");
+      return false;
     }
   }
 
@@ -260,7 +269,7 @@
   }
 
   // Manual update user data
-  async function manualUpdateData(updateType: string) {
+  async function manualUpdateData(updateType: string, changes: { is_active?: number } = {}) {
     if (!toEditUser) return;
 
     manualUpdateError = "";
@@ -272,7 +281,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           action: "manualUpdate",
-          data: { ...toEditUser, updateType }
+          data: { ...toEditUser, ...changes, updateType }
         })
       });
       const result = await res.json();
@@ -597,7 +606,11 @@
             <Card.Root>
               <Card.Content class="">
                 <p class="mb-3 text-sm">
-                  This user hasn't set their password yet. Resend the invitation email to {toEditUser.email}.
+                  {#if toEditUser.is_active}
+                    This user hasn't set their password yet. Resend the invitation email to {toEditUser.email}.
+                  {:else}
+                    This user is deactivated, so their invitation does not work. Activate the user before you resend it.
+                  {/if}
                 </p>
                 {#if !canSendEmail}
                   <Alert.Root variant="destructive" class="mb-4">
@@ -606,13 +619,14 @@
                 {/if}
                 <Button
                   variant="secondary"
-                  disabled={toEditUser.actions.resendingInvitation || !canSendEmail}
+                  disabled={toEditUser.actions.resendingInvitation || !canSendEmail || !toEditUser.is_active}
                   onclick={async () => {
                     toEditUser!.actions.resendingInvitation = true;
                     manualSuccess = "";
-                    await resendInvitationEmail(toEditUser!.email);
+                    if (await resendInvitationEmail(toEditUser!.email)) {
+                      manualSuccess = "Invitation email resent successfully";
+                    }
                     toEditUser!.actions.resendingInvitation = false;
-                    manualSuccess = "Invitation email resent successfully";
                   }}
                 >
                   {#if toEditUser.actions.resendingInvitation}
@@ -671,15 +685,15 @@
             <Card.Root class="border-destructive">
               <Card.Content class="p-4">
                 <p class="mb-3 text-sm">
-                  Deactivate User. The user will not be able to login. Existing session will get invalidated.
+                  Deactivate User. The user will not be able to login. Existing session will get invalidated, and a
+                  pending invitation will stop working.
                 </p>
                 <Button
                   variant="destructive"
                   disabled={toEditUser.actions.deactivatingUser}
                   onclick={() => {
                     toEditUser!.actions.deactivatingUser = true;
-                    toEditUser!.is_active = 0;
-                    manualUpdateData("is_active").then(() => {
+                    manualUpdateData("is_active", { is_active: 0 }).then(() => {
                       toEditUser!.actions.deactivatingUser = false;
                     });
                   }}
@@ -700,8 +714,7 @@
                   disabled={toEditUser.actions.activatingUser}
                   onclick={() => {
                     toEditUser!.actions.activatingUser = true;
-                    toEditUser!.is_active = 1;
-                    manualUpdateData("is_active").then(() => {
+                    manualUpdateData("is_active", { is_active: 1 }).then(() => {
                       toEditUser!.actions.activatingUser = false;
                     });
                   }}

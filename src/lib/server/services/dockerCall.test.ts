@@ -49,6 +49,22 @@ beforeEach(() => {
   vi.clearAllMocks();
 });
 
+describe("the value of a check", () => {
+  it("keeps a round trip of 0 ms", async () => {
+    respondWith(state({}), 0);
+    await expect(run({})).resolves.toMatchObject({ status: "UP", latency: 0 });
+  });
+
+  it("is null when the Engine API call fails", async () => {
+    inspectContainer.mockRejectedValue(new DockerError("request timed out", { isTimeout: true }));
+    await expect(run({})).resolves.toMatchObject({ status: "DOWN", latency: null });
+  });
+
+  it("is null without a container name", async () => {
+    await expect(run({ containerName: "" })).resolves.toMatchObject({ status: "DOWN", latency: null });
+  });
+});
+
 describe("container status mapping", () => {
   it("is UP when running without a healthcheck", async () => {
     respondWith(state({}));
@@ -135,6 +151,7 @@ describe("daemon checks", () => {
     await expect(run({ checkType: "daemon" })).resolves.toMatchObject({
       status: "DOWN",
       type: "ERROR",
+      latency: 2,
       error_message: "Docker daemon returned an unexpected /_ping response",
     });
   });
@@ -151,13 +168,13 @@ describe("daemon checks", () => {
 
 describe("connection", () => {
   afterEach(() => {
-    delete process.env.KENER_TEST_DOCKER_SOCK;
+    delete process.env.KENER_VAR_TEST_DOCKER_SOCK;
   });
 
   it("resolves $SECRET references before calling the daemon", async () => {
-    process.env.KENER_TEST_DOCKER_SOCK = "/tmp/docker.sock";
+    process.env.KENER_VAR_TEST_DOCKER_SOCK = "/tmp/docker.sock";
     respondWith(state({}));
-    await run({ daemon: "$KENER_TEST_DOCKER_SOCK" });
+    await run({ daemon: "$TEST_DOCKER_SOCK" });
     expect(inspectContainer).toHaveBeenCalledWith(
       expect.objectContaining({ connectionType: "socket", daemon: "/tmp/docker.sock" }),
       "app",

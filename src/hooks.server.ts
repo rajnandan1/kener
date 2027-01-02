@@ -6,14 +6,13 @@ import type { UnauthorizedResponse, NotFoundResponse } from "$lib/types/api";
 import { GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
 import GC from "$lib/global-constants";
 import { InstallEnvProxy } from "$lib/server/proxy";
+import { parseId } from "$lib/server/tool";
 
 // Dev runs the SvelteKit server and the scheduler as separate processes; each installs once.
 InstallEnvProxy();
 
 const API_ROUTE_GROUP = "/(api)/";
 const API_PATH_PREFIX = "/api/";
-// Incident and maintenance ids are PostgreSQL `integer` columns; a larger id makes the query fail.
-const MAX_ID = 2147483647;
 
 // SvelteKit matches routes on the percent-decoded path, so "/%61pi/v4/monitors" reaches an API route
 // while event.url.pathname still reads "/%61pi/...". The raw path decides only when no route matched.
@@ -28,11 +27,6 @@ function extractBearerToken(authHeader: string | null): string | null {
     return parts[1];
   }
   return null;
-}
-
-function parseId(value: string): number | undefined {
-  const id = /^\d+$/.test(value) ? Number(value) : NaN;
-  return id <= MAX_ID ? id : undefined;
 }
 
 function unauthorized(message: string): Response {

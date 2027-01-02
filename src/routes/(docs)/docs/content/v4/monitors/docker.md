@@ -7,11 +7,12 @@ Docker monitors read a container's state from the [Docker Engine API](https://do
 
 ## Minimum setup {#minimum-setup}
 
-1. Create a monitor with the type **Docker Container**.
-2. Check the connection type and the socket path or daemon address. They start on [`DOCKER_HOST`](#default-connection) when it is set.
-3. Enter the container name, or click **Browse** to pick one from the daemon.
-4. Click **Save**. Test Monitor runs against the saved settings.
-5. Click **Test Monitor**.
+1. Open **Manage → Monitors**, click **New Monitor**, and enter a tag and a name in **General Settings**.
+2. In **Configuration**, select the type **Docker Container**.
+3. Check the connection type and the socket path or daemon address. They start on [`DOCKER_HOST`](#default-connection) when it is set.
+4. Enter the container name, or click **Browse** to pick one from the daemon.
+5. Click **Test Monitor** to check the settings.
+6. Click **Create Monitor** in **General Settings**.
 
 Kener talks to the daemon from the machine it runs on. If Kener itself runs in a container, mount the socket:
 
@@ -53,18 +54,22 @@ services:
 | `tcp://docker-socket-proxy:2375`                         | `tcp`, `docker-socket-proxy:2375`  |
 | `tcp://...` with `DOCKER_TLS_VERIFY` or `DOCKER_TLS` set | `tls`, the same address            |
 
-Any other scheme, such as `ssh://` or `npipe://`, logs one warning and keeps the local socket. A saved monitor keeps its own connection. The variable only fills the dashboard form: a monitor created through the API must send `connectionType` and `daemon`. TLS certificates stay per monitor, as [below](#tls-secrets).
+If a `tcp://` address includes a username or password, the form shows `$DOCKER_HOST` instead of the address. Keep that reference as the whole address: Kener then reads `DOCKER_HOST` on the server at every check, and the credentials stay out of the dashboard. If `KENER_VAR_DOCKER_HOST` is set, Kener reads that instead.
+
+Any other scheme, such as `ssh://` or `npipe://`, logs one warning without the address and keeps the local socket. A saved monitor keeps its own connection. The variable only supplies defaults to the dashboard form: a monitor created through the API must send `connectionType` and `daemon`. TLS certificates stay per monitor, as [below](#tls-secrets).
 
 ### Keeping the TLS key out of the database {#tls-secrets}
 
 The three PEM fields accept `$SECRET` references, the same substitution API monitor headers use. Set the PEM in an environment variable and reference it:
 
 ```bash
-DOCKER_TLS_KEY="-----BEGIN PRIVATE KEY-----
+KENER_VAR_DOCKER_TLS_KEY="-----BEGIN PRIVATE KEY-----
 ..."
 ```
 
-Then enter `$DOCKER_TLS_KEY` as the client key. Kener resolves it on every check, so the key never reaches the database or the browser. The certificate and key are a pair: provide both or neither.
+Then enter `$DOCKER_TLS_KEY` as the client key. Kener reads `$NAME` only from `KENER_VAR_NAME`; see [custom variables](/docs/v4/setup/environment-variables#custom-variables). Kener resolves it on every check, so the key never reaches the database or the browser. The certificate and key are a pair: provide both or neither.
+
+The dashboard and the REST API hide a login in a saved `daemon` address: `tcp://user:password@host:2375` shows as `tcp://********@host:2375`. A stored client key shows as `********`. If you change the `daemon` or `connectionType`, enter both again: Kener uses a stored login or key only with the daemon it was saved with.
 
 ## Status logic {#status-logic}
 
@@ -117,7 +122,7 @@ Latency is the round-trip time of the Docker API call, so the latency chart show
 
 ## Verify {#verify}
 
-Save the monitor, then click **Test Monitor**. A healthy container returns `UP` with the API round-trip time. A stopped one returns `DOWN` with the container state and exit code.
+Click **Test Monitor**. On a new monitor, the test uses the values in the form. On a saved monitor, it uses the saved settings, so click **Save Monitor Type Settings** first. A healthy container returns `UP` with the API round-trip time. A stopped one returns `DOWN` with the container state and exit code.
 
 ## Troubleshooting {#troubleshooting}
 

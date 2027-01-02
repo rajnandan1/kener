@@ -68,8 +68,9 @@ export class UsersRepository extends BaseRepository {
     return await this.enrichWithRoleIds(row);
   }
 
-  async getUserPasswordHashById(id: number): Promise<{ password_hash: string } | undefined> {
-    return await this.knex("users").select("password_hash").where("id", id).first();
+  /** What a session token is checked against. Neither value may reach a client, page data or a log. */
+  async getUserPasswordHashById(id: number): Promise<{ password_hash: string; session_version: number } | undefined> {
+    return await this.knex("users").select("password_hash", "session_version").where("id", id).first();
   }
 
   async getUserPasswordHashesByIds(ids: number[]): Promise<{ id: number; password_hash: string }[]> {
@@ -120,10 +121,16 @@ export class UsersRepository extends BaseRepository {
   }
 
   async updateUserPassword(data: { id: number; password_hash: string }): Promise<number> {
-    return await this.knex("users").where({ id: data.id }).update({
-      password_hash: data.password_hash,
-      updated_at: this.knex.fn.now(),
-    });
+    return await this.writePassword({ id: data.id }, data.password_hash);
+  }
+
+  /** Knex puts the values of a failed query into its error, so that error, which holds the hash, stops here. */
+  private async writePassword(where: { id: number; password_hash?: string }, password_hash: string): Promise<number> {
+    try {
+      return await this.knex("users").where(where).update({ password_hash, updated_at: this.knex.fn.now() });
+    } catch {
+      throw new Error("The password could not be saved because of a database error");
+    }
   }
 
   async getAllUsers(): Promise<UserRecordPublic[]> {
@@ -169,31 +176,41 @@ export class UsersRepository extends BaseRepository {
   }
 
   async updateUserRoles(id: number, roleIds: string[]): Promise<void> {
-    await this.knex("users_roles").where("users_id", id).delete();
-    if (roleIds.length > 0) {
-      const inserts = roleIds.map((roleId) => ({
-        users_id: id,
-        roles_id: roleId,
-        created_at: this.knex.fn.now(),
-        updated_at: this.knex.fn.now(),
-      }));
-      await this.knex("users_roles").insert(inserts);
-    }
-    await this.knex("users").where({ id }).update({ updated_at: this.knex.fn.now() });
+    await this.knex.transaction(async (trx) => {
+      await trx("users_roles").where("users_id", id).delete();
+      if (roleIds.length > 0) {
+        const inserts = roleIds.map((roleId) => ({
+          users_id: id,
+          roles_id: roleId,
+          created_at: trx.fn.now(),
+          updated_at: trx.fn.now(),
+        }));
+        await trx("users_roles").insert(inserts);
+      }
+      await trx("users").where({ id }).update({ updated_at: trx.fn.now() });
+    });
   }
 
+  /** Also ends every session of the user, so that activating the user again does not bring an old one back. */
   async updateUserIsActive(id: number, is_active: number): Promise<number> {
-    return await this.knex("users").where({ id }).update({
-      is_active,
-      updated_at: this.knex.fn.now(),
-    });
+    return await this.knex("users")
+      .where({ id })
+      .update({
+        is_active,
+        session_version: this.knex.raw("session_version + 1"),
+        updated_at: this.knex.fn.now(),
+      });
   }
 
-  async updateUserPasswordById(data: { id: number; password_hash: string }): Promise<number> {
-    return await this.knex("users").where({ id: data.id }).update({
-      password_hash: data.password_hash,
-      updated_at: this.knex.fn.now(),
-    });
+  async endUserSessions(id: number): Promise<number> {
+    return await this.knex("users")
+      .where({ id })
+      .update({ session_version: this.knex.raw("session_version + 1"), updated_at: this.knex.fn.now() });
+  }
+
+  /** Changes the password only while the stored hash is still the one the caller read. Returns 0 otherwise. */
+  async replaceUserPassword(data: { id: number; old_password_hash: string; password_hash: string }): Promise<number> {
+    return await this.writePassword({ id: data.id, password_hash: data.old_password_hash }, data.password_hash);
   }
 
   async updateIsVerified(id: number, is_verified: number): Promise<number> {
@@ -274,8 +291,13 @@ export class UsersRepository extends BaseRepository {
   }
 
   async migrateUsersRole(fromRoleId: string, toRoleId: string): Promise<void> {
-    // Find users who already have the target role to avoid duplicate PK
-    const usersWithTarget = this.knex("users_roles").where("roles_id", toRoleId).select("users_id");
+    // Find users who already have the target role to avoid duplicate PK.
+    // MySQL 8 only accepts the updated table in a subquery through a derived table that DISTINCT keeps separate.
+    const targetHolders = this.knex("users_roles")
+      .where("roles_id", toRoleId)
+      .distinct("users_id")
+      .as("target_holders");
+    const usersWithTarget = this.knex.select("users_id").from(targetHolders);
 
     // Update users who don't already have the target role
     await this.knex("users_roles").where("roles_id", fromRoleId).whereNotIn("users_id", usersWithTarget).update({
@@ -368,6 +390,15 @@ export class UsersRepository extends BaseRepository {
       .join("roles_permissions", function () {
         this.on("roles_permissions.roles_id", "roles.id").andOn("roles_permissions.status", knex.raw("?", ["ACTIVE"]));
       })
+      .where("users_roles.users_id", userId)
+      .distinct("roles_permissions.permissions_id as id")
+      .select();
+    return rows.map((r: { id: string }) => r.id);
+  }
+
+  async getUserPermissionIdsAllRoles(userId: number): Promise<string[]> {
+    const rows = await this.knex("users_roles")
+      .join("roles_permissions", "roles_permissions.roles_id", "users_roles.roles_id")
       .where("users_roles.users_id", userId)
       .distinct("roles_permissions.permissions_id as id")
       .select();

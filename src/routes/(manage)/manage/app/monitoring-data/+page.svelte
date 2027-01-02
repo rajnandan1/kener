@@ -21,6 +21,8 @@
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   import GC, { isMonitoringStatus } from "$lib/global-constants";
+  import { FormatMonitorValue, ResolveMonitorValueDisplay } from "$lib/clientTools";
+  import type { MonitorValueDisplay } from "$lib/server/types/db";
   import type { MonitoringStatus } from "$lib/types/status.js";
 
   // Types
@@ -36,6 +38,7 @@
   interface Monitor {
     tag: string;
     name: string;
+    display: MonitorValueDisplay | null;
   }
 
   type StatusFilter = "ALL" | MonitoringStatus;
@@ -68,6 +71,18 @@
   let deleteDialogOpen = $state(false);
   let monitoringData = $state<MonitoringData[]>([]);
   let monitors = $state<Monitor[]>([]);
+  // The rows belong to many monitors, so each one looks up its monitor's value display
+  const displayByTag = $derived(new Map(monitors.map((m) => [m.tag, m.display])));
+  // One name when all rows agree, else the column holds both latencies and other values
+  const valueHeading = $derived.by(() => {
+    const names = new Set(
+      monitoringData.map((row) => {
+        const display = displayByTag.get(row.monitor_tag);
+        return display ? (display.label ?? "Value") : "Latency";
+      })
+    );
+    return names.size > 1 ? "Value" : ([...names][0] ?? "Latency");
+  });
   let totalPages = $state(0);
   let totalCount = $state(0);
   let pageNo = $state(1);
@@ -183,7 +198,11 @@
       });
       const result = await response.json();
       if (!result.error && Array.isArray(result)) {
-        monitors = result.map((m: { tag: string; name: string }) => ({ tag: m.tag, name: m.name }));
+        monitors = result.map((m: { tag: string; name: string; monitor_settings_json: string | null }) => ({
+          tag: m.tag,
+          name: m.name,
+          display: ResolveMonitorValueDisplay(m.monitor_settings_json)
+        }));
       }
     } catch (error) {
       console.error("Error fetching monitors:", error);
@@ -356,7 +375,7 @@
           <Table.Head>Monitor Tag</Table.Head>
           <Table.Head class="w-48">Timestamp</Table.Head>
           <Table.Head class="w-24">Status</Table.Head>
-          <Table.Head class="w-24">Latency</Table.Head>
+          <Table.Head class="w-24">{valueHeading}</Table.Head>
           <Table.Head class="w-24">Type</Table.Head>
           <Table.Head>Error Message</Table.Head>
         </Table.Row>
@@ -389,7 +408,12 @@
               </Table.Cell>
               <Table.Cell>
                 {#if row.latency !== null}
-                  <span class="text-sm">{row.latency} ms</span>
+                  {@const display = displayByTag.get(row.monitor_tag)}
+                  <span class="text-sm"
+                    >{display?.unit !== undefined
+                      ? FormatMonitorValue(row.latency, display)
+                      : `${row.latency} ms`}</span
+                  >
                 {:else}
                   <span class="text-muted-foreground text-sm">—</span>
                 {/if}
@@ -467,8 +491,7 @@
         {#if statusFilter !== "ALL"}
           with status <strong>{statusFilter}</strong>
         {/if}
-        from {startDateTime} to {endDateTime}.
-        This action cannot be undone.
+        from {startDateTime} to {endDateTime}. This action cannot be undone.
       </AlertDialog.Description>
     </AlertDialog.Header>
     <AlertDialog.Footer>

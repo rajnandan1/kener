@@ -1,7 +1,7 @@
 // Types for request/response payloads.
 // Keep these decoupled from DB models (DTOs) so you can evolve DB without breaking the API.
 
-import type { MonitorRecordTyped } from "$lib/server/types/db";
+import type { MonitorRecordTyped, MonitorValueDisplay } from "$lib/server/types/db";
 import type { MonitorPublicView } from "$lib/types/monitor";
 import type GC from "$lib/global-constants";
 
@@ -72,6 +72,7 @@ export interface BadRequestResponse {
 export interface MonitorSettings {
   uptime_formula_numerator?: string;
   uptime_formula_denominator?: string;
+  value_display?: MonitorValueDisplay;
 }
 
 export interface MonitorTypeData {
@@ -397,6 +398,46 @@ export interface UpdateMaintenanceEventResponse {
 }
 
 export interface DeleteMaintenanceEventResponse {
+  message: string;
+}
+
+/** A message on one maintenance event */
+export interface MaintenanceUpdateResponse {
+  id: number;
+  maintenance_id: number;
+  event_id: number;
+  message: string;
+  /** Unix timestamp (seconds) of the posting; clients cannot set it */
+  timestamp: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GetMaintenanceUpdatesListResponse {
+  updates: MaintenanceUpdateResponse[];
+}
+
+export interface CreateMaintenanceUpdateRequest {
+  message: string;
+}
+
+export interface CreateMaintenanceUpdateResponse {
+  update: MaintenanceUpdateResponse;
+}
+
+export interface GetMaintenanceUpdateResponse {
+  update: MaintenanceUpdateResponse;
+}
+
+export interface UpdateMaintenanceUpdateRequest {
+  message: string;
+}
+
+export interface UpdateMaintenanceUpdateResponse {
+  update: MaintenanceUpdateResponse;
+}
+
+export interface DeleteMaintenanceUpdateResponse {
   message: string;
 }
 
