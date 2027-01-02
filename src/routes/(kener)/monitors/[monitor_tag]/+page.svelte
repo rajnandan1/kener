@@ -143,15 +143,19 @@
             {$t(SslSecurityLabelKey(sslSecurity))}
           </p>
           {#if sslRemaining}
-            <p class="text-muted-foreground text-right text-xs">{$t("Time Remaining")}: {sslRemaining}</p>
+            <p class="text-muted-foreground text-right text-xs">
+              <bdi>{$t("Time Remaining")}:</bdi> <bdi>{sslRemaining}</bdi>
+            </p>
           {/if}
           {#if data.monitorSslExpiresAt}
             <p class="text-muted-foreground text-right text-xs">
-              {$t("Expires At")}: {$formatDate(data.monitorSslExpiresAt, "MMMM d, yyyy HH:mm:ss")}
+              <bdi>{$t("Expires At")}:</bdi> <bdi>{$formatDate(data.monitorSslExpiresAt, "MMMM d, yyyy HH:mm:ss")}</bdi>
             </p>
           {/if}
           {#if sslIssuer}
-            <p class="text-muted-foreground text-right text-xs">{$t("Issued By")}: {sslIssuer}</p>
+            <p class="text-muted-foreground text-right text-xs">
+              <bdi>{$t("Issued By")}:</bdi> <bdi>{sslIssuer}</bdi>
+            </p>
           {/if}
         </div>
       {:else if !!data.monitorLastLatency}

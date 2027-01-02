@@ -177,11 +177,11 @@
                 {$t(SslSecurityLabelKey(sslSecurity))}
               </span>
               <span class="text-muted-foreground text-right text-xs">
-                {$t("Time Remaining")}: {sslRemainingLive || "—"}
+                <bdi>{$t("Time Remaining")}:</bdi> <bdi>{sslRemainingLive || "—"}</bdi>
               </span>
               {#if data.sslExpiresAt}
                 <span class="text-muted-foreground text-right text-[10px] leading-tight sm:text-xs">
-                  {$t("Expires At")}: {$formatDate(data.sslExpiresAt, "MMMM d, yyyy HH:mm:ss")}
+                  <bdi>{$t("Expires At")}:</bdi> <bdi>{$formatDate(data.sslExpiresAt, "MMMM d, yyyy HH:mm:ss")}</bdi>
                 </span>
               {/if}
             {:else if latencyParts.length}

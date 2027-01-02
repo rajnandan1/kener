@@ -65,12 +65,23 @@ export class MonitoringRepository extends BaseRepository {
       .orderBy("timestamp", "asc");
   }
 
+  /** The newest row. A heartbeat receipt (SIGNAL) is not a check, so it takes the latency of the newest check. */
   async getLatestMonitoringData(monitor_tag: string): Promise<MonitoringData | undefined> {
-    return await this.knex("monitoring_data")
+    const latest = await this.knex("monitoring_data")
       .where("monitor_tag", monitor_tag)
       .orderBy("timestamp", "desc")
       .limit(1)
       .first();
+    if (latest?.type !== GC.SIGNAL) return latest;
+
+    // Reads back from the newest row, past the receipts since the last check. A row without a type is a check.
+    const check = await this.knex("monitoring_data")
+      .select("latency")
+      .where("monitor_tag", monitor_tag)
+      .where((q) => q.where("type", "<>", GC.SIGNAL).orWhereNull("type"))
+      .orderBy("timestamp", "desc")
+      .first();
+    return { ...latest, latency: check?.latency ?? null };
   }
 
   async getLatestMonitoringDataN(monitor_tag: string, limit: number): Promise<MonitoringData[]> {

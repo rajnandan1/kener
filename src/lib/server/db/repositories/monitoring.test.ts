@@ -271,3 +271,74 @@ describe("MonitoringRepository status counts", () => {
     expect([perDay.avgLatency, whole.avgLatency]).toEqual(["486ms", "486ms"]); // 3400ms over 7 readings
   });
 });
+
+// A heartbeat receipt (type SIGNAL) is not a check: it gives the status and the time, not the value.
+describe("MonitoringRepository latest value of a heartbeat monitor", () => {
+  const TAGS = ["hb-one", "hb-many", "hb-only", "hb-empty", "hb-untyped", "hb-none"];
+  let db: KnexType;
+  let repo: MonitoringRepository;
+
+  beforeAll(async () => {
+    if (process.env.TEST_DATABASE_URL) {
+      const { default: knexOb } = await import("../../../../../knexfile");
+      db = Knex(knexOb);
+    } else {
+      db = Knex({ client: "better-sqlite3", connection: { filename: ":memory:" }, useNullAsDefault: true });
+      await db.schema.createTable("monitoring_data", (table) => {
+        table.string("monitor_tag").notNullable();
+        table.integer("timestamp").notNullable();
+        table.string("status");
+        table.float("latency");
+        table.string("type");
+        table.primary(["monitor_tag", "timestamp"]);
+      });
+    }
+    await db("monitoring_data").whereIn("monitor_tag", TAGS).del();
+    const row = (
+      monitor_tag: string,
+      timestamp: number,
+      type: string | null,
+      latency: number | null,
+      status = "UP",
+    ) => ({ monitor_tag, timestamp, status, latency, type });
+    await db("monitoring_data").insert([
+      row("hb-one", 60, "REALTIME", 5000),
+      row("hb-one", 120, "REALTIME", 42000, "DOWN"),
+      row("hb-one", 121, "SIGNAL", null),
+      row("hb-many", 60, "MANUAL", 7),
+      row("hb-many", 61, "SIGNAL", null),
+      row("hb-many", 62, "SIGNAL", null),
+      row("hb-many", 63, "SIGNAL", null),
+      row("hb-only", 61, "SIGNAL", null),
+      row("hb-only", 62, "SIGNAL", null),
+      row("hb-empty", 60, "REALTIME", 9),
+      row("hb-empty", 120, "REALTIME", null, "NO_DATA"),
+      row("hb-empty", 121, "SIGNAL", null),
+      row("hb-untyped", 60, null, 11),
+      row("hb-untyped", 61, "SIGNAL", null),
+    ]);
+    repo = new MonitoringRepository(db);
+  });
+
+  afterAll(async () => {
+    await db("monitoring_data").whereIn("monitor_tag", TAGS).del();
+    await db.destroy();
+  });
+
+  it.each([
+    ["keeps the value of the check before a heartbeat", "hb-one", 121, 42000],
+    ["looks past several heartbeats", "hb-many", 63, 7],
+    ["has no value with only heartbeats", "hb-only", 62, null],
+    ["has no value when the newest check has none", "hb-empty", 121, null],
+    ["counts a row without a type as a check", "hb-untyped", 61, 11],
+  ])("%s", async (_, tag, timestamp, latency) => {
+    // Status and time stay those of the heartbeat.
+    const expected = { monitor_tag: tag, timestamp, status: "UP", type: "SIGNAL", latency };
+    expect(await repo.getLatestMonitoringData(tag)).toMatchObject(expected);
+    expect(await repo.getLatestMonitoringDataAllActive([tag])).toMatchObject([expected]);
+  });
+
+  it("returns nothing for a monitor without rows", async () => {
+    expect(await repo.getLatestMonitoringData("hb-none")).toBeUndefined();
+  });
+});

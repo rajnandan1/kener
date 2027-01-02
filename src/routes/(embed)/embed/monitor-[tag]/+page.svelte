@@ -85,7 +85,7 @@
         {@const sslSecurity = GetSslSecurityState(overviewData?.sslExpiresAt, sslNowMs, overviewData?.sslTrusted)}
         <!-- The row must not wrap in the fixed iframe height, so only the two word labels can be cut -->
         <span class="text-foreground shrink-0">
-          <span class={SslSecurityTextClass(sslSecurity)}>{$t(SslSecurityLabelKey(sslSecurity))}</span>
+          <bdi class={SslSecurityTextClass(sslSecurity)}>{$t(SslSecurityLabelKey(sslSecurity))}</bdi>
           · {displayUptime}%
         </span>
         <span class="text-foreground min-w-0 truncate pl-1" title={$t("Uptime")}>{$t("Uptime")}</span>
