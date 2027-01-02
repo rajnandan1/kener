@@ -202,7 +202,7 @@ export function IsTypeSettingsValid(
     case "GRPC": {
       const data = typeData as any;
       if (!data.host) return false;
-      if (!data.port || data.port < 1 || data.port > 65535) return false;
+      if (!IsValidPort(data.port)) return false;
       if (!data.timeout || data.timeout < 1) return false;
       return true;
     }
