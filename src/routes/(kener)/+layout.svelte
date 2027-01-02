@@ -1,7 +1,7 @@
 <script lang="ts">
   import "../layout.css";
   import "../kener.css";
-  import { onMount } from "svelte";
+  import { onMount, tick } from "svelte";
   import { ModeWatcher } from "mode-watcher";
   import KenerNav from "$lib/components/KenerNav.svelte";
   import KenerFooter from "$lib/components/KenerFooter.svelte";
@@ -14,7 +14,7 @@
   import { resolve } from "$app/paths";
   import { page } from "$app/state";
   import clientResolver from "$lib/client/resolver.js";
-  import { clearMonitorBarCache } from "$lib/client/monitor-bar-client";
+  import { clearMonitorBarCache, waitForMonitorBars } from "$lib/client/monitor-bar-client";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
   import { toast } from "svelte-sonner";
   import { t } from "$lib/stores/i18n";
@@ -22,7 +22,8 @@
     refreshStore,
     DEFAULT_REFRESH_INTERVAL,
     MIN_REFRESH_INTERVAL,
-    MAX_REFRESH_INTERVAL
+    MAX_REFRESH_INTERVAL,
+    runGlobalRefreshHandlers
   } from "$lib/stores/refreshStore";
 
   let { children, data } = $props();
@@ -46,7 +47,10 @@
     try {
       // monitor bars are fetched client-side and cached; drop the cache so the reload gets fresh data
       clearMonitorBarCache();
-      await invalidateAll();
+      await Promise.all([invalidateAll(), runGlobalRefreshHandlers()]);
+      // pages refetch monitor bars in effects once the new data lands; hold the lock until those finish
+      await tick();
+      await waitForMonitorBars();
       refreshStore.updateLastRefresh();
     } catch (error) {
       console.error("Failed to refresh page data:", error);

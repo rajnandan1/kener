@@ -42,3 +42,17 @@ function createRefreshStore() {
 }
 
 export const refreshStore = createRefreshStore();
+
+const refreshHandlers = new Set<() => Promise<void>>();
+
+/** Register a client-side load that the global auto-refresh reruns and waits for. Returns the unregister function. */
+export function onGlobalRefresh(handler: () => Promise<void>): () => void {
+  refreshHandlers.add(handler);
+  return () => {
+    refreshHandlers.delete(handler);
+  };
+}
+
+export function runGlobalRefreshHandlers(): Promise<unknown> {
+  return Promise.allSettled([...refreshHandlers].map((handler) => handler()));
+}

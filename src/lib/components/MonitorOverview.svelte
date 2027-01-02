@@ -18,6 +18,7 @@
   import * as Popover from "$lib/components/ui/popover/index.js";
   import * as ToggleGroup from "$lib/components/ui/toggle-group/index.js";
   import GroupMonitorPopover from "$lib/components/GroupMonitorPopover.svelte";
+  import { onGlobalRefresh } from "$lib/stores/refreshStore";
   import { page } from "$app/state";
 
   interface Props {
@@ -137,6 +138,7 @@
 
   onMount(() => {
     fetchData(dayOptions[selectedDayIndex].days);
+    return onGlobalRefresh(() => fetchData(dayOptions[selectedDayIndex].days));
   });
 
   // Re-fetch when timezone changes

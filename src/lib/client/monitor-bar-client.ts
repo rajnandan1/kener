@@ -21,6 +21,7 @@ interface BatchState {
 }
 
 const pendingBatches = new Map<string, BatchState>();
+const inFlightBatches = new Set<Promise<void>>();
 
 /** In-memory cache: survives across component mounts, cleared on page refresh */
 const cache = new Map<string, MonitorBarResponse>();
@@ -109,7 +110,9 @@ export const requestMonitorBar = (
         tags: new Set<string>(),
         waitersByTag: new Map<string, Waiter[]>(),
         timer: setTimeout(() => {
-          void flushBatch(key, days, endOfDayTodayAtTz, timezone);
+          const flush = flushBatch(key, days, endOfDayTodayAtTz, timezone);
+          inFlightBatches.add(flush);
+          void flush.finally(() => inFlightBatches.delete(flush));
         }, 0),
       };
       pendingBatches.set(key, batch);
@@ -125,4 +128,14 @@ export const requestMonitorBar = (
 /** Evict all cached entries (useful if caller needs a forced refresh) */
 export const clearMonitorBarCache = (): void => {
   cache.clear();
+};
+
+/** Resolves once no monitor-bar request is queued or in flight */
+export const waitForMonitorBars = async (): Promise<void> => {
+  while (pendingBatches.size || inFlightBatches.size) {
+    // queued batches flush on a 0 ms timer, then join inFlightBatches
+    await (inFlightBatches.size
+      ? Promise.allSettled([...inFlightBatches])
+      : new Promise((resolveWait) => setTimeout(resolveWait, 0)));
+  }
 };
