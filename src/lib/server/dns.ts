@@ -6,6 +6,7 @@ import { AllRecordTypes, IsValidHost } from "../clientTools";
 
 interface DNSAnswer {
   name: string;
+  type: number;
   ttl: number;
   address?: string;
   ns?: string;
@@ -216,13 +217,17 @@ class DNSResolver {
     fallbackNameserver?: string,
   ): Promise<DNSResponse> {
     const authoritativeNameServers = await this.getAuthoritativeNameServers(domain, fallbackNameserver);
+    const wantedType = AllRecordTypes[recordType as keyof typeof AllRecordTypes];
 
     for (const ns of authoritativeNameServers) {
       try {
         const response = await this.query(domain, recordType, ns);
-        if (response.answers && response.answers.length > 0) {
+        const answers = response.answers ?? [];
+        if (answers.some((answer) => recordType === "ANY" || answer.type === wantedType)) {
           return response;
         }
+        // Only a CNAME: its target is in a zone that these nameservers do not answer for
+        if (answers.length > 0) break;
       } catch {
         // Try next authoritative nameserver
       }

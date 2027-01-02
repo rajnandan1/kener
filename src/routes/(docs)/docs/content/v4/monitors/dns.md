@@ -36,7 +36,7 @@ For DNS-over-TLS (`transport: "TLS"`), `nameServer` is required.
 
 ### UDP (default)
 
-Standard DNS over UDP port 53. When `nameServer` is blank, Kener walks authoritative nameservers for the zone before falling back to `8.8.8.8`.
+Standard DNS over UDP port 53. When `nameServer` is blank, Kener walks authoritative nameservers for the zone before falling back to `8.8.8.8`. The fallback also answers when the host is a `CNAME` into another zone, because the nameservers of the host's zone return only the alias.
 
 ### DNS-over-TLS (DoT)
 
