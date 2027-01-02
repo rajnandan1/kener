@@ -47,21 +47,12 @@ function isFormContentType(request: Request): boolean {
   return FORM_CONTENT_TYPES.includes(type);
 }
 
-// CSRF_TRUSTED_ORIGINS lists more origins that may submit forms, as full origins
-// (https://status.example.com) or bare hosts. One instance served on several domains needs it
-// when a proxy sends the same forwarded host for every domain. Unset means no extra origins.
-function trustedHosts(): Set<string> {
-  const hosts = new Set<string>();
-  for (const entry of (process.env.CSRF_TRUSTED_ORIGINS ?? "").split(",")) {
-    const value = entry.trim();
-    if (!value) continue;
-    try {
-      hosts.add(new URL(value.includes("://") ? value : `https://${value}`).host);
-    } catch {
-      hosts.add(value);
-    }
-  }
-  return hosts;
+// CSRF_TRUSTED_ORIGINS works as SvelteKit's trustedOrigins does: a comma-separated list of full origins,
+// matched by scheme, host and port. An entry that is not a URL trusts nothing.
+function isTrustedOrigin(origin: string): boolean {
+  return (process.env.CSRF_TRUSTED_ORIGINS ?? "")
+    .split(",")
+    .some((entry) => URL.canParse(entry) && new URL(entry).origin === origin);
 }
 
 // Custom CSRF handler: validates Origin when present, allows requests when absent.
@@ -78,10 +69,11 @@ const csrfHandle: Handle = async ({ event, resolve }) => {
     if (requestOrigin && requestOrigin !== "null") {
       const requestHost = new URL(requestOrigin).host;
       const expectedHost = event.url.host;
-      if (requestHost !== expectedHost && !trustedHosts().has(requestHost)) {
+      if (requestHost !== expectedHost && !isTrustedOrigin(requestOrigin)) {
+        // Any site can trigger this message, so it must not tell the operator to trust the sender
         return new Response(
           `Cross-site ${request.method} form submissions are forbidden. ` +
-            `To accept forms from ${requestOrigin}, add it to CSRF_TRUSTED_ORIGINS.`,
+            `If ${requestOrigin} is an address of this Kener instance, add it to CSRF_TRUSTED_ORIGINS.`,
           { status: 403 },
         );
       }

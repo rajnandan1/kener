@@ -117,7 +117,7 @@ export const actions: Actions = {
     }
 
     const token = await GenerateSessionToken(userDB, passwordStored.password_hash, passwordStored.session_version);
-    const cookieConfig = CookieConfig();
+    const cookieConfig = CookieConfig(url.protocol);
     cookies.set(cookieConfig.name, token, {
       path: cookieConfig.path,
       maxAge: cookieConfig.maxAge,
@@ -128,7 +128,7 @@ export const actions: Actions = {
 
     throw redirect(302, signInReturnPath(url.searchParams));
   },
-  signup: async ({ request, cookies }) => {
+  signup: async ({ request, cookies, url }) => {
     const formData = await request.formData();
     const name = String(formData.get("name") ?? "").trim();
     const email = String(formData.get("email") ?? "").trim();
@@ -160,7 +160,7 @@ export const actions: Actions = {
     }
 
     const token = await GenerateSessionToken(userDB, passwordStored.password_hash, passwordStored.session_version);
-    const cookieConfig = CookieConfig();
+    const cookieConfig = CookieConfig(url.protocol);
     cookies.set(cookieConfig.name, token, {
       path: cookieConfig.path,
       maxAge: cookieConfig.maxAge,

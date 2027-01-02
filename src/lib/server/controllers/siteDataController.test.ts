@@ -28,6 +28,10 @@ describe("HasRequiredEnv", () => {
 
     expect(HasRequiredEnv()).toBe(false);
 
+    // Docker Compose passes an empty string for a variable with no value
+    vi.stubEnv("HOST_HEADER", "");
+    expect(HasRequiredEnv()).toBe(false);
+
     vi.stubEnv("HOST_HEADER", "x-forwarded-host");
     expect(HasRequiredEnv()).toBe(true);
     vi.unstubAllEnvs();

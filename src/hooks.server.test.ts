@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Handle, RequestEvent, ResolveOptions } from "@sveltejs/kit";
 
 const { db, GetMonitorsParsed } = vi.hoisted(() => ({
@@ -263,46 +263,51 @@ describe("form submissions from another origin", () => {
     });
   }
 
-  it("rejects an origin whose host differs from the request host", async () => {
-    vi.stubEnv("CSRF_TRUSTED_ORIGINS", undefined);
-    const { response, resolve } = await postForm("https://status.example.com");
-
-    expect(response.status).toBe(403);
-    expect(await response.text()).toContain("add it to CSRF_TRUSTED_ORIGINS");
-    expect(resolve).not.toHaveBeenCalled();
+  afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it("accepts an origin listed in CSRF_TRUSTED_ORIGINS", async () => {
-    vi.stubEnv("CSRF_TRUSTED_ORIGINS", "https://status.example.com, https://other.example.com");
-    const { response, resolve } = await postForm("https://status.example.com");
-
-    expect(response.status).toBe(200);
-    expect(resolve).toHaveBeenCalledOnce();
-    vi.unstubAllEnvs();
-  });
-
-  it("accepts a bare host in CSRF_TRUSTED_ORIGINS", async () => {
-    vi.stubEnv("CSRF_TRUSTED_ORIGINS", "status.example.com");
-    const { response } = await postForm("https://status.example.com");
-
-    expect(response.status).toBe(200);
-    vi.unstubAllEnvs();
-  });
-
-  it("still rejects an origin that is not listed", async () => {
-    vi.stubEnv("CSRF_TRUSTED_ORIGINS", "https://status.example.com");
-    const { response } = await postForm("https://evil.example.com");
-
-    expect(response.status).toBe(403);
-    vi.unstubAllEnvs();
-  });
-
-  it("accepts the request host itself with no allowlist", async () => {
+  it("accepts the request host itself with no list", async () => {
     vi.stubEnv("CSRF_TRUSTED_ORIGINS", undefined);
     const { response } = await postForm("https://app.up.railway.app");
 
     expect(response.status).toBe(200);
-    vi.unstubAllEnvs();
+  });
+
+  it("rejects another origin with no list, and names it", async () => {
+    vi.stubEnv("CSRF_TRUSTED_ORIGINS", undefined);
+    const { response, resolve } = await postForm("https://status.example.com");
+
+    expect(response.status).toBe(403);
+    expect(await response.text()).toContain(
+      "If https://status.example.com is an address of this Kener instance, add it to CSRF_TRUSTED_ORIGINS.",
+    );
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["a listed origin", "https://status.example.com, https://other.example.com", "https://other.example.com"],
+    ["an entry with a path and capitals", "HTTPS://Status.Example.com/status/", "https://status.example.com"],
+    ["a list with an unreadable entry", "https://[, https://status.example.com", "https://status.example.com"],
+  ])("accepts %s", async (_case, list, origin) => {
+    vi.stubEnv("CSRF_TRUSTED_ORIGINS", list);
+    const { response, resolve } = await postForm(origin);
+
+    expect(response.status).toBe(200);
+    expect(resolve).toHaveBeenCalledOnce();
+  });
+
+  it.each([
+    ["an unlisted origin", "https://status.example.com", "https://evil.example.com"],
+    ["the http copy of a listed https origin", "https://status.example.com", "http://status.example.com"],
+    ["another port of a listed origin", "https://status.example.com", "https://status.example.com:8443"],
+    ["a host with no scheme", "status.example.com", "https://status.example.com"],
+    ["an unreadable entry", "https://[, ,*", "https://status.example.com"],
+  ])("rejects %s", async (_case, list, origin) => {
+    vi.stubEnv("CSRF_TRUSTED_ORIGINS", list);
+    const { response, resolve } = await postForm(origin);
+
+    expect(response.status).toBe(403);
+    expect(resolve).not.toHaveBeenCalled();
   });
 });

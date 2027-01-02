@@ -162,7 +162,10 @@ export const GenerateToken = async (data: object): Promise<string> => {
   }
 };
 
-export const CookieConfig = (): {
+/** `protocol` is the request's url.protocol. */
+export const CookieConfig = (
+  protocol: string,
+): {
   name: string;
   secure: boolean;
   maxAge: number;
@@ -173,11 +176,13 @@ export const CookieConfig = (): {
   //get base path from env
   let cookiePath = !!process.env.KENER_BASE_PATH ? process.env.KENER_BASE_PATH : "/";
 
-  // Without ORIGIN the origin comes from each request (HOST_HEADER), so a production
-  // build keeps the cookie Secure instead of dropping the flag.
-  let isSecuredDomain = process.env.NODE_ENV === "production";
+  // Without PROTOCOL_HEADER adapter-node reports https: for plain HTTP too, and a browser on plain HTTP
+  // drops a Secure cookie. So without ORIGIN only a protocol that a proxy reported can set the flag.
+  let isSecuredDomain = false;
   if (!!process.env.ORIGIN) {
     isSecuredDomain = process.env.ORIGIN.startsWith("https://");
+  } else if (process.env.PROTOCOL_HEADER) {
+    isSecuredDomain = protocol === "https:";
   }
   return {
     name: "kener-user",

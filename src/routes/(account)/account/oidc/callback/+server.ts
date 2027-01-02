@@ -30,7 +30,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
   const expectedNonce = cookies.get("oidc-nonce");
   const codeVerifier = cookies.get("oidc-code-verifier");
 
-  const { path, secure } = CookieConfig();
+  const { path, secure } = CookieConfig(url.protocol);
   cookies.delete("oidc-state", { path, secure });
   cookies.delete("oidc-nonce", { path, secure });
   cookies.delete("oidc-code-verifier", { path, secure });
@@ -52,7 +52,7 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
       throw redirect(302, serverResolve("/account/signin?oidc_error=no_roles"));
     }
 
-    const { token, cookieConfig } = await GenerateOidcSession(user);
+    const { token, cookieConfig } = await GenerateOidcSession(user, url.protocol);
 
     cookies.set(cookieConfig.name, token, {
       path: cookieConfig.path,

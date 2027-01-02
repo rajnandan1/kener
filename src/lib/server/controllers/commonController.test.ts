@@ -62,21 +62,26 @@ describe("SecretKeyWarning", () => {
 });
 
 describe("CookieConfig secure flag", () => {
-  it("follows the ORIGIN scheme when ORIGIN is set", () => {
-    vi.stubEnv("NODE_ENV", "production");
-    vi.stubEnv("ORIGIN", "http://localhost:3000");
-    expect(CookieConfig().secure).toBe(false);
+  const secureFor = (env: { ORIGIN?: string; PROTOCOL_HEADER?: string }, protocol: string) => {
+    vi.stubEnv("ORIGIN", env.ORIGIN);
+    vi.stubEnv("PROTOCOL_HEADER", env.PROTOCOL_HEADER);
+    return CookieConfig(protocol).secure;
+  };
 
-    vi.stubEnv("ORIGIN", "https://status.example.com");
-    expect(CookieConfig().secure).toBe(true);
+  it("follows the ORIGIN scheme when ORIGIN is set", () => {
+    expect(secureFor({ ORIGIN: "http://localhost:3000", PROTOCOL_HEADER: "x-forwarded-proto" }, "https:")).toBe(false);
+    expect(secureFor({ ORIGIN: "https://status.example.com" }, "http:")).toBe(true);
   });
 
-  it("stays secure in production when ORIGIN is unset", () => {
-    vi.stubEnv("ORIGIN", undefined);
-    vi.stubEnv("NODE_ENV", "production");
-    expect(CookieConfig().secure).toBe(true);
+  it("follows the protocol that the proxy reports when ORIGIN is unset", () => {
+    expect(secureFor({ PROTOCOL_HEADER: "x-forwarded-proto" }, "https:")).toBe(true);
+    expect(secureFor({ PROTOCOL_HEADER: "x-forwarded-proto" }, "http:")).toBe(false);
+  });
 
-    vi.stubEnv("NODE_ENV", "development");
-    expect(CookieConfig().secure).toBe(false);
+  it("stays off in production when no variable gives the real protocol", () => {
+    vi.stubEnv("NODE_ENV", "production");
+    // adapter-node says https: here even when the browser is on plain HTTP
+    expect(secureFor({}, "https:")).toBe(false);
+    expect(secureFor({ PROTOCOL_HEADER: "" }, "https:")).toBe(false);
   });
 });
