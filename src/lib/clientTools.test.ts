@@ -4,6 +4,8 @@ import {
   IsValidDnsResolver,
   IsValidHost,
   ParseLatency,
+  ResolveMonitorLatencyDisplay,
+  BuildLatencyDisplay,
   ResolveSslExpiresAtMs,
   GetSslSecurityState,
   FormatSslRemaining,
@@ -13,6 +15,7 @@ import {
   ResolveMonitorValueDisplay,
   FormatMonitorValue,
   IsValidPort,
+  FormatServiceUrl,
 } from "./clientTools";
 
 describe("IsValidHost", () => {
@@ -244,5 +247,55 @@ describe("IsValidPort", () => {
 
   it.each([0, 65536, 443.5, NaN, "", "443.5", "0x1bb", "4.43e2", "-443", "443a"])("refuses %j", (port) => {
     expect(IsValidPort(port)).toBe(false);
+  });
+});
+
+describe("ResolveMonitorLatencyDisplay", () => {
+  const averageOnly = { current: false, avg: true, min: false, max: false };
+
+  it.each([undefined, null, "avg", 1, [], {}, { avg: "yes", min: 1 }])("gives the average only for %j", (value) => {
+    expect(ResolveMonitorLatencyDisplay(value)).toEqual(averageOnly);
+  });
+
+  it("keeps each saved flag and defaults the rest", () => {
+    expect(ResolveMonitorLatencyDisplay({ min: true })).toEqual({ ...averageOnly, min: true });
+    expect(ResolveMonitorLatencyDisplay({ avg: false })).toEqual({ ...averageOnly, avg: false });
+  });
+});
+
+describe("BuildLatencyDisplay", () => {
+  const values = { current: "123ms", avg: "250ms", min: "10ms", max: "900ms" };
+  const labels = { current: "now:", avg: "avg:", min: "min:", max: "max:" };
+  const all = { current: true, avg: true, min: true, max: true };
+  const parts = (display = all, shown = values) =>
+    BuildLatencyDisplay(display, shown, labels).map(({ label, value }) => [label, value]);
+
+  it("lists current, avg, min and max in that order", () => {
+    expect(parts()).toEqual([
+      ["now:", "123ms"],
+      ["avg:", "250ms"],
+      ["min:", "10ms"],
+      ["max:", "900ms"],
+    ]);
+  });
+
+  it("leaves out a value that is off or empty", () => {
+    expect(parts({ ...all, avg: false }, { ...values, current: "" })).toEqual([
+      ["min:", "10ms"],
+      ["max:", "900ms"],
+    ]);
+    expect(parts({ current: false, avg: false, min: false, max: false })).toEqual([]);
+  });
+});
+
+describe("FormatServiceUrl", () => {
+  it("shows the host and path without the scheme or a trailing slash", () => {
+    expect(FormatServiceUrl("https://status.example.com/")).toBe("status.example.com");
+    expect(FormatServiceUrl("https://example.com/api/health")).toBe("example.com/api/health");
+    expect(FormatServiceUrl("http://example.com:8080/")).toBe("example.com:8080");
+  });
+
+  it("returns an unparseable value unchanged", () => {
+    expect(FormatServiceUrl("not a url")).toBe("not a url");
   });
 });

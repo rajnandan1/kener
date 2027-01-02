@@ -47,6 +47,14 @@ function isFormContentType(request: Request): boolean {
   return FORM_CONTENT_TYPES.includes(type);
 }
 
+// CSRF_TRUSTED_ORIGINS works as SvelteKit's trustedOrigins does: a comma-separated list of full origins,
+// matched by scheme, host and port. An entry that is not a URL trusts nothing.
+function isTrustedOrigin(origin: string): boolean {
+  return (process.env.CSRF_TRUSTED_ORIGINS ?? "")
+    .split(",")
+    .some((entry) => URL.canParse(entry) && new URL(entry).origin === origin);
+}
+
 // Custom CSRF handler: validates Origin when present, allows requests when absent.
 // When Origin is absent (e.g. Referrer-Policy: no-referrer), security relies on
 // SameSite=Lax cookies which prevent cross-site POST from carrying auth cookies.
@@ -61,8 +69,13 @@ const csrfHandle: Handle = async ({ event, resolve }) => {
     if (requestOrigin && requestOrigin !== "null") {
       const requestHost = new URL(requestOrigin).host;
       const expectedHost = event.url.host;
-      if (requestHost !== expectedHost) {
-        return new Response(`Cross-site ${request.method} form submissions are forbidden`, { status: 403 });
+      if (requestHost !== expectedHost && !isTrustedOrigin(requestOrigin)) {
+        // Any site can trigger this message, so it must not tell the operator to trust the sender
+        return new Response(
+          `Cross-site ${request.method} form submissions are forbidden. ` +
+            `If ${requestOrigin} is an address of this Kener instance, add it to CSRF_TRUSTED_ORIGINS.`,
+          { status: 403 },
+        );
       }
     }
   }

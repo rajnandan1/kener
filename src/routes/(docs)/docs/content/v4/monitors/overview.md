@@ -162,6 +162,14 @@ The dashboard and the REST API show these stored values as `********`: each head
 - A `PATCH` replaces `token_request` as a whole, so a stored header or body that it leaves out is removed.
 - A `$SECRET` reference such as `Bearer $API_TOKEN` is masked too. The value stays in the environment variable `KENER_VAR_API_TOKEN`. Put a URL token in a reference too, for example `?token=$HEALTH_TOKEN`.
 
+## Service URL {#service-url}
+
+A monitor's **Service URL** (`external_url` in the API) is the public address of the service it checks. Visitors can see it, so do not put a password or token in it.
+
+An absolute `http` or `https` URL shows as a link under the monitor's name and description on the status page, and as a button on the monitor page. Both keep the query string and remove a `user:password@` part. Other values get no link.
+
+The `compact-list` and `compact-grid` layouts leave the link out of the status list. The member list of a group still shows it, except an inline list on `compact-grid`.
+
 ## Related docs {#related-docs}
 
 - [Grace Period](/docs/v4/monitors/grace-period) — require N consecutive checks before a status change is recorded

@@ -2,9 +2,9 @@ import db from "$lib/server/db/db";
 import GC from "$lib/global-constants";
 import type { StatusType } from "$lib/types/status";
 import type { MonitorRecord, MonitoringData, TimestampStatusCount } from "$lib/server/types/db";
-import { UptimeCalculator } from "$lib/server/tool";
+import { UptimeCalculator, ValidateURL } from "$lib/server/tool";
 import type { MonitorBarResponse } from "./get";
-import { ResolveMonitorValueDisplay, ResolveSslExpiresAtMs } from "$lib/clientTools";
+import { FormatMonitorValue, IsReading, ResolveMonitorValueDisplay, ResolveSslExpiresAtMs } from "$lib/clientTools";
 import { AttachSslCacheFields } from "$lib/server/controllers/monitorsController";
 import { localDayStarts } from "$lib/zonedClock";
 
@@ -93,24 +93,34 @@ const fillMissingUptimeData = (rawUptimeData: TimestampStatusCount[], dayStarts:
 export const buildMonitorBarResponse = async (
   monitor: MonitorRecord,
   dayStarts: number[],
-  latestStatus?: StatusType,
 ): Promise<MonitorBarResponse> => {
-  const isSsl = monitor.monitor_type === "SSL";
   const [rawUptimeData, latestData] = await Promise.all([
     queryByDay(dayStarts, (start, dayLength, days) =>
       db.getStatusCountsByInterval(monitor.tag, start, dayLength, days),
     ),
-    latestStatus && !isSsl ? Promise.resolve(null) : db.getLatestMonitoringData(monitor.tag),
+    db.getLatestMonitoringData(monitor.tag),
   ]);
-  const latest = isSsl ? await AttachSslCacheFields(latestData) : latestData;
+  const latest = monitor.monitor_type === "SSL" ? await AttachSslCacheFields(latestData) : latestData;
 
   return buildMonitorBarResponseFromRawData(
     monitor,
     rawUptimeData,
     dayStarts,
-    latestStatus || (latest?.status as StatusType) || GC.NO_DATA,
+    (latest?.status as StatusType) || GC.NO_DATA,
     latest,
   );
+};
+
+/**
+ * Returns the Service URL for a public link, or null. Only absolute http and https URLs are linked.
+ * A user name and password are removed, because every visitor receives this value.
+ */
+export const publicServiceUrl = (value: string | null | undefined): string | null => {
+  if (!value || !ValidateURL(value)) return null;
+  const url = new URL(value);
+  url.username = "";
+  url.password = "";
+  return url.href;
 };
 
 export const buildMonitorBarResponseFromRawData = (
@@ -129,11 +139,13 @@ export const buildMonitorBarResponseFromRawData = (
     monitorSettings.uptime_formula_denominator,
     display,
   );
+  const current = latestData?.latency;
 
   return {
     name: monitor.name,
     description: monitor.description || "",
     image: monitor.image || null,
+    externalUrl: publicServiceUrl(monitor.external_url),
     currentStatus: latestStatus || GC.NO_DATA,
     uptime: uptimeCalculationResult.uptime,
     uptimeData: fillMissingUptimeData(rawUptimeData, dayStarts),
@@ -142,6 +154,7 @@ export const buildMonitorBarResponseFromRawData = (
     avgLatency: uptimeCalculationResult.avgLatency,
     maxLatency: uptimeCalculationResult.maxLatency,
     minLatency: uptimeCalculationResult.minLatency,
+    currentLatency: IsReading(current, display) ? FormatMonitorValue(current, display) : "",
     monitorType: monitor.monitor_type,
     display,
     sslExpiresAt: isSsl ? ResolveSslExpiresAtMs(latestData) : null,

@@ -229,6 +229,7 @@
                   groupMemberDisplay={OwnValue(data.monitorGroupMemberDisplayByTag, tag)}
                   compact={isCompact}
                   grid={viewType === "compact-grid" || viewType === "default-grid"}
+                  latencyDisplay={pageSettings?.monitor_latency_display}
                 />
               </div>
             {/each}

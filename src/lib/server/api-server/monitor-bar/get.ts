@@ -19,6 +19,8 @@ export interface MonitorBarResponse {
   name: string;
   description: string;
   image: string | null;
+  /** The monitor's Service URL, only when it is an http or https URL, without a user name or password. */
+  externalUrl?: string | null;
   currentStatus: StatusType;
   uptime: string;
   avgLatency: string;
@@ -27,6 +29,8 @@ export interface MonitorBarResponse {
   toTimeStamp: number;
   maxLatency: string;
   minLatency: string;
+  /** The value of the latest check; empty when it has no reading. */
+  currentLatency: string;
   monitorType?: string;
   display?: MonitorValueDisplay | null;
   sslExpiresAt?: number | null;
