@@ -49,6 +49,16 @@ describe("MonitorBar latency display", () => {
     expect(lines(container)).toEqual(["now: 123ms · avg: 250ms · min: 10ms · max: 900ms"]);
   });
 
+  it("isolates each label and value, and keeps the separator with its part", async () => {
+    const { container } = await bar({ current: true });
+    const text = (el: Element) => el.textContent?.replace(/\s+/g, " ").trim();
+    expect([...container.querySelectorAll("bdi")].map(text)).toEqual(["now:", "123ms", "avg:", "250ms"]);
+    expect([...container.querySelectorAll("span.text-xs > span.inline-block")].map(text)).toEqual([
+      "now: 123ms ·",
+      "avg: 250ms",
+    ]);
+  });
+
   it("labels a value that is on by itself", async () => {
     const { container } = await bar({ avg: false, min: true });
     expect(lines(container)).toEqual(["min: 10ms"]);

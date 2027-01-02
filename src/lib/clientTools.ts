@@ -106,19 +106,15 @@ function ResolveMonitorLatencyDisplay(value: unknown): PageSettingsLatencyDispla
   return { current: flag("current", false), avg: flag("avg", true), min: flag("min", false), max: flag("max", false) };
 }
 
-/** The labelled values of a monitor row. A value that is off or empty is left out. */
+/** The labelled values of a monitor row, in display order. A value that is off or empty is left out. */
 function BuildLatencyDisplay(
   display: PageSettingsLatencyDisplay,
   values: Record<keyof PageSettingsLatencyDisplay, string>,
   labels: Record<keyof PageSettingsLatencyDisplay, string>,
-): string {
-  return (
-    (["current", "avg", "min", "max"] as const)
-      .filter((key) => display[key] && values[key])
-      // Non-breaking spaces, so a narrow row wraps only after a separator
-      .map((key) => `${labels[key]} ${values[key]}`.replaceAll(" ", "\u00a0"))
-      .join("\u00a0· ")
-  );
+): { label: string; value: string }[] {
+  return (["current", "avg", "min", "max"] as const)
+    .filter((key) => display[key] && values[key])
+    .map((key) => ({ label: labels[key], value: values[key] }));
 }
 
 function ResolveSslExpiresAtMs(latestData: { expiry_at?: string | null } | null | undefined): number | null {

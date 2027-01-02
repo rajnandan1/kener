@@ -256,25 +256,24 @@ describe("BuildLatencyDisplay", () => {
   const values = { current: "123ms", avg: "250ms", min: "10ms", max: "900ms" };
   const labels = { current: "now:", avg: "avg:", min: "min:", max: "max:" };
   const all = { current: true, avg: true, min: true, max: true };
-  const text = (display = all, shown = values) => BuildLatencyDisplay(display, shown, labels).replaceAll("\u00a0", " ");
+  const parts = (display = all, shown = values) =>
+    BuildLatencyDisplay(display, shown, labels).map(({ label, value }) => [label, value]);
 
   it("lists current, avg, min and max in that order", () => {
-    expect(text()).toBe("now: 123ms · avg: 250ms · min: 10ms · max: 900ms");
+    expect(parts()).toEqual([
+      ["now:", "123ms"],
+      ["avg:", "250ms"],
+      ["min:", "10ms"],
+      ["max:", "900ms"],
+    ]);
   });
 
   it("leaves out a value that is off or empty", () => {
-    expect(text({ ...all, avg: false }, { ...values, current: "" })).toBe("min: 10ms · max: 900ms");
-    expect(text({ current: false, avg: false, min: false, max: false })).toBe("");
-  });
-
-  it("lets a line break only after a separator", () => {
-    const line = BuildLatencyDisplay(all, { ...values, current: "17.3 °C" }, labels);
-    expect(line.split(" ")).toEqual([
-      "now:\u00a017.3\u00a0°C\u00a0·",
-      "avg:\u00a0250ms\u00a0·",
-      "min:\u00a010ms\u00a0·",
-      "max:\u00a0900ms",
+    expect(parts({ ...all, avg: false }, { ...values, current: "" })).toEqual([
+      ["min:", "10ms"],
+      ["max:", "900ms"],
     ]);
+    expect(parts({ current: false, avg: false, min: false, max: false })).toEqual([]);
   });
 });
 

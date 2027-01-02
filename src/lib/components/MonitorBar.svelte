@@ -59,14 +59,14 @@
   // The average alone is the bare value, as it was before the setting
   let averageOnly = $derived(shown.avg && !shown.current && !shown.min && !shown.max);
   // SSL rows show certificate details instead
-  let latencyText = $derived(
+  let latencyParts = $derived(
     data && data.monitorType !== "SSL" && !averageOnly
       ? BuildLatencyDisplay(
           shown,
           { current: data.currentLatency, avg: data.avgLatency, min: data.minLatency, max: data.maxLatency },
           { current: $t("now:"), avg: $t("avg:"), min: $t("min:"), max: $t("max:") }
         )
-      : ""
+      : []
   );
   let showGroupPopover = $derived(
     groupChildTags.length + groupHiddenCount > 0 && typeof days === "number" && typeof endOfDayTodayAtTz === "number"
@@ -164,7 +164,7 @@
 
       <Item.Content class="order-3 w-full text-left sm:order-0 sm:w-auto sm:flex-none sm:text-center">
         <Item.Title class="items-start text-2xl">
-          {#if !latencyText}
+          {#if !latencyParts.length}
             <StatusIcon class="{STATUS_STROKE[data.currentStatus]} {grid ? 'mt-1 size-5' : 'mt-1.5 size-6'}" />
           {/if}
           <div class="flex flex-col items-start gap-1 sm:items-end">
@@ -184,7 +184,7 @@
                   {$t("Expires At")}: {$formatDate(data.sslExpiresAt, "MMMM d, yyyy HH:mm:ss")}
                 </span>
               {/if}
-            {:else if latencyText}
+            {:else if latencyParts.length}
               <!-- The icon sits by the uptime, not at the far edge of the longer line below -->
               <span class="flex items-center gap-2 {grid ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'}">
                 <StatusIcon class="{STATUS_STROKE[data.currentStatus]} {grid ? 'size-5' : 'size-6'}" />
@@ -193,7 +193,13 @@
               <span
                 class="text-muted-foreground text-left text-xs sm:text-right {grid ? 'sm:max-w-32' : 'sm:max-w-56'}"
               >
-                {latencyText}
+                <!-- A line breaks between parts. bdi keeps a right-to-left label from reordering its number. -->
+                {#each latencyParts as part, i (i)}
+                  <span class="inline-block">
+                    <bdi>{part.label}</bdi>
+                    <bdi>{part.value}</bdi>{#if i < latencyParts.length - 1}&nbsp;·{/if}
+                  </span>{" "}
+                {/each}
               </span>
             {:else}
               <span class={grid ? "text-base sm:text-lg" : "text-lg sm:text-xl"}>{data.uptime}%</span>
