@@ -100,7 +100,7 @@ The Developer plan pauses when nothing is connected and takes up to 25 seconds t
 
 2. Open `https://my-kener.fly.dev/account/signin` and create your admin account.
 
-3. Check the database and Redis connections. Both `db` and `redis` must be `true`.
+3. Check the database and Redis connections. Both `db` and `redis` must be `true`. Right after a start, `redis` can be `false` once, so run it again.
 
     ```bash
     curl "https://my-kener.fly.dev/healthcheck?strict=1"
