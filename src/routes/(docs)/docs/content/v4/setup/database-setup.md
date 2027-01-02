@@ -101,7 +101,7 @@ Run the server with `time_zone` set to UTC (for example `--default-time-zone=+00
 DATABASE_URL=mysql://kener:password@localhost:3306/kener
 ```
 
-Without TLS, Kener asks a MySQL 8 server for its public key to encrypt the password. On a network that you do not trust, connect with TLS. To refuse logins that need this key, add `?allowPublicKeyRetrieval=false` to the URL. SQL monitors work the same way.
+Without TLS, Kener asks a MySQL 8 server for its public key to encrypt the password. On a network that you do not trust, connect with TLS. To refuse logins that need this key, add `?allowPublicKeyRetrieval=false` to the URL. If the URL already has a `?`, add `&allowPublicKeyRetrieval=false` instead. SQL monitors work the same way.
 
 With TLS (`{"verifyIdentity":true}`, URL-encoded). Kener checks the certificate and its host name, so use a host name and not an IP address:
 
