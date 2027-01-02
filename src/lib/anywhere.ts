@@ -64,6 +64,33 @@ export type DockerCheckType = (typeof DOCKER_CHECK_TYPES)[number];
 export const DOCKER_DEFAULT_TIMEOUT = 10 * 1000; // 10 seconds
 export const DOCKER_DEFAULT_SOCKET_PATH = "/var/run/docker.sock";
 
+// ---- SQL monitors -------------------------------------------------------
+
+/**
+ * The only `dbType` values of an SQL monitor: Knex client names whose driver is in package.json.
+ * `better-sqlite3` stays out: it opens any file on the server, Kener's own database included.
+ */
+export const SQL_DB_TYPES = ["pg", "mysql2"] as const;
+export type SqlDbType = (typeof SQL_DB_TYPES)[number];
+export const SQL_DB_TYPE_RULE = 'The dbType of an SQL monitor must be "pg" (PostgreSQL) or "mysql2" (MySQL or MariaDB)';
+
+/** Takes `unknown` because type_data is parsed JSON, so the value need not be a string. */
+export function IsSqlDbType(dbType: unknown): dbType is SqlDbType {
+  return (SQL_DB_TYPES as readonly unknown[]).includes(dbType);
+}
+
+/**
+ * Without TLS, mysql2 3.26 and later refuse a password login to MySQL 8 unless this option is on. Kener turns it
+ * on, so that logins which worked with older mysql2 still work. A value that the URL already has wins.
+ */
+export function MysqlURL(url: string): string {
+  // Null for text that is not a URL, and for a connection object that the API saved: both go to the driver as they are.
+  const parsed = URL.parse(url);
+  if (!parsed || parsed.searchParams.has("allowPublicKeyRetrieval")) return url;
+  parsed.searchParams.set("allowPublicKeyRetrieval", "true");
+  return parsed.href;
+}
+
 // Outbound HTTP proxy for API/Prometheus monitors (type_data.proxy). Node silently ignores a
 // proxy URL whose scheme is not exactly `http://` or `https://` (uppercase included) and throws
 // ERR_PROXY_INVALID_CONFIG on a malformed authority, either way at check time rather than at
@@ -81,6 +108,17 @@ export function IsValidProxyURL(proxy: unknown): boolean {
   } catch {
     return false;
   }
+}
+
+// The last segment of /ext/heartbeat/{tag}/{secret}. RFC 3986 unreserved characters only, so a
+// sender can put it in a URL path without encoding it.
+export const HEARTBEAT_SECRET_MIN_LENGTH = 12;
+export const HEARTBEAT_SECRET_RULE = `Use at least ${HEARTBEAT_SECRET_MIN_LENGTH} characters from A-Z a-z 0-9 . _ ~ -`;
+
+export function IsValidHeartbeatSecret(secret: unknown): boolean {
+  return (
+    typeof secret === "string" && secret.length >= HEARTBEAT_SECRET_MIN_LENGTH && /^[A-Za-z0-9._~-]+$/.test(secret)
+  );
 }
 
 export const ErrorSvg = `<svg xmlns="http://www.w3.org/2000/svg" width="120" height="60" viewBox="0 0 120 60" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

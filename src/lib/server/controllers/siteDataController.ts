@@ -1,5 +1,14 @@
 import db from "../db/db.js";
+import { IsMaskedString, MaskString } from "../tool.js";
+import {
+  LabelsFor,
+  MaskOmittedSecrets,
+  MaskStoredSecrets,
+  RestoreStoredSecrets,
+  SITE_DATA_LABELS,
+} from "../storedSecrets.js";
 import { siteDataKeys } from "./siteDataKeys.js";
+import { ClearOidcConfigCache } from "./oidcController.js";
 import type { Cookies } from "@sveltejs/kit";
 import type {
   DataRetentionPolicy,
@@ -42,6 +51,7 @@ export interface SiteDataTransformed {
   tzToggle?: string;
   barStyle: string;
   barRoundness?: string;
+  barLayout?: string;
   summaryStyle?: string;
   colors: SiteStatusColors;
   colorsDark: SiteStatusColors;
@@ -70,7 +80,25 @@ export interface SiteDataTransformed {
   globalMaintenanceNotificationSettings?: GlobalMaintenanceNotificationSettings;
 }
 
-export function InsertKeyValue(key: string, value: string): Promise<number[]> {
+const siteDataLabels = (key: string) => LabelsFor(SITE_DATA_LABELS, key);
+
+/** Returns a copy of a site-data value with its secrets masked, for any response that leaves the server. */
+export function MaskSiteDataSecret(key: string, value: unknown): unknown {
+  return MaskStoredSecrets(value, siteDataLabels(key), MaskString);
+}
+
+/**
+ * Puts the stored secret back when a save sends any masked secret or leaves it out. An empty string clears it.
+ * Throws StoredSecretError when the value's destination changed, for example the OIDC issuer_url.
+ */
+export function RestoreSiteDataSecret(key: string, value: unknown, stored: unknown): unknown {
+  const labels = siteDataLabels(key);
+  if (labels === "plain" || !value || typeof value !== "object" || Array.isArray(value)) return value;
+  const sent = labels ? MaskOmittedSecrets(value as Record<string, unknown>, stored, labels) : value;
+  return RestoreStoredSecrets(sent, stored, labels, labels, IsMaskedString);
+}
+
+export async function InsertKeyValue(key: string, value: string): Promise<number[]> {
   let f = siteDataKeys.find((k) => k.key === key);
   if (!f) {
     console.trace(`Invalid key: ${key}`);
@@ -80,7 +108,12 @@ export function InsertKeyValue(key: string, value: string): Promise<number[]> {
     console.trace(`Invalid value for key: ${key}`);
     throw new Error(`Invalid value for key: ${key}`);
   }
-  return db.insertOrUpdateSiteData(key, value, f.data_type);
+  if (siteDataLabels(key) !== "plain") {
+    value = JSON.stringify(RestoreSiteDataSecret(key, JSON.parse(value), await GetSiteDataByKey(key)));
+  }
+  const result = await db.insertOrUpdateSiteData(key, value, f.data_type);
+  if (key === "oidcSettings") ClearOidcConfigCache();
+  return result;
 }
 
 export async function GetAllSiteData(): Promise<SiteDataTransformed> {
@@ -168,11 +201,7 @@ export const GetSiteDataByKey = async (key: string): Promise<unknown> => {
 
 /** Checks the env vars required for setup, without touching the database. */
 export const HasRequiredEnv = (): boolean => {
-  return (
-    process.env.KENER_SECRET_KEY !== undefined &&
-    process.env.ORIGIN !== undefined &&
-    process.env.REDIS_URL !== undefined
-  );
+  return !!process.env.KENER_SECRET_KEY && process.env.ORIGIN !== undefined && process.env.REDIS_URL !== undefined;
 };
 
 export const IsSetupComplete = async (): Promise<boolean> => {

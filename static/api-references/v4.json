@@ -45,6 +45,12 @@
     },
     {
       "name": "Maintenance Events"
+    },
+    {
+      "name": "Maintenance Updates"
+    },
+    {
+      "name": "Images"
     }
   ],
   "paths": {
@@ -401,6 +407,7 @@
         "tags": ["Monitor Data"],
         "operationId": "upsertMonitorDataPoint",
         "summary": "Upsert one monitor data point",
+        "description": "On a None monitor with \"Override with last known status\", a status in the body also replaces the later minutes that the monitor filled in by itself, up to the next manual write.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1069,6 +1076,7 @@
         "tags": ["Site"],
         "operationId": "updateSiteConfig",
         "summary": "Update one site config entry",
+        "description": "For `font`, use letters, numbers, spaces, hyphens, and underscores in `family`. Leave `cssSrc` empty or use an HTTPS stylesheet on fonts.bunny.net or fonts.googleapis.com. For `customCSS`, send CSS without a closing style tag.",
         "requestBody": {
           "required": true,
           "content": {
@@ -1564,6 +1572,245 @@
           }
         }
       }
+    },
+    "/api/v4/maintenances/{maintenance_id}/events/{event_id}/updates": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MaintenanceId"
+        },
+        {
+          "$ref": "#/components/parameters/EventId"
+        }
+      ],
+      "get": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "listMaintenanceUpdates",
+        "summary": "List the updates of one maintenance event",
+        "description": "Newest first.",
+        "responses": {
+          "200": {
+            "description": "Update list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["updates"],
+                  "properties": {
+                    "updates": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/MaintenanceUpdate"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "post": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "createMaintenanceUpdate",
+        "summary": "Post an update on one maintenance event",
+        "description": "Emails the subscribers to maintenance updates, unless the maintenance is inactive. The update does not change the end time of the event.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMaintenanceUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Update created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["update"],
+                  "properties": {
+                    "update": {
+                      "$ref": "#/components/schemas/MaintenanceUpdate"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v4/maintenances/{maintenance_id}/events/{event_id}/updates/{update_id}": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/MaintenanceId"
+        },
+        {
+          "$ref": "#/components/parameters/EventId"
+        },
+        {
+          "$ref": "#/components/parameters/UpdateId"
+        }
+      ],
+      "get": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "getMaintenanceUpdate",
+        "summary": "Get one update",
+        "responses": {
+          "200": {
+            "description": "Update",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["update"],
+                  "properties": {
+                    "update": {
+                      "$ref": "#/components/schemas/MaintenanceUpdate"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "patch": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "updateMaintenanceUpdate",
+        "summary": "Change the message of one update",
+        "description": "Sends no email. The timestamp stays the same.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMaintenanceUpdateRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Update changed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["update"],
+                  "properties": {
+                    "update": {
+                      "$ref": "#/components/schemas/MaintenanceUpdate"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      },
+      "delete": {
+        "tags": ["Maintenance Updates"],
+        "operationId": "deleteMaintenanceUpdate",
+        "summary": "Delete one update",
+        "responses": {
+          "200": {
+            "description": "Update deleted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MessageResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "404": {
+            "$ref": "#/components/responses/NotFound"
+          }
+        }
+      }
+    },
+    "/api/v4/images": {
+      "post": {
+        "tags": ["Images"],
+        "operationId": "uploadImage",
+        "summary": "Upload image",
+        "description": "Stores an image and returns its URL. Put `image.url` into `page_logo` or any other image field. Allowed types are PNG, JPEG, WebP, HEIC, and HEIF. SVG is rejected. The decoded image must be 2 MB or smaller and at most 4096 px on each side, and its bytes must match `mime_type`. When you leave out `max_width` and `max_height`, the server does not resize the image. JPEG stays JPEG at quality 85, HEIC and HEIF become JPEG, and every other type becomes PNG. The `id` is a hash of the stored bytes, so the same image always returns the same `id`: a repeat upload returns the existing image with `201` and stores nothing new.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UploadImageRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Image stored, or the same image already existed",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": ["image"],
+                  "properties": {
+                    "image": {
+                      "$ref": "#/components/schemas/Image"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/BadRequest"
+          },
+          "401": {
+            "$ref": "#/components/responses/Unauthorized"
+          },
+          "500": {
+            "$ref": "#/components/responses/InternalServerError"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1644,6 +1891,14 @@
       },
       "EventId": {
         "name": "event_id",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "integer"
+        }
+      },
+      "UpdateId": {
+        "name": "update_id",
         "in": "path",
         "required": true,
         "schema": {
@@ -1773,6 +2028,7 @@
           },
           "type_data": {
             "type": "object",
+            "description": "Settings for the monitor's `monitor_type`. Every response except the `POST /api/v4/monitors` response masks each stored secret: `body`, `token_request.body`, `connectionString`, `secretString`, `tlsKey`, and each `headers` and `token_request.headers` value show as `********`, and `url`, `proxy`, and `token_request.url` show their origin plus `/********`. A Docker `daemon` shows its `user:password` as `********`. A `PATCH` that sends a masked value back keeps the stored value while the destination stays the same: `url`, `proxy`, `token_request.url`, and the Docker `daemon` and `connectionType`. A `PATCH` with `type_data` that changes a destination or `monitor_type` must send each stored secret again, or an empty value to remove it; otherwise it returns `400` with code `BAD_REQUEST`. A `PATCH` without `type_data` keeps every stored value. A `PATCH` replaces `token_request` as a whole, so a stored header or body that it leaves out is removed.",
             "additionalProperties": true
           },
           "include_degraded_in_downtime": {
@@ -1783,6 +2039,12 @@
           },
           "monitor_settings_json": {
             "type": "object",
+            "properties": {
+              "value_display": {
+                "description": "`value_display` names the value of the monitor and gives it a unit: an object with `label` (up to 64 characters), `unit` (up to 16 characters; without it the value is a time, and `\"\"` shows the number alone) and `decimals` (whole number from 0 to 6, used with `unit`). It changes only what is shown. The API does not validate it, and an invalid key is ignored. A `PATCH` merges `monitor_settings_json` one level deep, so send `\"value_display\": null` to remove it.",
+                "examples": [{ "unit": "°C", "decimals": 1, "label": "Water temperature" }]
+              }
+            },
             "additionalProperties": true
           },
           "external_url": {
@@ -1792,6 +2054,70 @@
               },
               {
                 "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": true
+      },
+      "MonitorTypeData": {
+        "type": "object",
+        "description": "Settings for the monitor's `monitor_type`. The keys depend on the type. See the monitor pages in the Kener docs.",
+        "properties": {
+          "secretString": {
+            "type": "string",
+            "minLength": 12,
+            "pattern": "^[A-Za-z0-9._~-]+$",
+            "description": "`HEARTBEAT` only. The heartbeat secret: the last segment of `/ext/heartbeat/{tag}/{secret}`. Use at least 12 characters from `A-Z a-z 0-9 . _ ~ -`. A new or changed value that breaks this rule returns `400` with code `BAD_REQUEST`. A stored value sent back unchanged is accepted. If a `HEARTBEAT` monitor is saved without it, the server generates one (for example `focused-galois-sharp-chaum`). The `POST` response shows it. `GET` and `PATCH` responses mask it. A cloned heartbeat monitor gets a new secret.",
+            "examples": ["my-job-hb-secret-01"]
+          },
+          "dbType": {
+            "description": "`SQL` only, and required for it. `pg` for PostgreSQL, or `mysql2` for MySQL and MariaDB. A `POST` with any other value, or without it, returns `400` with code `BAD_REQUEST`. A `PATCH` does too, unless the monitor is already an `SQL` monitor with that same value: such a monitor stays `DOWN`, but you can still pause, hide, or rename it.",
+            "examples": ["pg"]
+          },
+          "disableDegraded": {
+            "type": "boolean",
+            "description": "`HEARTBEAT` only. When `true`, a late heartbeat goes from `UP` straight to `DOWN`: only `downRemainingMinutes` counts. Off when missing. Any value other than the boolean `true` leaves it off."
+          },
+          "token_request": {
+            "type": ["object", "null"],
+            "description": "`API` only. A `POST` that Kener sends before the check to get an access token. The check sends it as `Authorization: Bearer <token>`, or where `{{token}}` stands in `url`, `headers`, or `body`. `GET` and `PATCH` responses mask each `headers` value and `body` as `********`, and `url` shows its origin plus `/********`. A `PATCH` replaces this object as a whole, so send all of its fields. `null` removes it. Adding it, removing it, or changing its `url` is a change of destination: send each stored secret again. The whole request must finish within the monitor's `timeout`.",
+            "required": ["url"],
+            "properties": {
+              "url": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The token URL. A `$NAME` reads `KENER_VAR_NAME`."
+              },
+              "headers": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "key": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "body": {
+                "type": "string",
+                "description": "The content type is `application/x-www-form-urlencoded` unless `headers` has a `Content-Type`. In a form body, the value of each `$NAME` is percent-encoded."
+              },
+              "token_path": {
+                "type": "string",
+                "default": "access_token",
+                "description": "Where the token is in the JSON answer, with dots for nested keys."
+              }
+            },
+            "examples": [
+              {
+                "url": "https://auth.example.com/oauth/token",
+                "body": "grant_type=client_credentials&client_id=$OAUTH_CLIENT_ID&client_secret=$OAUTH_CLIENT_SECRET",
+                "token_path": "access_token"
               }
             ]
           }
@@ -1811,38 +2137,90 @@
             "minLength": 1
           },
           "description": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "image": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cron": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "default_status": {
-            "type": "string"
+            "type": "string",
+            "enum": ["UP", "DOWN", "DEGRADED", "MAINTENANCE"]
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "enum": ["ACTIVE", "INACTIVE"]
           },
           "category_name": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "monitor_type": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "API",
+              "PING",
+              "TCP",
+              "DNS",
+              "NONE",
+              "GROUP",
+              "SSL",
+              "SQL",
+              "HEARTBEAT",
+              "GAMEDIG",
+              "GRPC",
+              "PROMETHEUS",
+              "DOCKER"
+            ]
           },
           "type_data": {
-            "type": "object",
-            "additionalProperties": true
+            "$ref": "#/components/schemas/MonitorTypeData"
           },
           "include_degraded_in_downtime": {
-            "type": "string"
+            "type": "string",
+            "enum": ["YES", "NO"]
           },
           "is_hidden": {
-            "type": "string"
+            "type": "string",
+            "enum": ["YES", "NO"]
           },
           "monitor_settings_json": {
             "type": "object",
+            "properties": {
+              "value_display": {
+                "description": "`value_display` names the value of the monitor and gives it a unit: an object with `label` (up to 64 characters), `unit` (up to 16 characters; without it the value is a time, and `\"\"` shows the number alone) and `decimals` (whole number from 0 to 6, used with `unit`). It changes only what is shown. The API does not validate it, and an invalid key is ignored. A `PATCH` merges `monitor_settings_json` one level deep, so send `\"value_display\": null` to remove it.",
+                "examples": [{ "unit": "°C", "decimals": 1, "label": "Water temperature" }]
+              }
+            },
             "additionalProperties": true
           },
           "external_url": {
@@ -1854,9 +2232,21 @@
                 "type": "null"
               }
             ]
+          },
+          "confirmation_threshold": {
+            "description": "Grace period: the number of consecutive checks required to confirm a status change. `1` turns the grace period off. `null` or a missing field means `1`.",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UpdateMonitorRequest": {
         "type": "object",
@@ -1865,31 +2255,75 @@
             "type": "string"
           },
           "description": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "image": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "cron": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "default_status": {
-            "type": "string"
+            "type": "string",
+            "enum": ["UP", "DOWN", "DEGRADED", "MAINTENANCE"]
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "enum": ["ACTIVE", "INACTIVE"]
           },
           "category_name": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "monitor_type": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "API",
+              "PING",
+              "TCP",
+              "DNS",
+              "NONE",
+              "GROUP",
+              "SSL",
+              "SQL",
+              "HEARTBEAT",
+              "GAMEDIG",
+              "GRPC",
+              "PROMETHEUS",
+              "DOCKER"
+            ]
           },
           "type_data": {
             "oneOf": [
               {
-                "type": "object",
-                "additionalProperties": true
+                "$ref": "#/components/schemas/MonitorTypeData"
               },
               {
                 "type": "null"
@@ -1897,15 +2331,23 @@
             ]
           },
           "include_degraded_in_downtime": {
-            "type": "string"
+            "type": "string",
+            "enum": ["YES", "NO"]
           },
           "is_hidden": {
-            "type": "string"
+            "type": "string",
+            "enum": ["YES", "NO"]
           },
           "monitor_settings_json": {
             "oneOf": [
               {
                 "type": "object",
+                "properties": {
+                  "value_display": {
+                    "description": "`value_display` names the value of the monitor and gives it a unit: an object with `label` (up to 64 characters), `unit` (up to 16 characters; without it the value is a time, and `\"\"` shows the number alone) and `decimals` (whole number from 0 to 6, used with `unit`). It changes only what is shown. The API does not validate it, and an invalid key is ignored. A `PATCH` merges `monitor_settings_json` one level deep, so send `\"value_display\": null` to remove it.",
+                    "examples": [{ "unit": "°C", "decimals": 1, "label": "Water temperature" }]
+                  }
+                },
                 "additionalProperties": true
               },
               {
@@ -1922,9 +2364,21 @@
                 "type": "null"
               }
             ]
+          },
+          "confirmation_threshold": {
+            "description": "Grace period: the number of consecutive checks required to confirm a status change. `1` turns the grace period off. `null` resets it to `1`. A missing field keeps the stored value.",
+            "oneOf": [
+              {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
-        },
-        "additionalProperties": false
+        }
       },
       "MonitoringDataPoint": {
         "type": "object",
@@ -1943,7 +2397,8 @@
           },
           "latency": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "description": "The value of the check. `0` also means that the check got no reading."
           },
           "type": {
             "type": "string"
@@ -1974,8 +2429,7 @@
             "minimum": 0,
             "default": 0
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UpsertMonitorDataPointRequest": {
         "type": "object",
@@ -1988,8 +2442,7 @@
             "type": "number",
             "minimum": 0
           }
-        },
-        "additionalProperties": false
+        }
       },
       "MonitorImpact": {
         "type": "object",
@@ -2001,6 +2454,20 @@
           "impact": {
             "type": "string",
             "enum": ["UP", "DOWN", "DEGRADED", "MAINTENANCE"]
+          }
+        }
+      },
+      "IncidentMonitorImpact": {
+        "type": "object",
+        "required": ["monitor_tag"],
+        "properties": {
+          "monitor_tag": {
+            "type": "string"
+          },
+          "impact": {
+            "type": "string",
+            "enum": ["DOWN", "DEGRADED", "MAINTENANCE"],
+            "default": "DOWN"
           }
         }
       },
@@ -2059,16 +2526,22 @@
             "type": "integer"
           },
           "end_date_time": {
-            "type": "integer"
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "monitors": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/MonitorImpact"
+              "$ref": "#/components/schemas/IncidentMonitorImpact"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UpdateIncidentRequest": {
         "type": "object",
@@ -2080,16 +2553,22 @@
             "type": "integer"
           },
           "end_date_time": {
-            "type": "integer"
+            "oneOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "monitors": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/MonitorImpact"
+              "$ref": "#/components/schemas/IncidentMonitorImpact"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "IncidentComment": {
         "type": "object",
@@ -2132,8 +2611,7 @@
           "timestamp": {
             "type": "integer"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UpdateIncidentCommentRequest": {
         "type": "object",
@@ -2148,8 +2626,7 @@
           "timestamp": {
             "type": "integer"
           }
-        },
-        "additionalProperties": false
+        }
       },
       "Page": {
         "type": "object",
@@ -2201,10 +2678,24 @@
             "minLength": 1
           },
           "page_subheader": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "page_logo": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "page_settings": {
             "$ref": "#/components/schemas/PageSettings"
@@ -2215,8 +2706,7 @@
               "type": "string"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UpdatePageRequest": {
         "type": "object",
@@ -2232,10 +2722,24 @@
             "type": "string"
           },
           "page_subheader": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "page_logo": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "page_settings": {
             "$ref": "#/components/schemas/PageSettings"
@@ -2246,8 +2750,7 @@
               "type": "string"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "SiteDataEntry": {
         "type": "object",
@@ -2256,7 +2759,9 @@
           "key": {
             "type": "string"
           },
-          "value": {},
+          "value": {
+            "description": "Secret fields (`oidcSettings.client_secret` and the `Secret Key` of `captcha.*` entries) are returned masked. A PATCH that sends the masked value back, or leaves it out, keeps the stored secret, or saves an empty secret when none is stored. A PATCH that changes `oidcSettings.issuer_url` must send `client_secret` again; otherwise it returns `400` with code `BAD_REQUEST`."
+          },
           "data_type": {
             "type": "string"
           }
@@ -2281,6 +2786,18 @@
           },
           "rrule": {
             "type": "string"
+          },
+          "timezone": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA time zone the rrule repeats in, such as America/New_York. Empty or null repeats in UTC. An unknown zone returns 400.",
+            "examples": ["America/New_York"]
           },
           "duration_seconds": {
             "type": "integer",
@@ -2314,7 +2831,14 @@
             "minLength": 1
           },
           "description": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "start_date_time": {
             "type": "integer"
@@ -2323,6 +2847,18 @@
             "type": "string",
             "minLength": 1,
             "description": "Valid RRULE string"
+          },
+          "timezone": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA time zone the rrule repeats in, such as America/New_York. Empty or null repeats in UTC. An unknown zone returns 400.",
+            "examples": ["America/New_York"]
           },
           "duration_seconds": {
             "type": "integer",
@@ -2334,8 +2870,7 @@
               "$ref": "#/components/schemas/MonitorImpact"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "UpdateMaintenanceRequest": {
         "type": "object",
@@ -2344,13 +2879,32 @@
             "type": "string"
           },
           "description": {
-            "type": "string"
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "start_date_time": {
             "type": "integer"
           },
           "rrule": {
             "type": "string"
+          },
+          "timezone": {
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "IANA time zone the rrule repeats in, such as America/New_York. Empty or null repeats in UTC. An unknown zone returns 400.",
+            "examples": ["America/New_York"]
           },
           "duration_seconds": {
             "type": "integer",
@@ -2366,8 +2920,7 @@
               "$ref": "#/components/schemas/MonitorImpact"
             }
           }
-        },
-        "additionalProperties": false
+        }
       },
       "MaintenanceEvent": {
         "type": "object",
@@ -2429,8 +2982,7 @@
                 "type": "integer",
                 "description": "Must be greater than start_date_time"
               }
-            },
-            "additionalProperties": false
+            }
           },
           {
             "title": "Status transition",
@@ -2442,10 +2994,63 @@
                 "enum": ["COMPLETED", "CANCELLED"],
                 "description": "Allowed transitions: ONGOING to COMPLETED; SCHEDULED, READY or ONGOING to CANCELLED. Both target statuses are terminal. Transitioning an ONGOING event moves its end_date_time to the moment of the transition; cancelling an event that has not started keeps its planned window. Invalid transitions return 400."
               }
-            },
-            "additionalProperties": false
+            }
           }
         ]
+      },
+      "MaintenanceUpdate": {
+        "type": "object",
+        "required": ["id", "maintenance_id", "event_id", "message", "timestamp", "created_at", "updated_at"],
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "maintenance_id": {
+            "type": "integer"
+          },
+          "event_id": {
+            "type": "integer"
+          },
+          "message": {
+            "type": "string",
+            "description": "Markdown text.",
+            "examples": ["The work takes longer than expected."]
+          },
+          "timestamp": {
+            "type": "integer",
+            "description": "Time of posting, in Unix seconds. Clients cannot set it."
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "CreateMaintenanceUpdateRequest": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Markdown text. It cannot be empty."
+          }
+        }
+      },
+      "UpdateMaintenanceUpdateRequest": {
+        "type": "object",
+        "required": ["message"],
+        "properties": {
+          "message": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Markdown text. It cannot be empty."
+          }
+        }
       },
       "PageSettings": {
         "type": "object",
@@ -2499,6 +3104,75 @@
           }
         },
         "additionalProperties": true
+      },
+      "UploadImageRequest": {
+        "type": "object",
+        "required": ["base64", "mime_type"],
+        "properties": {
+          "base64": {
+            "type": "string",
+            "description": "The image bytes, base64-encoded. At most 2 MB after decoding."
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/heic", "image/heif"],
+            "description": "Must match the image bytes."
+          },
+          "file_name": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Stored as the image's original name."
+          },
+          "max_width": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "description": "Largest output width in pixels. Leave out both `max_width` and `max_height` to keep the original size."
+          },
+          "max_height": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 4096,
+            "description": "Largest output height in pixels. Leave out both `max_width` and `max_height` to keep the original size."
+          },
+          "force_dimensions": {
+            "type": "boolean",
+            "default": false,
+            "description": "When `true`, the server resizes and crops the image to exactly `max_width` × `max_height`. When `false`, it scales the image down to fit and keeps the aspect ratio."
+          }
+        }
+      },
+      "Image": {
+        "type": "object",
+        "required": ["id", "url", "mime_type", "width", "height", "size"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "First 16 hex characters of the SHA-256 of the stored bytes, plus `.png` or `.jpg`.",
+            "examples": ["3f9a0c7e1b2d4a56.png"]
+          },
+          "url": {
+            "type": "string",
+            "description": "Path that serves the image without an API key. Use this exact string as an image field value.",
+            "examples": ["/assets/images/3f9a0c7e1b2d4a56.png"]
+          },
+          "mime_type": {
+            "type": "string",
+            "enum": ["image/png", "image/jpeg"]
+          },
+          "width": {
+            "type": "integer",
+            "description": "Stored width in pixels."
+          },
+          "height": {
+            "type": "integer",
+            "description": "Stored height in pixels."
+          },
+          "size": {
+            "type": "integer",
+            "description": "Stored size in bytes."
+          }
+        }
       }
     }
   }

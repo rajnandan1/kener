@@ -1,8 +1,9 @@
 import db from "../db/db.js";
 import { GetMinuteStartNowTimestampUTC, BeginningOfMinute, BeginningOfDay } from "../tool.js";
 import { GetPageByPathWithMonitors, GetLatestMonitoringDataAllActive } from "./controller.js";
-import { GetMonitorsParsed } from "./monitorsController.js";
-import { GetStatusSummary, GetStatusBgColor } from "../../clientTools";
+import { GetMonitors, GetMonitorsParsed } from "./monitorsController.js";
+import { GroupMembersForViewer, MemberTags } from "../groupMembers.js";
+import { GetStatusSummary, GetStatusBgColor, ResolveGroupMemberDisplay } from "../../clientTools";
 
 import type {
   IncidentRecord,
@@ -14,7 +15,7 @@ import type {
   PageSettingsType,
   IncidentMonitorDetailRecord,
 } from "../types/db.js";
-import type { GroupMonitorTypeData } from "../types/monitor.js";
+import type { GroupMemberDisplay, GroupMonitorTypeData } from "../types/monitor.js";
 import GC from "../../global-constants.js";
 import type { LayoutServerData } from "./layoutController.js";
 import type { NotificationEvent } from "../../types/notifications.js";
@@ -135,8 +136,9 @@ export const GetIncidentCommentsByIncidentId = async (incident_id: number): Prom
  */
 export const GetAffectedMonitorsByIncidentId = async (
   incident_id: number,
+  includeHidden = false,
 ): Promise<Array<IncidentMonitorDetailRecord>> => {
-  return await db.getMonitorsByIncidentId(incident_id);
+  return await db.getMonitorsByIncidentId(incident_id, includeHidden);
 };
 
 // ============ Page Dashboard Data ============
@@ -155,6 +157,9 @@ export interface PageDashboardData {
   upcomingMaintenances: MaintenanceEventsMonitorList[];
   monitorTags: string[];
   monitorGroupMembersByTag: Record<string, string[]>;
+  /** Hidden members per group that this viewer cannot see. Their tags are left out of monitorGroupMembersByTag. */
+  monitorGroupHiddenCountByTag: Record<string, number>;
+  monitorGroupMemberDisplayByTag: Record<string, GroupMemberDisplay>;
   pageDetails: PageRecordTyped;
   socialPagePreviewImage?: string;
   metaPageTitle?: string;
@@ -198,6 +203,7 @@ const BuildPageStatus = (latestData: Array<{ status?: string | null; latency?: n
     countOfDegraded: degradedsInLatestData,
     countOfMaintenance: maintenancesInLatestData,
     avgLatency: latencySum / (latestData.length || 1),
+    latencyCount: latestData.length,
     maxLatency,
     minLatency: minLatency === Infinity ? 0 : minLatency,
   };
@@ -302,8 +308,7 @@ export const GetPageDashboardData = async (
   pagePath: string,
   layoutData: LayoutServerData,
 ): Promise<PageDashboardData | null> => {
-  // Fetch page by path with monitors
-  const pageData = await GetPageByPathWithMonitors(pagePath);
+  const pageData = await GetPageByPathWithMonitors(pagePath, layoutData.canSeeHiddenMonitors);
   if (!pageData) {
     return null;
   }
@@ -363,6 +368,8 @@ export const GetPageDashboardData = async (
       upcomingMaintenances: [],
       monitorTags,
       monitorGroupMembersByTag: {},
+      monitorGroupHiddenCountByTag: {},
+      monitorGroupMemberDisplayByTag: {},
       pageDetails: pageDetailsTyped,
       socialPagePreviewImage,
       metaPageTitle,
@@ -374,7 +381,11 @@ export const GetPageDashboardData = async (
   // Fetch all dashboard data in parallel (respecting feature toggles)
   const [latestData, parsedMonitors, ongoingIncidents, ongoingMaintenances, upcomingMaintenances] = await Promise.all([
     GetLatestMonitoringDataAllActive(monitorTags),
-    GetMonitorsParsed({ tags: monitorTags, status: "ACTIVE", is_hidden: "NO" }),
+    GetMonitorsParsed({
+      tags: monitorTags,
+      status: "ACTIVE",
+      is_hidden: layoutData.canSeeHiddenMonitors ? undefined : "NO",
+    }),
     showInlineEvents && eventSettings.incidents.enabled && eventSettings.incidents.ongoing.show
       ? GetOngoingIncidentsForMonitorList(monitorTags)
       : Promise.resolve([] as IncidentForMonitorListWithComments[]),
@@ -391,16 +402,19 @@ export const GetPageDashboardData = async (
   ]);
 
   const pageStatus = BuildPageStatus(latestData, nowTs);
-  const monitorGroupMembersByTag: Record<string, string[]> = {};
+  const allGroupMembersByTag: Record<string, string[]> = {};
+  const monitorGroupMemberDisplayByTag: Record<string, GroupMemberDisplay> = {};
 
   for (const monitor of parsedMonitors) {
     if (monitor.monitor_type !== "GROUP") continue;
 
     const groupData = monitor.type_data as GroupMonitorTypeData;
-    if (!groupData?.monitors || !Array.isArray(groupData.monitors)) continue;
-
-    monitorGroupMembersByTag[monitor.tag] = groupData.monitors.map((member) => member.tag);
+    allGroupMembersByTag[monitor.tag] = MemberTags(groupData);
+    monitorGroupMemberDisplayByTag[monitor.tag] = ResolveGroupMemberDisplay(groupData?.memberDisplay);
   }
+
+  const { membersByTag: monitorGroupMembersByTag, hiddenCountByTag: monitorGroupHiddenCountByTag } =
+    await GroupMembersForViewer(allGroupMembersByTag, layoutData.canSeeHiddenMonitors, GetMonitors);
 
   return {
     pageStatus,
@@ -409,6 +423,8 @@ export const GetPageDashboardData = async (
     upcomingMaintenances,
     monitorTags,
     monitorGroupMembersByTag,
+    monitorGroupHiddenCountByTag,
+    monitorGroupMemberDisplayByTag,
     pageDetails: pageDetailsTyped,
     socialPagePreviewImage,
     metaPageTitle,

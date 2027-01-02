@@ -1,6 +1,7 @@
 import { browser } from "$app/environment";
 import { resolve } from "$app/paths";
 import clientResolver from "$lib/client/resolver.js";
+import { OwnValue } from "$lib/clientTools";
 import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
 
 interface MonitorBarsResponse {
@@ -24,23 +25,23 @@ const pendingBatches = new Map<string, BatchState>();
 /** In-memory cache: survives across component mounts, cleared on page refresh */
 const cache = new Map<string, MonitorBarResponse>();
 
-const makeBatchKey = (days: number, endOfDayTodayAtTz: number): string => `${days}:${endOfDayTodayAtTz}`;
-const makeCacheKey = (tag: string, days: number, endOfDayTodayAtTz: number): string =>
-  `${tag}:${days}:${endOfDayTodayAtTz}`;
+const makeBatchKey = (days: number, endOfDayTodayAtTz: number, timezone: string): string =>
+  `${days}:${endOfDayTodayAtTz}:${timezone}`;
+const makeCacheKey = (tag: string, batchKey: string): string => `${tag}:${batchKey}`;
 
-const flushBatch = async (key: string): Promise<void> => {
-  const batch = pendingBatches.get(key);
-  if (!batch) return;
+/** The server rejects requests with more than this many tags */
+const MAX_TAGS_PER_REQUEST = 100;
 
-  pendingBatches.delete(key);
-  const tags = Array.from(batch.tags);
-
-  const [daysStr, endTsStr] = key.split(":");
-  const days = Number(daysStr);
-  const endOfDayTodayAtTz = Number(endTsStr);
-
+const flushChunk = async (
+  batch: BatchState,
+  key: string,
+  tags: string[],
+  days: number,
+  endOfDayTodayAtTz: number,
+  timezone: string,
+): Promise<void> => {
   try {
-    const query = `?tags=${encodeURIComponent(tags.join(","))}&endOfDayTodayAtTz=${endOfDayTodayAtTz}&days=${days}`;
+    const query = `?tags=${encodeURIComponent(tags.join(","))}&endOfDayTodayAtTz=${endOfDayTodayAtTz}&days=${days}&timezone=${encodeURIComponent(timezone)}`;
     const response = await fetch(clientResolver(resolve, "/dashboard-apis/monitor-bars") + query);
 
     if (!response.ok) {
@@ -51,9 +52,9 @@ const flushBatch = async (key: string): Promise<void> => {
 
     for (const tag of tags) {
       const waiters = batch.waitersByTag.get(tag) || [];
-      const item = payload.data[tag];
+      const item = OwnValue(payload.data, tag);
       if (item) {
-        cache.set(makeCacheKey(tag, days, endOfDayTodayAtTz), item);
+        cache.set(makeCacheKey(tag, key), item);
         waiters.forEach((w) => w.resolve(item));
       } else {
         const missingError = new Error(`Monitor data not found for tag: ${tag}`);
@@ -61,29 +62,45 @@ const flushBatch = async (key: string): Promise<void> => {
       }
     }
   } catch (err) {
-    for (const waiters of batch.waitersByTag.values()) {
+    for (const tag of tags) {
+      const waiters = batch.waitersByTag.get(tag) || [];
       waiters.forEach((w) => w.reject(err));
     }
   }
+};
+
+const flushBatch = async (key: string, days: number, endOfDayTodayAtTz: number, timezone: string): Promise<void> => {
+  const batch = pendingBatches.get(key);
+  if (!batch) return;
+
+  pendingBatches.delete(key);
+  const tags = Array.from(batch.tags);
+
+  const chunks: string[][] = [];
+  for (let i = 0; i < tags.length; i += MAX_TAGS_PER_REQUEST) {
+    chunks.push(tags.slice(i, i + MAX_TAGS_PER_REQUEST));
+  }
+
+  await Promise.all(chunks.map((chunk) => flushChunk(batch, key, chunk, days, endOfDayTodayAtTz, timezone)));
 };
 
 export const requestMonitorBar = (
   tag: string,
   days: number,
   endOfDayTodayAtTz: number,
+  timezone: string,
 ): Promise<MonitorBarResponse> => {
   if (!browser) {
     return Promise.reject(new Error("requestMonitorBar can only be called in the browser"));
   }
 
+  const key = makeBatchKey(days, endOfDayTodayAtTz, timezone);
+
   // Return cached data immediately if available
-  const cacheKey = makeCacheKey(tag, days, endOfDayTodayAtTz);
-  const cached = cache.get(cacheKey);
+  const cached = cache.get(makeCacheKey(tag, key));
   if (cached) {
     return Promise.resolve(cached);
   }
-
-  const key = makeBatchKey(days, endOfDayTodayAtTz);
 
   return new Promise<MonitorBarResponse>((resolvePromise, rejectPromise) => {
     let batch = pendingBatches.get(key);
@@ -92,7 +109,7 @@ export const requestMonitorBar = (
         tags: new Set<string>(),
         waitersByTag: new Map<string, Waiter[]>(),
         timer: setTimeout(() => {
-          void flushBatch(key);
+          void flushBatch(key, days, endOfDayTodayAtTz, timezone);
         }, 0),
       };
       pendingBatches.set(key, batch);

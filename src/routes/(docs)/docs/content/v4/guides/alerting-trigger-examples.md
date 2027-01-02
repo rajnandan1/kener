@@ -99,6 +99,28 @@ Headers: [{"key":"Authorization","value":"GenieKey $OPSGENIE_API_KEY"},{"key":"C
 }
 ```
 
+## seven.io SMS {#seven-io}
+
+```text
+URL: https://gateway.seven.io/api/sms
+Headers: [{"key":"X-Api-Key","value":"$SEVEN_API_KEY"}]
+Response must contain: "100"
+```
+
+```json
+{
+    "to": "$SEVEN_TO",
+    "from": "Kener",
+    "text": "{{alert_name}} {{alert_for}} {{alert_value}} {{alert_status}} (#{{alert_id}}) {{alert_cta_url}}"
+}
+```
+
+- seven.io answers HTTP 200 even when it refuses a request, for example with a wrong API key. Its code for an accepted request is `"100"`, so enter it in **Response must contain** with the quotes. See [Response check](/docs/v4/alerting/triggers#response-check).
+- `"100"` does not mean that each number got the SMS. seven.io can accept the request and still reject a number, and Kener does not detect that. Send a test SMS to each number before you rely on this trigger.
+- `$SEVEN_TO` holds one or more numbers, separated by commas.
+- `from` can have up to 11 letters and digits, or up to 16 digits.
+- seven.io refuses the same text to the same number within 180 seconds. Keep `{{alert_id}}` in the text, so that two alerts in a row differ. A second **Test Trigger** within 3 minutes can fail for this reason.
+
 ## Generic custom API {#generic-api}
 
 ```text
@@ -135,16 +157,18 @@ Headers: [{"key":"Authorization","value":"Bearer $CUSTOM_API_TOKEN"},{"key":"Con
 ## Required environment variables {#required-env}
 
 ```env
-TELEGRAM_BOT_TOKEN=...
-TELEGRAM_CHAT_ID=...
-PAGERDUTY_INTEGRATION_KEY=...
-TEAMS_WEBHOOK_URL=...
-OPSGENIE_API_KEY=...
-CUSTOM_API_TOKEN=...
+KENER_VAR_TELEGRAM_BOT_TOKEN=...
+KENER_VAR_TELEGRAM_CHAT_ID=...
+KENER_VAR_PAGERDUTY_INTEGRATION_KEY=...
+KENER_VAR_TEAMS_WEBHOOK_URL=...
+KENER_VAR_OPSGENIE_API_KEY=...
+KENER_VAR_SEVEN_API_KEY=...
+KENER_VAR_SEVEN_TO=...
+KENER_VAR_CUSTOM_API_TOKEN=...
 ```
 
 ## Notes {#notes}
 
-- Use `$VAR_NAME` for secrets (not `{{env.VAR_NAME}}`).
+- Use `$VAR_NAME` for secrets (not `{{env.VAR_NAME}}`), and set the value in `KENER_VAR_VAR_NAME`, for example `KENER_VAR_TELEGRAM_BOT_TOKEN`.
 - Webhook headers must be key/value array entries.
 - Validate provider payloads with test channels before production routing.

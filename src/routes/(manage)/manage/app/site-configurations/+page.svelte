@@ -7,7 +7,12 @@
   import { Switch } from "$lib/components/ui/switch/index.js";
   import * as Card from "$lib/components/ui/card/index.js";
   import * as RadioGroup from "$lib/components/ui/radio-group/index.js";
+  import * as Popover from "$lib/components/ui/popover/index.js";
+  import * as Command from "$lib/components/ui/command/index.js";
+  import CheckIcon from "@lucide/svelte/icons/check";
+  import ChevronsUpDownIcon from "@lucide/svelte/icons/chevrons-up-down";
   import GC from "$lib/global-constants.js";
+  import { ResolveEventListPlacement } from "$lib/clientTools";
   import SaveIcon from "@lucide/svelte/icons/save";
   import Loader from "@lucide/svelte/icons/loader";
   import UploadIcon from "@lucide/svelte/icons/upload";
@@ -22,9 +27,11 @@
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   import { page } from "$app/state";
+  import { CanEditAdvancedSettings } from "$lib/allPerms.js";
   import type {
     DataRetentionPolicy,
     EventDisplaySettings,
+    EventListPlacement,
     GlobalPageVisibilitySettings,
     SitemapXMLConfig,
     GlobalMaintenanceNotificationSettings
@@ -103,6 +110,9 @@
   let maintenanceNotificationSettings = $state<GlobalMaintenanceNotificationSettings>(
     structuredClone(defaultMaintenanceNotificationSettings)
   );
+  const maintenanceTimezones = ["UTC", ...Intl.supportedValuesOf("timeZone").filter((zone) => zone !== "UTC")];
+  let maintenanceTimezonePickerOpen = $state(false);
+  const maintenanceTimezone = $derived(maintenanceNotificationSettings.timezone || "UTC");
 
   const sitemapURL = $derived(
     siteData.siteURL ? siteData.siteURL.replace(/\/$/, "") + clientResolver(resolve, "/sitemap.xml") : ""
@@ -141,9 +151,12 @@
     Boolean(currentOrigin && enteredSiteOrigin && currentOrigin !== enteredSiteOrigin)
   );
 
+  const canEditAdvancedSettings = $derived(CanEditAdvancedSettings(page.data.userPermissions));
+
   // Validation
   const isValidSiteInfo = $derived(
-    siteData.siteName.trim().length > 0 && siteData.siteURL.trim().length > 0 && isOriginOnlySiteURL
+    siteData.siteName.trim().length > 0 &&
+      (!canEditAdvancedSettings || (siteData.siteURL.trim().length > 0 && isOriginOnlySiteURL))
   );
 
   async function fetchSiteData() {
@@ -269,7 +282,7 @@
           action: "storeSiteData",
           data: {
             siteName: siteData.siteName,
-            siteURL: siteData.siteURL
+            siteURL: canEditAdvancedSettings ? siteData.siteURL : undefined
           }
         })
       });
@@ -512,6 +525,7 @@
     return {
       showInlineEvents:
         typeof parsed?.showInlineEvents === "boolean" ? parsed.showInlineEvents : defaults.showInlineEvents,
+      eventListPlacement: ResolveEventListPlacement(parsed),
       incidents: {
         ...defaults.incidents,
         ...parsed?.incidents,
@@ -601,7 +615,8 @@
           started: maintenanceNotificationSettings.event_types.started,
           ended: maintenanceNotificationSettings.event_types.ended
         },
-        reminder_buffer_hours: Math.max(1, Math.floor(bufferHours))
+        reminder_buffer_hours: Math.max(1, Math.floor(bufferHours)),
+        timezone: maintenanceNotificationSettings.timezone || "UTC"
       };
 
       const response = await fetch(clientResolver(resolve, "/manage/api"), {
@@ -667,8 +682,7 @@
             fileName: file.name,
             maxWidth: type === "favicon" ? 64 : type === "socialPreviewImage" ? 640 : 256,
             maxHeight: type === "favicon" ? 64 : type === "socialPreviewImage" ? 320 : 256,
-            forceDimensions: type === "socialPreviewImage",
-            prefix: `${type}_`
+            forceDimensions: type === "socialPreviewImage"
           }
         })
       });
@@ -726,8 +740,7 @@
             mimeType: file.type,
             fileName: file.name,
             maxWidth: 32,
-            maxHeight: 32,
-            prefix: "navicon_"
+            maxHeight: 32
           }
         })
       });
@@ -807,9 +820,17 @@
 
           <!-- Site URL -->
           <div class="space-y-2">
-            <Label for="siteURL">Site URL *</Label>
-            <Input id="siteURL" type="url" bind:value={siteData.siteURL} placeholder="https://status.example.com" />
-            {#if siteData.siteURL.trim().length > 0 && !isOriginOnlySiteURL}
+            <Label for="siteURL">Site URL{canEditAdvancedSettings ? " *" : ""}</Label>
+            <Input
+              id="siteURL"
+              type="url"
+              disabled={!canEditAdvancedSettings}
+              bind:value={siteData.siteURL}
+              placeholder="https://status.example.com"
+            />
+            {#if !canEditAdvancedSettings}
+              <p>Changing the site URL requires settings.write and advanced.write.</p>
+            {:else if siteData.siteURL.trim().length > 0 && !isOriginOnlySiteURL}
               <p class="text-destructive text-xs">
                 Invalid site URL. Please enter only protocol + domain (no path, query, or hash).
               </p>
@@ -1072,7 +1093,7 @@
     <Card.Root>
       <Card.Header>
         <Card.Title>Navigation Menu</Card.Title>
-        <Card.Description>Add custom navigation links to your status page header</Card.Description>
+        <Card.Description>Changing navigation links requires settings.write and advanced.write.</Card.Description>
       </Card.Header>
       <Card.Content class="space-y-4">
         {#each nav as item, index (index)}
@@ -1129,7 +1150,7 @@
         </Button>
       </Card.Content>
       <Card.Footer class="flex justify-end">
-        <Button onclick={saveNavigation} disabled={savingNav} class="cursor-pointer">
+        <Button onclick={saveNavigation} disabled={savingNav || !canEditAdvancedSettings} class="cursor-pointer">
           {#if savingNav}
             <Loader class="h-4 w-4 animate-spin" />
             Saving...
@@ -1287,10 +1308,47 @@
           <div class="space-y-0.5">
             <Label for="events-display-inline">Display Events Inline</Label>
             <p class="text-muted-foreground text-xs">
-              Turn on to show events inline on the status page. Off shows them in the notification list.
+              Turn on to show ongoing incidents and maintenances, and upcoming maintenances, above the monitors.
             </p>
           </div>
           <Switch id="events-display-inline" bind:checked={eventDisplaySettings.showInlineEvents} />
+        </div>
+
+        <div class="space-y-3 rounded-lg border p-4">
+          <div class="space-y-0.5">
+            <Label>Event List</Label>
+            <p class="text-muted-foreground text-xs">
+              Choose where the list of current and past events appears on status pages.
+            </p>
+          </div>
+          <RadioGroup.Root
+            aria-label="Event List"
+            value={eventDisplaySettings.eventListPlacement}
+            onValueChange={(v: string) => (eventDisplaySettings.eventListPlacement = v as EventListPlacement)}
+            class="flex flex-col gap-3"
+          >
+            <div class="flex items-center space-x-2">
+              <RadioGroup.Item value="button" id="event-list-button" />
+              <Label for="event-list-button" class="cursor-pointer font-normal">Top bar button</Label>
+            </div>
+            <div class="flex items-center space-x-2">
+              <RadioGroup.Item value="aside" id="event-list-aside" />
+              <Label for="event-list-aside" class="cursor-pointer font-normal">Side column</Label>
+            </div>
+            <div class="flex items-center space-x-2">
+              <RadioGroup.Item value="hidden" id="event-list-hidden" />
+              <Label for="event-list-hidden" class="cursor-pointer font-normal">Hidden</Label>
+            </div>
+          </RadioGroup.Root>
+          <p class="text-muted-foreground text-xs">
+            {#if eventDisplaySettings.eventListPlacement === "button"}
+              A button in the top bar opens the event list.
+            {:else if eventDisplaySettings.eventListPlacement === "aside"}
+              The event list shows in a column next to the monitors. Monitor pages show the top bar button.
+            {:else}
+              No event list shows. The events pages stay available.
+            {/if}
+          </p>
         </div>
 
         <!-- Incidents -->
@@ -1626,6 +1684,53 @@
             </p>
           </div>
         {/if}
+
+        <div class="space-y-2">
+          <Label for="maintenance-notification-timezone">Timezone</Label>
+          <Popover.Root bind:open={maintenanceTimezonePickerOpen}>
+            <Popover.Trigger>
+              {#snippet child({ props })}
+                <Button
+                  {...props}
+                  id="maintenance-notification-timezone"
+                  variant="outline"
+                  role="combobox"
+                  aria-expanded={maintenanceTimezonePickerOpen}
+                  class="w-full justify-between font-normal sm:w-[400px]"
+                >
+                  <span class="truncate">{maintenanceTimezone}</span>
+                  <ChevronsUpDownIcon class="text-muted-foreground size-4 shrink-0" />
+                </Button>
+              {/snippet}
+            </Popover.Trigger>
+            <Popover.Content class="w-[var(--bits-popover-trigger-width)] p-0" align="start">
+              <Command.Root>
+                <Command.Input placeholder="Search timezone..." />
+                <Command.List class="max-h-60">
+                  <Command.Empty>No timezone found.</Command.Empty>
+                  <Command.Group>
+                    {#each maintenanceTimezones as zone (zone)}
+                      <Command.Item
+                        value={zone}
+                        onSelect={() => {
+                          maintenanceNotificationSettings.timezone = zone;
+                          maintenanceTimezonePickerOpen = false;
+                        }}
+                      >
+                        <CheckIcon class="size-4 {maintenanceTimezone === zone ? 'opacity-100' : 'opacity-0'}" />
+                        {zone}
+                      </Command.Item>
+                    {/each}
+                  </Command.Group>
+                </Command.List>
+              </Command.Root>
+            </Popover.Content>
+          </Popover.Root>
+          <p class="text-muted-foreground text-xs">
+            Start and end times in maintenance emails are shown in this timezone, with its name and, except for UTC, its
+            UTC offset. Defaults to UTC.
+          </p>
+        </div>
       </Card.Content>
       <Card.Footer class="flex justify-end">
         <Button

@@ -8,11 +8,17 @@
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import type { PageNavItem } from "$lib/server/controllers/dashboardController.js";
   import { page } from "$app/state";
+  import { afterNavigate } from "$app/navigation";
 
   let currentPath = $derived(page.params.page_path);
 
   let pages = $state<PageNavItem[]>([]);
   let pagesLoading = $state(false);
+  let open = $state(false);
+  // The menu holds plain links, and another status page keeps this component
+  afterNavigate(() => {
+    open = false;
+  });
   const defaultHomePage = $derived(pages.find((p) => p.page_path == ""));
   const currentPage = $derived(pages.find((p) => p.page_path === currentPath) || defaultHomePage);
 
@@ -46,7 +52,7 @@
       <Spinner class="h-4 w-4" />
     </Button>
   {:else if pages.length > 0}
-    <DropdownMenu.Root>
+    <DropdownMenu.Root bind:open>
       <DropdownMenu.Trigger>
         {#snippet child({ props })}
           <Button

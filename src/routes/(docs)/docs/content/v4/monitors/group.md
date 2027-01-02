@@ -53,6 +53,8 @@ Group latency uses selected mode:
 - `MAX`: slowest member latency
 - `MIN`: fastest member latency
 
+A member without a value, such as a Prometheus member whose query failed, does not count. When no member has a value, the group has none. Latency alerts on a group compare this value.
+
 ## Execution delay {#execution-delay}
 
 `executionDelay` (in milliseconds) controls how long the group monitor waits before running its aggregation. This delay gives member monitors time to complete their own checks and update the cache before the group reads their statuses.
@@ -61,19 +63,27 @@ Group latency uses selected mode:
 - If member monitors take longer to finish (e.g. slow API checks), increase this value so the group always reads fresh results.
 - Only affects cron-driven execution. When a member's status is updated via the API, the cache is updated immediately and the group will read the new value on its next run.
 
+## Member display {#member-display}
+
+`memberDisplay` sets what the **Included Monitors** button does on status pages and on the monitor page. In the group monitor's settings, this field is **Member Display**.
+
+- `DRAWER`: opens the member list in a panel at the bottom of the screen. This is the default.
+- `INLINE`: slides the member list open below the group on the same page. In a grid layout, the list opens inside the group's cell. In the `compact-grid` layout, member rows hide their status bars, like the group row.
+
 ## Configuration fields {#configuration-fields}
 
-| Field                | Type                   | Default | Notes                                          |
-| :------------------- | :--------------------- | :------ | :--------------------------------------------- |
-| `monitors`           | `Array<{tag, weight}>` | `[]`    | Required, min 2                                |
-| `executionDelay`     | `number`               | `1000`  | ms to wait before aggregating; must be >= 1000 |
-| `latencyCalculation` | `AVG\|MAX\|MIN`        | `AVG`   |                                                |
+| Field                | Type                   | Default  | Notes                                          |
+| :------------------- | :--------------------- | :------- | :--------------------------------------------- |
+| `monitors`           | `Array<{tag, weight}>` | `[]`     | Required, min 2                                |
+| `executionDelay`     | `number`               | `1000`   | ms to wait before aggregating; must be >= 1000 |
+| `latencyCalculation` | `AVG\|MAX\|MIN`        | `AVG`    |                                                |
+| `memberDisplay`      | `DRAWER\|INLINE`       | `DRAWER` | How the member list opens on public pages      |
 
 ## Example {#example}
 
 ```json
 {
-    "type": "GROUP",
+    "monitor_type": "GROUP",
     "type_data": {
         "monitors": [
             { "tag": "api", "weight": 0.6 },

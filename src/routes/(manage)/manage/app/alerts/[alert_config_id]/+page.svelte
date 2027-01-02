@@ -37,11 +37,13 @@
   let { data } = $props();
   const alertConfigId = $derived(data.alert_config_id);
   const isNew = $derived(alertConfigId === "new");
+  const canReadTriggers = $derived(data.userPermissions.includes("triggers.read"));
 
   // State
   let loading = $state(true);
   let saving = $state(false);
-  let triggers = $state<TriggerRecord[]>([]);
+  // Without triggers.read, these are the linked triggers, with id and name only
+  let triggers = $state<(Pick<TriggerRecord, "id" | "name"> & Partial<TriggerRecord>)[]>([]);
   let monitors = $state<{ tag: string; name: string }[]>([]);
   let deleteDialogOpen = $state(false);
   let monitorPopoverOpen = $state(false);
@@ -127,6 +129,8 @@
 
   // API calls
   async function loadTriggers() {
+    if (!canReadTriggers) return;
+
     try {
       const response = await fetch(clientResolver(resolve, "/manage/api"), {
         method: "POST",
@@ -191,6 +195,7 @@
           severity: config.severity,
           trigger_ids: config.triggers.map((t) => t.id)
         };
+        if (!canReadTriggers) triggers = config.triggers;
       }
     } catch (error) {
       console.error("Failed to load alert config", error);
@@ -325,11 +330,10 @@
                   <Command.Empty>No monitors found.</Command.Empty>
                   <Command.Group>
                     {#each monitors as monitor (monitor.tag)}
-                      <Command.Item
-                        value={monitor.name}
-                        onSelect={() => toggleMonitor(monitor.tag)}
-                      >
-                        <CheckIcon class="size-4 {form.monitor_tags.includes(monitor.tag) ? 'opacity-100' : 'opacity-0'}" />
+                      <Command.Item value={monitor.name} onSelect={() => toggleMonitor(monitor.tag)}>
+                        <CheckIcon
+                          class="size-4 {form.monitor_tags.includes(monitor.tag) ? 'opacity-100' : 'opacity-0'}"
+                        />
                         {monitor.name}
                       </Command.Item>
                     {/each}
@@ -343,11 +347,7 @@
               {#each form.monitor_tags as tag (tag)}
                 <Badge variant="secondary" class="gap-1 pr-1">
                   {monitors.find((m) => m.tag === tag)?.name || tag}
-                  <button
-                    type="button"
-                    class="hover:bg-muted rounded-sm p-0.5"
-                    onclick={() => toggleMonitor(tag)}
-                  >
+                  <button type="button" class="hover:bg-muted rounded-sm p-0.5" onclick={() => toggleMonitor(tag)}>
                     <XIcon class="size-3" />
                   </button>
                 </Badge>
@@ -406,13 +406,21 @@
           <div class="flex flex-col gap-2">
             <Label for="failure-threshold">Failure Threshold</Label>
             <Input id="failure-threshold" type="number" min="1" bind:value={form.failure_threshold} />
-            <p class="text-muted-foreground text-xs">Consecutive failures before alert</p>
+            <p class="text-muted-foreground text-xs">
+              {form.alert_for === GC.UPTIME
+                ? "Number of latest checks whose uptime triggers the alert"
+                : "Consecutive failures before alert"}
+            </p>
           </div>
 
           <div class="flex flex-col gap-2">
             <Label for="success-threshold">Success Threshold</Label>
             <Input id="success-threshold" type="number" min="1" bind:value={form.success_threshold} />
-            <p class="text-muted-foreground text-xs">Consecutive successes to resolve</p>
+            <p class="text-muted-foreground text-xs">
+              {form.alert_for === GC.UPTIME
+                ? "Number of latest checks whose uptime must also be back to resolve"
+                : "Consecutive successes to resolve"}
+            </p>
           </div>
         </div>
 
@@ -506,11 +514,15 @@
                       <p class="text-muted-foreground text-xs">{trigger.trigger_desc}</p>
                     {/if}
                   </div>
-                  <Badge variant="outline" class="text-xs capitalize">{trigger.trigger_type}</Badge>
+                  {#if trigger.trigger_type}
+                    <Badge variant="outline" class="text-xs capitalize">{trigger.trigger_type}</Badge>
+                  {/if}
                 </label>
               {/each}
             </div>
           </div>
+        {:else if !canReadTriggers}
+          <p class="text-muted-foreground text-sm">You do not have permission to view notification triggers.</p>
         {:else}
           <p class="text-muted-foreground text-sm">
             No notification triggers available. <a

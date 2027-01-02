@@ -9,8 +9,8 @@ import type {
 } from "$lib/types/api";
 import GC from "$lib/global-constants";
 import { GetMinuteStartTimestampUTC } from "$lib/server/tool";
-import { SetLastMonitoringValue } from "$lib/server/cache/setGet";
-import alertingQueue from "$lib/server/queues/alertingQueue";
+import { UpdateMonitoringData } from "$lib/server/controllers/monitorsController";
+import { readRequestBody } from "$lib/server/requestBody";
 
 export const GET: RequestHandler = async ({ params, locals }) => {
   // Monitor is validated by middleware and available in locals
@@ -56,7 +56,8 @@ export const GET: RequestHandler = async ({ params, locals }) => {
       monitor_tag: data.monitor_tag,
       timestamp: data.timestamp,
       status: data.status,
-      latency: data.latency,
+      // The response has a number: a check without a reading is 0 here.
+      latency: data.latency ?? 0,
       type: data.type,
     },
   };
@@ -80,7 +81,8 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
     return json(errorResponse, { status: 400 });
   }
 
-  const timestamp = GetMinuteStartTimestampUTC(parseInt(timestampParam, 10));
+  // Digits only: parseInt would read "2026-12-25T10:00:00Z" as 2026, and a write there carries over every later row.
+  const timestamp = /^\d+$/.test(timestampParam) ? GetMinuteStartTimestampUTC(parseInt(timestampParam, 10)) : NaN;
   if (isNaN(timestamp)) {
     const errorResponse: BadRequestResponse = {
       error: {
@@ -91,84 +93,37 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
     return json(errorResponse, { status: 400 });
   }
 
-  let body: UpdateMonitoringDataPointRequest;
+  const body = await readRequestBody<UpdateMonitoringDataPointRequest>(
+    request,
+    "PATCH /api/v4/monitors/{monitor_tag}/data/{timestamp}",
+  );
+  if (body instanceof Response) return body;
 
-  try {
-    body = await request.json();
-  } catch {
+  if (body.latency !== undefined && body.latency < 0) {
     const errorResponse: BadRequestResponse = {
       error: {
         code: "BAD_REQUEST",
-        message: "Invalid JSON body",
+        message: "latency must be a non-negative number",
       },
     };
     return json(errorResponse, { status: 400 });
   }
 
-  // Get existing data if it exists
-  const existingData = await db.getMonitoringDataAt(monitorTag, timestamp);
+  // The values for a field that is not in the body are only for a minute without a row.
+  const status = body.status !== undefined ? body.status : monitor.default_status || GC.UP;
+  const latency = body.latency !== undefined ? body.latency : 0;
 
-  // Determine values - use provided values or fall back to existing/defaults
-  let status: string;
-  let latency: number;
-
-  if (body.status !== undefined) {
-    if (![GC.UP, GC.DOWN, GC.DEGRADED].includes(body.status)) {
-      const errorResponse: BadRequestResponse = {
-        error: {
-          code: "BAD_REQUEST",
-          message: "status must be one of: UP, DOWN, DEGRADED",
-        },
-      };
-      return json(errorResponse, { status: 400 });
-    }
-    status = body.status;
-  } else if (existingData?.status) {
-    status = existingData.status;
-  } else {
-    status = monitor.default_status || GC.UP;
-  }
-
-  if (body.latency !== undefined) {
-    if (typeof body.latency !== "number" || body.latency < 0) {
-      const errorResponse: BadRequestResponse = {
-        error: {
-          code: "BAD_REQUEST",
-          message: "latency must be a non-negative number",
-        },
-      };
-      return json(errorResponse, { status: 400 });
-    }
-    latency = body.latency;
-  } else if (existingData?.latency !== null && existingData?.latency !== undefined) {
-    latency = existingData.latency;
-  } else {
-    latency = 0;
-  }
-
-  // Insert or update the data point
-  await db.insertMonitoringData({
-    monitor_tag: monitorTag,
-    timestamp: timestamp,
-    status: status,
-    latency: latency,
-    type: GC.MANUAL,
-  });
-
-  // Update the cache so group monitors (and other cache consumers) see the latest status
-  const latestData = await db.getLatestMonitoringData(monitorTag);
-  if (latestData) {
-    await SetLastMonitoringValue(monitorTag, latestData);
-  }
-
-  // MANUAL samples are alert-visible (docs/adr/0005), so re-evaluate alerts for this
-  // sample — for NONE monitors nothing else would ever trigger evaluation.
-  // Best-effort: the row is already committed; a queue outage must not fail the request.
-  try {
-    await alertingQueue.push(monitorTag, timestamp, status);
-  } catch (err) {
-    console.error(`Failed to enqueue alert evaluation for ${monitorTag} after MANUAL data write:`, err);
-  }
+  await UpdateMonitoringData(
+    {
+      monitor_tag: monitorTag,
+      start: timestamp,
+      end: timestamp,
+      newStatus: status,
+      type: GC.MANUAL,
+      latency: latency,
+    },
+    (["status", "latency"] as const).filter((field) => body[field] !== undefined),
+  );
 
   // Fetch the updated data
   const updatedData = await db.getMonitoringDataAt(monitorTag, timestamp);
@@ -178,7 +133,7 @@ export const PATCH: RequestHandler = async ({ params, locals, request }) => {
       monitor_tag: monitorTag,
       timestamp: timestamp,
       status: updatedData?.status ?? status,
-      latency: updatedData?.latency ?? latency,
+      latency: updatedData ? (updatedData.latency ?? 0) : latency,
       type: updatedData?.type ?? GC.MANUAL,
     },
   };

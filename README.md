@@ -13,7 +13,7 @@
 <p align="center">
   <a href="https://hub.docker.com/r/rajnandan1/kener"><img src="https://img.shields.io/docker/pulls/rajnandan1/kener" alt="Docker Kener" /></a>
   <a href="https://hub.docker.com/r/rajnandan1/kener/tags?page=1&ordering=last_updated&name=latest"><img alt="Docker Image Size" src="https://img.shields.io/docker/image-size/rajnandan1/kener/latest?logo=docker&logoColor=white&label=debian" /></a>
-  <a href="https://hub.docker.com/r/rajnandan1/kener/tags?page=1&ordering=last_updated&name=alpine"><img alt="Docker Image Size" src="https://img.shields.io/docker/image-size/rajnandan1/kener/alpine?logo=docker&logoColor=white&label=alpine" /></a>
+  <a href="https://hub.docker.com/r/rajnandan1/kener/tags?page=1&ordering=last_updated&name=latest-alpine"><img alt="Docker Image Size" src="https://img.shields.io/docker/image-size/rajnandan1/kener/latest-alpine?logo=docker&logoColor=white&label=alpine" /></a> <a href="https://github.com/rajnandan1/kener/pkgs/container/kener"><img alt="GHCR Pulls" src="https://img.shields.io/badge/dynamic/json?url=https://ghcr-badge.elias.eu.org/api/rajnandan1/kener&query=downloadCount&label=ghcr%20pulls&logo=github" /></a>
 </p>
 
 <p align="center">
@@ -26,7 +26,11 @@
 <p align="center">
 	<a href="https://www.producthunt.com/posts/kener-2" target="_blank">
 		<img src="https://api.producthunt.com/widgets/embed-image/v1/featured.svg?post_id=kener-2&theme=light" alt="Kener on Product Hunt">
+	</a>  
+    <a href="https://ditchly.co/software/kener" target="_blank">
+		<img src="https://ditchly.co/badges/featured-on-ditchly.svg" alt="Featured on Ditchly">
 	</a>
+   
 </p>
 
 <p align="center">
@@ -50,9 +54,11 @@
 <p align="center">
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/spSvic?referralCode=1Pn7vs&utm_medium=integration&utm_source=template&utm_campaign=generic)
-[![Deploy on Zeabur](https://zeabur.com/button.svg)](https://zeabur.com/templates/1YRTMI?referralCode=rajnandan1)
 [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https%3A%2F%2Fgithub.com%2Frajnandan1%2Fkener)
 [![Deploy on RepoCloud](https://d16t0pc4846x52.cloudfront.net/deploylobe.svg)](https://repocloud.io/details/Kener/)
+[![Deploy on ZopDay](https://zop.dev/deploytozopday-inkhard.svg)](https://zop.dev/zopday/app/deploy?image=rajnandan1/kener:latest&port=3000)
+[![Deploy on Elestio](https://elest.io/images/logos/deploy-to-elestio-btn.svg)](https://dash.elest.io/deploy?soft=Kener&id=473)
+[![Deploy on InstaPods](https://instapods.com/deploy-button.svg)](https://app.instapods.com/dashboard/pods/create?app=kener&ref=kener)
 
 </p>
 
@@ -92,7 +98,7 @@ Open `http://localhost:3000`.
 > [!IMPORTANT]
 > Set a strong `KENER_SECRET_KEY` and set `ORIGIN` to your public URL before starting for the first time.
 
-Use `docker-compose.dev.yml` when you want to build from local source instead of pulling the published image:
+For local Docker builds, [restrict the development Redis port](https://kener.ing/docs/v4/getting-started/quick-start#docker-build-from-local-source-optional) before starting the stack.
 
 ```bash
 docker compose -f docker-compose.dev.yml up -d --build
@@ -155,25 +161,22 @@ Requirements:
 - Node.js `>= 24.14`
 - Redis
 
+Follow the [database driver prerequisites](https://kener.ing/docs/v4/setup/deployment#database-driver-prerequisites) and build in a clean checkout without runtime secrets. The commands below serve Kener at the domain root. For a subpath such as `/status`, use the [subpath build command and runtime settings](https://kener.ing/docs/v4/setup/deployment#build-and-start-kener).
+
 ```bash
 git clone https://github.com/rajnandan1/kener.git
 cd kener
-npm install
-
-# Start Redis (example)
-docker run -d --name kener-redis -p 6379:6379 redis:7-alpine
-
+npm ci
 npm run build
-npm run start
 ```
 
-Create a `.env` with at least:
+- **New installation** — Run `npm run init:env` to create `.env` with a unique random `KENER_SECRET_KEY`. It leaves existing files intact.
+- **Upgrade** — Reuse your existing configuration, [replace any example key](https://kener.ing/docs/v4/setup/environment-variables#kener-secret-key) and [preserve your SQLite database](https://kener.ing/docs/v4/setup/deployment#sqlite-upgrades) before starting in the new checkout.
 
-```dotenv
-KENER_SECRET_KEY=replace_with_a_random_string
-ORIGIN=http://localhost:3000
-REDIS_URL=redis://localhost:6379
-PORT=3000
+Check `ORIGIN` and `REDIS_URL` in `.env`. The defaults are `http://localhost:3000` and `redis://localhost:6379`. For PostgreSQL or MySQL, add your [database URL](https://kener.ing/docs/v4/setup/database-setup#quick-configuration) now.
+
+```bash
+npm run start
 ```
 
 For the full quick start (including local Docker builds and dev mode), see the docs:
@@ -201,7 +204,7 @@ Kener combines public status page essentials with advanced admin workflows.
 
 ### 🛠️ &nbsp;Operations, Collaboration, and Automation
 
-- Invite teams with role-based collaboration across workflows
+- Use [roles and permissions](https://kener.ing/docs/v4/user-management#advanced-settings) to control who can change the site URL, footer HTML, and sign-in emails
 - Manage multiple status pages from one Kener instance
 - Use trigger-based workflows and template-driven messaging
 - Manage API keys for secure integrations and automations

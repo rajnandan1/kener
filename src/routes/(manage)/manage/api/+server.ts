@@ -1,10 +1,10 @@
 import { json } from "@sveltejs/kit";
+import { siteDataKeys } from "$lib/server/controllers/siteDataKeys.js";
 import Service, { type MonitorWithType } from "$lib/server/services/service.js";
 import { format } from "date-fns";
-import sharp from "sharp";
-import { nanoid } from "nanoid";
 import db from "$lib/server/db/db";
 import GC, { isMonitoringStatus } from "$lib/global-constants.js";
+import { ResolveMonitorValueDisplay } from "$lib/clientTools";
 import type { MonitoringStatus } from "$lib/types/status.js";
 import {
   CreateUpdateMonitor,
@@ -36,6 +36,9 @@ import {
   GetLoggedInSession,
   UpdateUserData,
   UpdatePassword,
+  CookieConfig,
+  GenerateSessionToken,
+  VerifyToken,
   SendInvitationEmail,
   SendVerificationEmail,
   ResendInvitationEmail,
@@ -50,10 +53,18 @@ import {
   DeleteMonitorCompletelyUsingTag,
   CloneMonitor,
   GetSiteDataByKey,
+  MaskSiteDataSecret,
+  MaskMonitorRecordSecrets,
+  MaskTriggerSecrets,
+  AlertConfigForCaller,
+  RequireTriggerLinkPermission,
   GetMonitoringDataPaginated,
 } from "$lib/server/controllers/controller.js";
 
 import { ListDockerContainers } from "$lib/server/controllers/dockerController.js";
+import { RestoreMonitorSecrets, ValidateTypeData } from "$lib/server/controllers/monitorsController.js";
+import { StoredSecretError } from "$lib/server/storedSecrets.js";
+import { SqlDbTypeError } from "$lib/server/db/repositories/monitors.js";
 import { GetNowTimestampUTC } from "$lib/server/tool.js";
 import {
   CreatePage,
@@ -78,6 +89,10 @@ import {
   UpdateMaintenanceEvent,
   UpdateMaintenanceEventStatus,
   DeleteMaintenanceEvent,
+  GetMaintenanceUpdates,
+  AddMaintenanceUpdate,
+  UpdateMaintenanceUpdate,
+  DeleteMaintenanceUpdate,
   AddMonitorToMaintenance,
   RemoveMonitorFromMaintenance,
   GetMaintenanceMonitors,
@@ -126,7 +141,11 @@ import {
   UpdateRole,
   DeleteRole,
   GetUserPermissions,
+  RequireAdvancedPermission,
+  RequireEveryPermission,
+  type Caller,
   RequirePermission,
+  PermissionDeniedError,
 } from "$lib/server/controllers/userController.js";
 import type { SiteDataForNotification } from "$lib/server/notification/types";
 import { alertToVariables, siteDataToVariables } from "$lib/server/notification/notification_utils";
@@ -135,11 +154,10 @@ import sendWebhook from "$lib/server/notification/webhook_notification.js";
 import sendEmail from "$lib/server/notification/email_notification.js";
 import sendDiscord from "$lib/server/notification/discord_notification.js";
 import sendSlack from "$lib/server/notification/slack_notification.js";
-import heicConvert from "heic-convert";
 import serverResolver from "$lib/server/resolver.js";
-import { ACTION_PERMISSION_MAP } from "$lib/allPerms.js";
-import { TestOidcConnection, ClearOidcConfigCache } from "$lib/server/controllers/oidcController.js";
-import { MaskString } from "$lib/server/tool.js";
+import { ACTION_PERMISSION_MAP, IsSubscriptionTemplate } from "$lib/allPerms.js";
+import { TestOidcConnection } from "$lib/server/controllers/oidcController.js";
+import { uploadImage } from "$lib/server/controllers/imageController.js";
 
 export async function POST({ request, cookies }) {
   const payload = await request.json();
@@ -154,6 +172,7 @@ export async function POST({ request, cookies }) {
 
   // Fetch user permissions once for the entire request
   const userPermissions = await GetUserPermissions(userDB.id);
+  const caller = { id: userDB.id, permissions: userPermissions };
 
   // Check permission for the action
   const requiredPermission = ACTION_PERMISSION_MAP[action];
@@ -173,18 +192,26 @@ export async function POST({ request, cookies }) {
       data.userID = userDB.id;
       resp = await UpdateUserData(data);
     } else if (action == "getAllSiteData") {
-      resp = await GetAllSiteData();
+      resp = Object.fromEntries(
+        Object.entries(await GetAllSiteData()).map(([key, value]) => [key, MaskSiteDataSecret(key, value)]),
+      );
     } else if (action == "manualUpdate") {
-      await ManualUpdateUserData(data.id, data);
+      await ManualUpdateUserData(caller, data.id, data);
       resp = await GetUserByIDDashboard(data.id);
     } else if (action == "updatePassword") {
       data.userID = userDB.id;
-      resp = await UpdatePassword(data);
+      const passwordHash = await UpdatePassword(data);
+      // The change ends every session of this user, so this browser gets a new one. It keeps the version of the session
+      // that made the request, so a "Log out everywhere" after the session check ends the new one too.
+      const { name, ...options } = CookieConfig();
+      const sessionVersion = (await VerifyToken(cookies.get(name)!))?.sessionVersion ?? 0;
+      cookies.set(name, await GenerateSessionToken(userDB, passwordHash, sessionVersion), options);
+      resp = { success: true };
     } else if (action == "createNewUser") {
-      await SendInvitationEmail(data.email, data.role_ids, data.name);
+      await SendInvitationEmail(caller, data.email, data.role_ids, data.name);
       resp = await GetUserByEmail(data.email);
     } else if (action == "resendInvitation") {
-      await ResendInvitationEmail(data.email);
+      await ResendInvitationEmail(caller, data.email);
       resp = { success: true };
     } else if (action == "sendVerificationEmail") {
       const toId = parseInt(String(data.toId));
@@ -212,14 +239,15 @@ export async function POST({ request, cookies }) {
       const total = totalResult ? Number(totalResult.count) : 0;
       resp = { users, total };
     } else if (action === "storeSiteData") {
-      resp = await storeSiteData(data);
+      resp = await storeSiteData(caller, action, data);
     } else if (action == "storeMonitorData") {
       resp = await CreateUpdateMonitor(data);
     } else if (action == "updateMonitoringData") {
       data.type = GC.MANUAL;
       resp = await UpdateMonitoringData(data);
     } else if (action == "getMonitors") {
-      resp = await GetMonitors(data);
+      const keepHeartbeatSecret = userPermissions.has("monitors.write");
+      resp = (await GetMonitors(data)).map((monitor) => MaskMonitorRecordSecrets(monitor, keepHeartbeatSecret));
     } else if (action == "deleteMonitor") {
       resp = await DeleteMonitorCompletelyUsingTag(data.tag);
     } else if (action == "deleteMonitorData") {
@@ -241,7 +269,7 @@ export async function POST({ request, cookies }) {
     } else if (action == "createUpdateTrigger") {
       resp = await CreateUpdateTrigger(data);
     } else if (action == "getTriggers") {
-      resp = await GetAllTriggers(data);
+      resp = (await GetAllTriggers(data)).map(MaskTriggerSecrets);
     } else if (action == "updateMonitorTriggers") {
       resp = await UpdateTriggerData(data);
     } else if (action == "deleteTrigger") {
@@ -276,8 +304,10 @@ export async function POST({ request, cookies }) {
     } else if (action == "getAPIKeys") {
       resp = await GetAllAPIKeys();
     } else if (action == "createNewApiKey") {
+      RequireEveryPermission(caller, action, data.name);
       resp = await CreateNewAPIKey(data);
     } else if (action == "updateApiKeyStatus") {
+      if (data.status !== "INACTIVE") RequireEveryPermission(caller, action, data.id);
       resp = await UpdateApiKeyStatus(data);
     } else if (action == "deleteApiKey") {
       const deleted = await DeleteApiKey(data);
@@ -355,6 +385,7 @@ export async function POST({ request, cookies }) {
           { ...templateAlertVars, ...templateSiteVars },
           triggerMetaParsed.url,
           JSON.stringify(triggerMetaParsed.headers),
+          triggerMetaParsed.webhook_response_contains,
         );
       } else if (trigger.trigger_type === "email") {
         const toAddresses = triggerMetaParsed.to
@@ -385,22 +416,73 @@ export async function POST({ request, cookies }) {
         throw new Error("Unsupported trigger type for testing");
       }
     } else if (action == "testMonitor") {
-      let monitorID = data.monitor_id;
-      let monitors = await GetMonitorsParsed({ id: monitorID });
-      let monitor = monitors[0];
-      if (monitor.monitor_type === "NONE") {
-        throw new Error("Tests can't be run on monitor type NONE");
+      let monitorReducedType: MonitorWithType;
+      let settingsJson: Parameters<typeof ResolveMonitorValueDisplay>[0];
+      if (data.monitor_id) {
+        let monitors = await GetMonitorsParsed({ id: data.monitor_id });
+        let monitor = monitors[0];
+        if (!monitor) {
+          throw new Error("Monitor not found");
+        }
+        if (monitor.monitor_type === "NONE") {
+          throw new Error("Tests can't be run on monitor type NONE");
+        }
+        monitorReducedType = {
+          tag: monitor.tag,
+          monitor_type: monitor.monitor_type,
+          type_data: monitor.type_data,
+          cron: monitor.cron ? monitor.cron : undefined,
+        };
+        // The test runs the saved configuration, so its value display comes from there, not from the form
+        settingsJson = monitor.monitor_settings_json;
+      } else {
+        if (!data.monitor_type || data.monitor_type === "NONE") {
+          throw new Error("Tests can't be run on monitor type NONE");
+        }
+        if (data.monitor_type === "HEARTBEAT") {
+          return json({ error: "Save the heartbeat monitor before testing it" }, { status: 400 });
+        }
+        if (data.type_data === null) {
+          return json({ error: "type_data must be a JSON object" }, { status: 400 });
+        }
+        let parsedTypeData: unknown = data.type_data ?? {};
+        if (typeof parsedTypeData === "string") {
+          try {
+            parsedTypeData = JSON.parse(parsedTypeData);
+          } catch {
+            return json({ error: "Invalid type_data JSON" }, { status: 400 });
+          }
+        }
+        if (!parsedTypeData || typeof parsedTypeData !== "object" || Array.isArray(parsedTypeData)) {
+          return json({ error: "type_data must be a JSON object" }, { status: 400 });
+        }
+        // The test runs what a save of this new monitor would store: no stored secret fills a mask, and a proxy that
+        // a save refuses is refused here
+        const typeData = RestoreMonitorSecrets(
+          { monitor_type: data.monitor_type, type_data: parsedTypeData as Record<string, unknown> },
+          undefined,
+        );
+        try {
+          ValidateTypeData({ type_data: JSON.stringify(typeData) });
+        } catch (err) {
+          return json({ error: err instanceof Error ? err.message : "Invalid proxy URL" }, { status: 400 });
+        }
+        monitorReducedType = {
+          // Not the client's tag, so a check cannot read the state of a saved monitor. The tag rule refuses this value.
+          tag: "(unsaved)",
+          monitor_type: data.monitor_type,
+          type_data: typeData,
+          cron: data.cron ? data.cron : undefined,
+        };
+        settingsJson = data.monitor_settings_json;
       }
-      const monitorReducedType: MonitorWithType = {
-        tag: monitor.tag,
-        monitor_type: monitor.monitor_type,
-        type_data: monitor.type_data,
-        cron: monitor.cron ? monitor.cron : undefined,
-      };
       const serviceClient = new Service(monitorReducedType);
-      resp = await serviceClient.execute();
+      const display = ResolveMonitorValueDisplay(settingsJson);
+      // A type with no check returns null, which must stay null
+      const result = await serviceClient.execute();
+      resp = result && { ...result, display };
     } else if (action == "uploadImage") {
-      resp = await uploadImage(data);
+      resp = await uploadImage({ maxWidth: 256, maxHeight: 256, ...data });
     } else if (action == "deleteImage") {
       resp = await db.deleteImage(data.id);
     } else if (action == "getPages") {
@@ -466,6 +548,16 @@ export async function POST({ request, cookies }) {
     } else if (action == "deleteMaintenanceEvent") {
       await DeleteMaintenanceEvent(data.id);
       resp = { success: true };
+    } else if (action == "getMaintenanceUpdates") {
+      resp = await GetMaintenanceUpdates(data.maintenance_id);
+    } else if (action == "addMaintenanceUpdate") {
+      resp = await AddMaintenanceUpdate(data.event_id, data.message);
+    } else if (action == "updateMaintenanceUpdate") {
+      await UpdateMaintenanceUpdate(data.event_id, data.id, data.message);
+      resp = { success: true };
+    } else if (action == "deleteMaintenanceUpdate") {
+      await DeleteMaintenanceUpdate(data.event_id, data.id);
+      resp = { success: true };
     } else if (action == "addMonitorToMaintenance") {
       await AddMonitorToMaintenance(data.maintenance_id, data.monitor_tag);
       resp = { success: true };
@@ -480,16 +572,21 @@ export async function POST({ request, cookies }) {
     }
     // ============ Monitor Alert Config Actions ============
     else if (action == "createMonitorAlertConfig") {
-      resp = await CreateMonitorAlertConfig(data);
+      await RequireTriggerLinkPermission(userPermissions, data.trigger_ids);
+      resp = AlertConfigForCaller(await CreateMonitorAlertConfig(data), userPermissions);
     } else if (action == "updateMonitorAlertConfig") {
-      resp = await UpdateMonitorAlertConfig(data);
+      await RequireTriggerLinkPermission(userPermissions, data.trigger_ids, data.id);
+      resp = AlertConfigForCaller(await UpdateMonitorAlertConfig(data), userPermissions);
     } else if (action == "getMonitorAlertConfig" || action == "getMonitorAlertConfigById") {
-      resp = await GetMonitorAlertConfigById(data.id);
-      if (!resp) {
+      const config = await GetMonitorAlertConfigById(data.id);
+      if (!config) {
         throw new Error("Monitor alert config not found");
       }
+      resp = AlertConfigForCaller(config, userPermissions);
     } else if (action == "getMonitorAlertConfigsByMonitorTag") {
-      resp = await GetMonitorAlertConfigsByMonitorTag(data.monitor_tag);
+      resp = (await GetMonitorAlertConfigsByMonitorTag(data.monitor_tag)).map((config) =>
+        AlertConfigForCaller(config, userPermissions),
+      );
     } else if (action == "deleteMonitorAlertConfig") {
       await DeleteMonitorAlertConfig(data.id);
       resp = { success: true };
@@ -503,14 +600,29 @@ export async function POST({ request, cookies }) {
       if (data.monitor_tag) filter.monitor_tag = data.monitor_tag;
       if (data.is_active) filter.is_active = data.is_active as "YES" | "NO";
       if (data.alert_for) filter.alert_for = data.alert_for as "STATUS" | "LATENCY" | "UPTIME";
-      resp = await GetMonitorAlertConfigsPaginated(page, limit, Object.keys(filter).length > 0 ? filter : undefined);
+      const result = await GetMonitorAlertConfigsPaginated(
+        page,
+        limit,
+        Object.keys(filter).length > 0 ? filter : undefined,
+      );
+      resp = { ...result, configs: result.configs.map((config) => AlertConfigForCaller(config, userPermissions)) };
     } else if (action == "deleteMonitorAlertV2") {
-      const deleteIncident = data.deleteIncident === true;
-      // If deleteIncident is true, delete the incident first
-      if (deleteIncident && data.incident_id) {
-        await db.deleteIncident(data.incident_id);
+      let alertId = data.id;
+      if (data.deleteIncident === true) {
+        if (!userPermissions.has("incidents.write")) {
+          return json({ error: "You do not have permission to perform this action" }, { status: 403 });
+        }
+        // The incident is the one linked to this alert, never one from the request
+        const alert = await db.getMonitorAlertV2ById(data.id);
+        // MySQL also finds alert 41 for the id "41abc", so delete exactly the alert whose incident goes
+        alertId = alert?.id ?? data.id;
+        const incidentId = alert?.incident_id;
+        // An incident that is already gone does not stop the delete of the alert
+        if (incidentId && (await db.getIncidentById(incidentId))) {
+          await DeleteIncident(incidentId);
+        }
       }
-      resp = await DeleteMonitorAlertV2(data.id);
+      resp = await DeleteMonitorAlertV2(alertId);
     } else if (action == "updateMonitorAlertV2Status") {
       resp = await UpdateMonitorAlertV2Status(data.id, data.status);
     }
@@ -589,6 +701,8 @@ export async function POST({ request, cookies }) {
       if (!templateId) {
         throw new Error("Template ID is required");
       }
+      if (typeof templateId !== "string") return json({ error: "Invalid template ID" }, { status: 400 });
+      if (!IsSubscriptionTemplate(templateId)) RequireAdvancedPermission(caller, action, templateId);
       resp = await UpdateGeneralEmailTemplate(templateId, {
         template_subject,
         template_html_body,
@@ -653,8 +767,9 @@ export async function POST({ request, cookies }) {
       if (!!!siteData) {
         throw new Error("Site data not found for the given key");
       }
-      resp = siteData;
+      resp = MaskSiteDataSecret(key, siteData);
     } else if (action == "updateSubscriptionsConfig") {
+      requireSiteAccess(caller, action, "subscriptionsSettings");
       resp = await InsertKeyValue("subscriptionsSettings", JSON.stringify(data));
     } else if (action == "getRoles") {
       resp = await GetAllRoles();
@@ -663,26 +778,27 @@ export async function POST({ request, cookies }) {
     } else if (action == "getRolePermissions") {
       resp = await GetRolePermissions(data.roleId);
     } else if (action == "updateRolePermissions") {
-      resp = await UpdateRolePermissions(data.roleId, data.permissionIds);
+      resp = await UpdateRolePermissions(caller, data.roleId, data.permissionIds);
     } else if (action == "getRoleUsers") {
       resp = await GetRoleUsers(data.roleId);
     } else if (action == "addUserToRole") {
-      resp = await AddUserToRole(data.roleId, data.userId);
+      resp = await AddUserToRole(caller, data.roleId, data.userId);
     } else if (action == "removeUserFromRole") {
-      resp = await RemoveUserFromRole(data.roleId, data.userId);
+      resp = await RemoveUserFromRole(caller, data.roleId, data.userId);
     } else if (action == "createRole") {
       resp = await CreateRole({ role_id: data.role_id, name: data.name });
     } else if (action == "updateRole") {
-      resp = await UpdateRole(data.roleId, { name: data.name, status: data.status });
+      resp = await UpdateRole(caller, data.roleId, { name: data.name, status: data.status });
     } else if (action == "deleteRole") {
-      resp = await DeleteRole(data.roleId, data.options);
+      resp = await DeleteRole(caller, data.roleId, data.options);
     } else if (action == "listDockerContainers") {
-      resp = await ListDockerContainers(data);
+      resp = await ListDockerContainers(data.type_data, data.monitor_id);
     }
     // ============ OIDC Group-Role Mappings ============
     else if (action == "getOidcGroupRoleMappings") {
       resp = await db.getAllOidcGroupRoleMappings();
     } else if (action == "upsertOidcGroupRoleMapping") {
+      RequireEveryPermission(caller, action, data.role_id);
       if (!data.oidc_group || typeof data.oidc_group !== "string" || !data.oidc_group.trim()) {
         throw new Error("OIDC group name is required");
       }
@@ -699,6 +815,7 @@ export async function POST({ request, cookies }) {
       });
       resp = { success: true };
     } else if (action == "deleteOidcGroupRoleMapping") {
+      RequireEveryPermission(caller, action, data.id);
       const mappingId = Number(data.id);
       if (!Number.isInteger(mappingId) || mappingId <= 0) {
         throw new Error("Mapping ID is required");
@@ -706,226 +823,35 @@ export async function POST({ request, cookies }) {
       await db.deleteOidcGroupRoleMapping(mappingId);
       resp = { success: true };
     } else if (action == "testOidcConnection") {
+      // The test sends the settings to the sign-in server, so it asks for what saving them asks for.
+      requireSiteAccess(caller, action, "oidcSettings");
       resp = await TestOidcConnection(data.settings);
     } else if (action == "getOidcSettingsMasked") {
-      const raw = await GetSiteDataByKey("oidcSettings");
-      if (raw && typeof raw === "object") {
-        const settings = { ...(raw as Record<string, unknown>) };
-        if (settings.client_secret && typeof settings.client_secret === "string") {
-          settings.client_secret = MaskString(settings.client_secret);
-        }
-        resp = settings;
-      } else {
-        resp = raw;
-      }
+      resp = MaskSiteDataSecret("oidcSettings", await GetSiteDataByKey("oidcSettings"));
     }
   } catch (error: unknown) {
+    if (error instanceof PermissionDeniedError) return json({ error: error.message }, { status: 403 });
     console.log(error);
     const message = error instanceof Error ? error.message : String(error);
     resp = { error: message };
-    return json(resp, { status: 500 });
+    const isBadRequest = error instanceof StoredSecretError || error instanceof SqlDbTypeError;
+    return json(resp, { status: isBadRequest ? 400 : 500 });
   }
   return json(resp, { status: 200 });
 }
-async function storeSiteData(data: { [x: string]: any }) {
-  for (const key in data) {
-    if (Object.prototype.hasOwnProperty.call(data, key)) {
-      let element = data[key];
-      if (key === "socialPreviewImage" && (element === null || element === undefined)) {
-        element = "";
-      }
-      // If oidcSettings is saved without client_secret, preserve the existing one.
-      // An explicit empty string clears it.
-      if (key === "oidcSettings" && typeof element === "string") {
-        try {
-          const newSettings = JSON.parse(element);
-          if (newSettings.client_secret === undefined) {
-            const existing = await GetSiteDataByKey("oidcSettings");
-            if (existing && typeof existing === "object") {
-              newSettings.client_secret = (existing as Record<string, unknown>).client_secret;
-              element = JSON.stringify(newSettings);
-            }
-          }
-        } catch {
-          // If parsing fails, proceed with the original value
-        }
-      }
-      await InsertKeyValue(key, element);
 
-      // Clear OIDC config cache when settings change so logins
-      // pick up new credentials immediately
-      if (key === "oidcSettings") {
-        ClearOidcConfigCache();
-      }
-    }
+function requireSiteAccess(caller: Caller, action: string, key: string) {
+  const setting = siteDataKeys.find((entry) => entry.key === key);
+  if (!setting) throw new Error("Invalid key: " + key);
+  if (setting.dashboardAccess === "allPermissions") RequireEveryPermission(caller, action, key);
+  if (setting.dashboardAccess === "advanced") RequireAdvancedPermission(caller, action, key);
+}
+
+async function storeSiteData(caller: Caller, action: string, data: Record<string, string>) {
+  // Check the whole batch before writing the first setting.
+  for (const key of Object.keys(data)) requireSiteAccess(caller, action, key);
+  for (const [key, value] of Object.entries(data)) {
+    await InsertKeyValue(key, key === "socialPreviewImage" ? (value ?? "") : value);
   }
   return { success: true };
-}
-
-interface ImageUploadData {
-  base64: string; // base64 encoded image data (without data URI prefix)
-  mimeType: string;
-  fileName?: string;
-  maxWidth?: number;
-  maxHeight?: number;
-  forceDimensions?: boolean;
-  prefix?: string; // prefix for the ID (e.g., "logo_", "favicon_")
-}
-
-async function uploadImage(data: ImageUploadData): Promise<{ id: string; url: string }> {
-  const {
-    base64,
-    mimeType,
-    fileName,
-    maxWidth = 256,
-    maxHeight = 256,
-    forceDimensions = false,
-    prefix = "img_",
-  } = data;
-
-  if (!base64) {
-    throw new Error("Image data is required");
-  }
-
-  const allowedMimeTypes = ["image/png", "image/jpeg", "image/jpg", "image/webp", "image/heic", "image/heif"];
-  if (!allowedMimeTypes.includes(mimeType)) {
-    throw new Error(`Invalid image type. Allowed types: ${allowedMimeTypes.join(", ")}`);
-  }
-
-  // Decode base64 to buffer
-  const imageBuffer = Buffer.from(base64, "base64");
-  if (!imageBuffer.length) {
-    throw new Error("Invalid image data");
-  }
-
-  if (imageBuffer.length > GC.MAX_UPLOAD_BYTES) {
-    throw new Error("Image is too large. Maximum upload size is 5MB");
-  }
-
-  const normalizedRequestedMime = mimeType === "image/jpg" ? "image/jpeg" : mimeType;
-  const maybeTextHeader = imageBuffer.subarray(0, 4096).toString("utf8");
-  const looksLikeSvg = /<svg[\s>]/i.test(maybeTextHeader) || /<\?xml/i.test(maybeTextHeader);
-
-  if (normalizedRequestedMime === "image/svg+xml" || looksLikeSvg) {
-    throw new Error("SVG uploads are not allowed");
-  }
-
-  let processedBuffer: Buffer;
-  let finalMimeType = mimeType;
-  let width: number | undefined;
-  let height: number | undefined;
-
-  // Pre-convert HEIC/HEIF to JPEG before passing to sharp (sharp may lack HEVC codec)
-  let sharpInputBuffer = imageBuffer;
-  const heicSignature = imageBuffer.subarray(4, 12).toString("ascii");
-  const isHeicData = heicSignature.includes("ftyp");
-  if (isHeicData) {
-    const converted = await heicConvert({
-      buffer: new Uint8Array(imageBuffer) as unknown as ArrayBuffer,
-      format: "JPEG",
-      quality: 0.85,
-    });
-    sharpInputBuffer = Buffer.from(converted);
-  }
-
-  // Process with sharp and normalize output
-  const image = sharp(sharpInputBuffer, { limitInputPixels: GC.MAX_INPUT_PIXELS });
-  const metadata = await image.metadata();
-
-  const formatToMime: Record<string, string> = {
-    png: "image/png",
-    jpeg: "image/jpeg",
-    webp: "image/webp",
-    svg: "image/svg+xml",
-    heic: "image/heic",
-    heif: "image/heif",
-  };
-
-  const detectedMimeType = metadata.format ? formatToMime[metadata.format] : undefined;
-  if (!detectedMimeType) {
-    throw new Error("Could not detect a valid image format");
-  }
-
-  if (detectedMimeType === "image/svg+xml") {
-    throw new Error("SVG uploads are not allowed");
-  }
-
-  // HEIC/HEIF files often have .jpg extension (e.g. iPhone photos); allow the mismatch
-  const isHeicDetected = detectedMimeType === "image/heic" || detectedMimeType === "image/heif";
-  const isHeicRequested = normalizedRequestedMime === "image/heic" || normalizedRequestedMime === "image/heif";
-  if (normalizedRequestedMime !== detectedMimeType && !isHeicDetected && !isHeicRequested) {
-    throw new Error("Image MIME type does not match file content");
-  }
-
-  const sourceWidth = metadata.width || maxWidth;
-  const sourceHeight = metadata.height || maxHeight;
-
-  if (sourceWidth > GC.MAX_IMAGE_DIMENSION || sourceHeight > GC.MAX_IMAGE_DIMENSION) {
-    throw new Error(
-      `Image dimensions exceed maximum allowed size of ${GC.MAX_IMAGE_DIMENSION}x${GC.MAX_IMAGE_DIMENSION}`,
-    );
-  }
-
-  const boundedMaxWidth = Math.min(maxWidth, GC.MAX_IMAGE_DIMENSION);
-  const boundedMaxHeight = Math.min(maxHeight, GC.MAX_IMAGE_DIMENSION);
-
-  // Calculate new dimensions.
-  let newWidth = sourceWidth;
-  let newHeight = sourceHeight;
-
-  if (forceDimensions) {
-    newWidth = Math.max(1, boundedMaxWidth);
-    newHeight = Math.max(1, boundedMaxHeight);
-  } else if (newWidth > boundedMaxWidth || newHeight > boundedMaxHeight) {
-    const ratio = Math.min(boundedMaxWidth / newWidth, boundedMaxHeight / newHeight);
-    newWidth = Math.max(1, Math.round(newWidth * ratio));
-    newHeight = Math.max(1, Math.round(newHeight * ratio));
-  }
-
-  width = newWidth;
-  height = newHeight;
-
-  // Keep JPEG as JPEG; convert HEIC/HEIF to JPEG; convert everything else (WebP/PNG) to PNG.
-  if (detectedMimeType === "image/jpeg" || isHeicDetected) {
-    processedBuffer = await image
-      .resize(newWidth, newHeight, {
-        fit: forceDimensions ? "cover" : "inside",
-        position: "centre",
-      })
-      .jpeg({ quality: 85 })
-      .toBuffer();
-    finalMimeType = "image/jpeg";
-  } else {
-    processedBuffer = await image
-      .resize(newWidth, newHeight, {
-        fit: forceDimensions ? "cover" : "inside",
-        position: "centre",
-      })
-      .png()
-      .toBuffer();
-    finalMimeType = "image/png";
-  }
-
-  // Generate ID with nanoid and extension
-  const fileExtension = finalMimeType === "image/jpeg" ? "jpg" : "png";
-  const id = `${nanoid(16)}.${fileExtension}`;
-
-  // Convert processed image back to base64
-  const processedBase64 = processedBuffer.toString("base64");
-
-  // Store in database
-  await db.insertImage({
-    id,
-    data: processedBase64,
-    mime_type: finalMimeType,
-    original_name: fileName || null,
-    width: width || null,
-    height: height || null,
-    size: processedBuffer.length,
-  });
-
-  return {
-    id,
-    url: `/assets/images/${id}`,
-  };
 }

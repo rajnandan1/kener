@@ -155,7 +155,7 @@ All database access goes through the singleton: `import db from "$lib/server/db/
 
 ### Migrations {#migrations}
 
-Migrations are stored in `migrations/` and run automatically on startup via `db.migrate.latest()`. They cover schema changes for monitors, incidents, subscriptions, maintenances, alerting, and more.
+Migrations are stored in `migrations/` and run automatically on startup via `migrateToLatest()` in `src/lib/server/db/migrate.ts`. They cover schema changes for monitors, incidents, subscriptions, maintenances, alerting, and more. `npm run migrate` uses the same function.
 
 ## Build System {#build-system}
 

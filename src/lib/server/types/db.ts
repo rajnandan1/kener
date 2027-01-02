@@ -14,13 +14,18 @@ export interface MonitoringData {
   type: string | null;
   error_message?: string | null;
   raw_status?: string | null;
+  /** SSL-only fields cached in Redis last_status (not DB columns). */
+  expiry_at?: string | null;
+  issuer_cn?: string | null;
+  issuer_o?: string | null;
+  cert_trusted?: boolean | null;
 }
 
 export interface MonitoringDataInsert {
   monitor_tag: string;
   timestamp: number;
   status: string;
-  latency: number;
+  latency: number | null;
   type: string;
   error_message?: string | null;
   raw_status?: string | null;
@@ -94,6 +99,15 @@ export interface MonitorSharingOptions {
   showShareBadgeMonitor: boolean;
   showShareEmbedMonitor: boolean;
 }
+/**
+ * How a monitor's stored value is named and formatted. Without `unit` the value is a time; with it, even
+ * "", it is a plain number. /api/v4 stores it unvalidated, so read it through ResolveMonitorValueDisplay only.
+ */
+export interface MonitorValueDisplay {
+  unit?: string;
+  decimals?: number;
+  label?: string;
+}
 export interface MonitorSettings {
   uptime_formula_numerator?: string;
   uptime_formula_denominator?: string;
@@ -102,6 +116,7 @@ export interface MonitorSettings {
     mobile: number;
   };
   sharing_options?: MonitorSharingOptions;
+  value_display?: MonitorValueDisplay;
 }
 
 export interface TimestampStatusCount {
@@ -111,6 +126,7 @@ export interface TimestampStatusCount {
   countOfDegraded: number;
   countOfMaintenance: number;
   avgLatency: number;
+  latencyCount: number;
   maxLatency: number;
   minLatency: number;
 }
@@ -194,6 +210,8 @@ export interface EmailTemplateJson {
 
 export interface WebhookTemplateJson {
   webhook_body: string; // JSON string
+  /** Text that a 2xx response must contain. Without it, the status alone decides. */
+  webhook_response_contains?: string;
   headers: TriggerHeader[];
   url: string;
 }
@@ -257,7 +275,6 @@ export interface UserRecordInsert {
   name: string;
   password_hash: string;
   role_ids: string[]; // Array of role IDs
-  is_active?: number;
   is_verified?: number;
   is_owner?: string;
   auth_provider?: "local" | "oidc";
@@ -556,6 +573,7 @@ export interface MaintenanceRecord {
   description: string | null;
   start_date_time: number; // Unix timestamp - when the first occurrence starts
   rrule: string; // iCalendar RRULE string (e.g., FREQ=WEEKLY;BYDAY=SU or FREQ=MINUTELY;COUNT=1)
+  timezone: string | null; // IANA time zone the rrule repeats in; null repeats in UTC
   duration_seconds: number; // Duration of each maintenance window in seconds
   status: "ACTIVE" | "INACTIVE";
   created_at: DbTimestamp;
@@ -568,6 +586,7 @@ export interface MaintenanceRecordInsert {
   description?: string | null;
   start_date_time: number;
   rrule: string;
+  timezone?: string | null;
   duration_seconds: number;
   status?: "ACTIVE" | "INACTIVE";
   is_global?: string;
@@ -644,6 +663,16 @@ export interface MaintenanceEventRecordInsert {
   status?: "SCHEDULED" | "READY" | "ONGOING" | "COMPLETED" | "CANCELLED";
 }
 
+// ============ maintenance_updates table ============
+export interface MaintenanceUpdateRecord {
+  id: number;
+  event_id: number;
+  message: string; // Markdown
+  posted_at: number;
+  created_at: DbTimestamp;
+  updated_at: DbTimestamp;
+}
+
 // ============ Maintenance Filter ============
 export interface MaintenanceFilter {
   id?: number;
@@ -672,6 +701,7 @@ export interface MaintenanceEventsMonitorList {
   end_date_time: number; // Unix timestamp - when the first occurrence ends
   is_global: YesNoType; // "YES" when the maintenance affects all monitors (no per-monitor rows)
   monitors: MaintenanceMonitorImpact[];
+  updates: MaintenanceUpdateRecord[]; // Newest first
   created_at: DbTimestamp;
   updated_at: DbTimestamp;
 }

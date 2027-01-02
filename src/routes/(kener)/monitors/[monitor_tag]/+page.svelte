@@ -12,11 +12,28 @@
   import IncidentItem from "$lib/components/IncidentItem.svelte";
   import MaintenanceItem from "$lib/components/MaintenanceItem.svelte";
   import { page } from "$app/state";
+  import { GetSslSecurityState, SslSecurityLabelKey, SslSecurityTextClass, FormatSslRemaining } from "$lib/clientTools";
+  import { getSslNowMs } from "$lib/client/sslClock.svelte";
   let { data } = $props();
 
+  let isSsl = $derived(data.monitorType === "SSL");
+  let sslSecurity = $derived(GetSslSecurityState(data.monitorSslExpiresAt, getSslNowMs(), data.monitorSslTrusted));
+  let sslRemaining = $derived(FormatSslRemaining(data.monitorSslExpiresAt, getSslNowMs()));
+  let sslIssuer = $derived(
+    [data.monitorIssuerCn && `CN=${data.monitorIssuerCn}`, data.monitorIssuerO && `O=${data.monitorIssuerO}`]
+      .filter(Boolean)
+      .join(", ")
+  );
+
   // State
-  let descriptionExpanded = $state(false);
+  // Closed again for another monitor. The separate value keeps it open when only the data reloads.
+  let shownTag = $derived(data.monitorTag);
+  let descriptionExpanded = $derived.by(() => {
+    void shownTag;
+    return false;
+  });
   let showInlineEvents = $derived(data.eventDisplaySettings?.showInlineEvents === true);
+  let eventListPlacement = $derived(data.eventDisplaySettings?.eventListPlacement);
 
   function toggleDescription(expanded: boolean) {
     descriptionExpanded = expanded;
@@ -46,7 +63,7 @@
   <ThemePlus
     monitor_tags={[data.monitorTag]}
     embedMonitorTag={data.monitorTag}
-    hideNotificationsPopover={showInlineEvents}
+    hideNotificationsPopover={eventListPlacement === "hidden"}
   />
   <div class="flex flex-col gap-2 px-4 py-2">
     {#if data.monitorImage}
@@ -120,12 +137,35 @@
         </p>
         <p class="text-muted-foreground text-xs">{$t("Latest Status")}</p>
       </div>
-      {#if !!data.monitorLastLatency}
+      {#if isSsl}
+        <div class="flex flex-col items-end gap-1">
+          <p class="text-right text-2xl font-semibold {SslSecurityTextClass(sslSecurity)}">
+            {$t(SslSecurityLabelKey(sslSecurity))}
+          </p>
+          {#if sslRemaining}
+            <p class="text-muted-foreground text-right text-xs">{$t("Time Remaining")}: {sslRemaining}</p>
+          {/if}
+          {#if data.monitorSslExpiresAt}
+            <p class="text-muted-foreground text-right text-xs">
+              {$t("Expires At")}: {$formatDate(data.monitorSslExpiresAt, "MMMM d, yyyy HH:mm:ss")}
+            </p>
+          {/if}
+          {#if sslIssuer}
+            <p class="text-muted-foreground text-right text-xs">{$t("Issued By")}: {sslIssuer}</p>
+          {/if}
+        </div>
+      {:else if !!data.monitorLastLatency}
         <div class="flex flex-col items-end gap-1">
           <p class="text-right text-2xl font-semibold">
             {data.monitorLastLatency}
           </p>
-          <p class="text-muted-foreground text-xs">{$t("Latest Latency")}</p>
+          <p class="text-muted-foreground text-xs">
+            {#if data.monitorValueDisplay}
+              {data.monitorValueDisplay.label ?? $t("Value")} ({$t("Latest")})
+            {:else}
+              {$t("Latest Latency")}
+            {/if}
+          </p>
         </div>
       {/if}
     </div>
@@ -159,10 +199,15 @@
   {/if}
 
   <!-- Calendar View (self-contained component with its own API call) -->
-  <MonitorOverview
-    monitorTag={data.monitorTag}
-    maxDays={data.maxDays}
-    groupTags={data.extendedTags || []}
-    class="mb-4"
-  />
+  <!-- A link to another monitor keeps this page, and the card fetches only on mount -->
+  {#key data.monitorTag}
+    <MonitorOverview
+      monitorTag={data.monitorTag}
+      maxDays={data.maxDays}
+      groupTags={data.extendedTags || []}
+      groupHiddenCount={data.groupHiddenCount}
+      groupMemberDisplay={data.groupMemberDisplay}
+      class="mb-4"
+    />
+  {/key}
 </div>

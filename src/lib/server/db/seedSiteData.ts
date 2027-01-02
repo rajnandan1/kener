@@ -87,6 +87,7 @@ const seedSiteData = {
   tzToggle: "YES",
   barStyle: "PARTIAL",
   barRoundness: "SHARP",
+  barLayout: "JOINED",
   summaryStyle: "CURRENT",
   colors: {
     UP: "#67ab95",
@@ -143,6 +144,7 @@ const seedSiteData = {
   },
   eventDisplaySettings: {
     showInlineEvents: false,
+    eventListPlacement: "button" as const,
     incidents: {
       enabled: true,
       ongoing: { show: true },
@@ -178,6 +180,7 @@ const seedSiteData = {
       ended: true,
     },
     reminder_buffer_hours: 1,
+    timezone: "UTC",
   },
   oidcSettings: {
     enabled: false,

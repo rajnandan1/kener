@@ -113,8 +113,7 @@ RUN apk add --no-cache \
     curl \
     libcap
 # Grant ping the NET_RAW capability so non-root users can send ICMP packets.
-# Isolated in its own RUN so a failed `apk add` is not masked by `|| true`
-# (the intent is only to tolerate setcap failing when ping is absent).
+# Own RUN, so that `|| true` cannot hide a failed `apk add`.
 RUN setcap cap_net_raw+ep /bin/ping || true
 
 # ---------- Debian runtime ----------
@@ -126,7 +125,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     libcap2-bin && \
     rm -rf /var/lib/apt/lists/*
-# See alpine stage: keep setcap isolated so apt-get failures are not masked.
+# Own RUN, so that `|| true` cannot hide a failed `apt-get install`.
 RUN setcap cap_net_raw+ep /usr/bin/ping || true
 
 # ---------- Selected variant ----------
@@ -189,12 +188,9 @@ USER node
 
 EXPOSE ${PORT}
 
-# Healthcheck: hit the /healthcheck endpoint exposed by Express in main.ts.
-# Use $$ so the shell expands PORT/KENER_BASE_PATH at *runtime* from the
-# container environment; a bare ${VAR} would be substituted at build time and
-# ignore operator overrides like `docker run -e KENER_BASE_PATH=/status`.
+# Healthcheck: hit the /healthcheck endpoint exposed by Express in main.ts
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD sh -c 'curl -sf "http://localhost:$${PORT}$${KENER_BASE_PATH}/healthcheck" || exit 1'
+    CMD sh -c 'curl -sf http://localhost:${PORT}${KENER_BASE_PATH}/healthcheck || exit 1'
 
 ENTRYPOINT ["./docker-entrypoint.sh"]
 CMD ["node", "build/main.js"]

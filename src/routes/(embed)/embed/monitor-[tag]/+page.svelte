@@ -30,13 +30,14 @@
   let displayUptime = $derived(overviewData?.uptime ?? "--");
   let displayAvgLatency = $derived(overviewData?.avgLatency ?? "--");
   let displayData = $derived(overviewData?.uptimeData ?? []);
+  let display = $derived(overviewData?.display ?? null);
 
   async function fetchData() {
     loading = true;
     error = null;
 
     try {
-      const url = `?tag=${data.monitorTag}&endOfDayTodayAtTz=${data.endOfDayTodayAtTz}&days=${data.days}`;
+      const url = `?tag=${data.monitorTag}&endOfDayTodayAtTz=${data.endOfDayTodayAtTz}&days=${data.days}&timezone=${encodeURIComponent(data.localTz)}`;
       const response = await fetch(clientResolver(resolve, "/dashboard-apis/monitor-bar") + url);
 
       if (!response.ok) {
@@ -76,12 +77,25 @@
     <!-- Stats row -->
     <div class="flex items-center justify-between text-xs font-semibold">
       <span class="text-foreground">{displayUptime}% {$t("Uptime")}</span>
-      {#if displayAvgLatency !== "--"}
-        <span class="">{displayAvgLatency} {$t("Avg Latency")}</span>
+      {#if !!displayAvgLatency && displayAvgLatency !== "--"}
+        <span
+          class={display ? "min-w-0 flex-1 truncate pl-2 text-right" : ""}
+          title={display ? (display.label ?? $t("Value")) : undefined}
+        >
+          {displayAvgLatency}
+          {display ? `${display.label ?? $t("Value")} (${$t("Average")})` : $t("Avg Latency")}
+        </span>
       {/if}
     </div>
 
     <!-- Status bar calendar -->
-    <StatusBarCalendar data={displayData} monitorTag={data.monitorTag} barHeight={30} radius={4} disableClick={true} />
+    <StatusBarCalendar
+      data={displayData}
+      {display}
+      monitorTag={data.monitorTag}
+      barHeight={30}
+      radius={4}
+      disableClick={true}
+    />
   {/if}
 </div>

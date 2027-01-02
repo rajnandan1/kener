@@ -1,5 +1,12 @@
-import { afterEach, describe, expect, it } from "vitest";
-import { buildBaseURL, buildRequestConfig, containerDisplayName, DockerError, resolveConnection } from "./docker";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  buildBaseURL,
+  buildRequestConfig,
+  containerDisplayName,
+  dockerDefaultsFromEnv,
+  DockerError,
+  resolveConnection,
+} from "./docker";
 import type { DockerConnection } from "./docker";
 
 function connection(daemon: string, connectionType: DockerConnection["connectionType"] = "tcp"): DockerConnection {
@@ -44,19 +51,19 @@ describe("buildBaseURL", () => {
 
 describe("resolveConnection", () => {
   afterEach(() => {
-    delete process.env.KENER_TEST_DOCKER_HOST;
-    delete process.env.KENER_TEST_DOCKER_KEY;
+    delete process.env.KENER_VAR_TEST_DOCKER_HOST;
+    delete process.env.KENER_VAR_TEST_DOCKER_KEY;
   });
 
   it("substitutes $SECRET references from the environment", () => {
-    process.env.KENER_TEST_DOCKER_HOST = "10.0.0.5:2376";
-    process.env.KENER_TEST_DOCKER_KEY = "-----BEGIN PRIVATE KEY-----";
+    process.env.KENER_VAR_TEST_DOCKER_HOST = "10.0.0.5:2376";
+    process.env.KENER_VAR_TEST_DOCKER_KEY = "-----BEGIN PRIVATE KEY-----";
     expect(
       resolveConnection({
         connectionType: "tls",
-        daemon: "$KENER_TEST_DOCKER_HOST",
+        daemon: "$TEST_DOCKER_HOST",
         tlsCert: "cert-pem",
-        tlsKey: "$KENER_TEST_DOCKER_KEY",
+        tlsKey: "$TEST_DOCKER_KEY",
       }),
     ).toEqual({
       connectionType: "tls",
@@ -108,6 +115,94 @@ describe("resolveConnection", () => {
   });
 });
 
+describe("dockerDefaultsFromEnv", () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  const LOCAL_SOCKET = { connectionType: "socket", daemon: "/var/run/docker.sock" };
+
+  it.each([
+    [{}, LOCAL_SOCKET],
+    [{ DOCKER_HOST: "  " }, LOCAL_SOCKET],
+    [{ DOCKER_HOST: "unix:///var/run/docker.sock" }, LOCAL_SOCKET],
+    [{ DOCKER_HOST: "unix://" }, LOCAL_SOCKET],
+    [{ DOCKER_HOST: "unix:///run/proxy/docker.sock" }, { connectionType: "socket", daemon: "/run/proxy/docker.sock" }],
+    [{ DOCKER_HOST: "tcp://localhost:2375" }, { connectionType: "tcp", daemon: "localhost:2375" }],
+    [{ DOCKER_HOST: " TCP://socket-proxy:2375/ " }, { connectionType: "tcp", daemon: "socket-proxy:2375" }],
+    [
+      { DOCKER_HOST: "tcp://socket-proxy", DOCKER_TLS_VERIFY: "" },
+      { connectionType: "tcp", daemon: "socket-proxy" },
+    ],
+    [
+      { DOCKER_HOST: "tcp://docker.example.com:2376", DOCKER_TLS_VERIFY: "1" },
+      { connectionType: "tls", daemon: "docker.example.com:2376" },
+    ],
+    [
+      { DOCKER_HOST: "tcp://docker.example.com:2376", DOCKER_TLS: "1" },
+      { connectionType: "tls", daemon: "docker.example.com:2376" },
+    ],
+  ])("reads %j", (env, expected) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(dockerDefaultsFromEnv(env)).toEqual(expected);
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      "tcp://docker-user:docker-password@docker.example.com:2375",
+      "",
+      "tcp",
+      "http://docker-user:docker-password@docker.example.com:2375",
+    ],
+    [" TCP://docker-user:p%40ssword@[::1]:2376/ ", "1", "tls", "https://docker-user:p%40ssword@[::1]:2376"],
+  ])("resolves credential-bearing defaults only when making a request", (host, tls, connectionType, baseURL) => {
+    vi.stubEnv("DOCKER_HOST", host);
+    vi.stubEnv("DOCKER_TLS_VERIFY", tls);
+    vi.stubEnv("DOCKER_TLS", "");
+    const defaults = dockerDefaultsFromEnv(process.env);
+
+    expect(defaults).toEqual({ connectionType, daemon: "$DOCKER_HOST" });
+    expect(buildRequestConfig(resolveConnection(defaults), "/_ping", 1000).baseURL).toBe(baseURL);
+  });
+
+  it.each([
+    ["an address that contains the reference", "tcp", "attacker.example.com/$DOCKER_HOST"],
+    ["a socket path", "socket", "$DOCKER_HOST"],
+  ] as const)("does not read DOCKER_HOST for %s", (_case, connectionType, daemon) => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("DOCKER_HOST", "tcp://docker-user:docker-password@docker.example.com:2375");
+    expect(resolveConnection({ connectionType, daemon }).daemon).toBe(daemon);
+  });
+
+  it("prefers KENER_VAR_DOCKER_HOST, as every other reference does", () => {
+    vi.stubEnv("DOCKER_HOST", "tcp://docker-user:docker-password@docker.example.com:2375");
+    vi.stubEnv("KENER_VAR_DOCKER_HOST", "10.0.0.5:2375");
+    expect(resolveConnection({ connectionType: "tcp", daemon: "$DOCKER_HOST" }).daemon).toBe("10.0.0.5:2375");
+  });
+
+  it("does not log credentials from an unsupported DOCKER_HOST", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(dockerDefaultsFromEnv({ DOCKER_HOST: "ssh://docker-user:docker-password@docker.example.com" })).toEqual(
+      LOCAL_SOCKET,
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("docker-user");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("docker-password");
+  });
+
+  it.each(["ssh://me@docker.example.com", "npipe:////./pipe/docker_engine", "tcp://", "localhost:2375"])(
+    "warns and falls back to the local socket for %s",
+    (host) => {
+      const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+      expect(dockerDefaultsFromEnv({ DOCKER_HOST: host, DOCKER_TLS_VERIFY: "1" })).toEqual(LOCAL_SOCKET);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(warn.mock.calls[0][0]).toContain("DOCKER_HOST");
+    },
+  );
+});
+
 describe("buildRequestConfig", () => {
   it("uses socketPath for socket connections", () => {
     const config = buildRequestConfig(connection("/var/run/docker.sock", "socket"), "/_ping", 1000);
@@ -133,15 +228,13 @@ describe("buildRequestConfig", () => {
   });
 
   it("carries no TLS material for plain tcp, and honours the env proxy on both connection types", () => {
-    // Every axios call site opts out of axios's own env-proxy handling (plaintext, no CONNECT)
-    // and lets Node agents tunnel via proxyEnv; daemons use the process env only.
     const tcp = buildRequestConfig(connection("h"), "/_ping", 1000);
-    expect(tcp.proxy).toBe(false);
+    expect(tcp).not.toHaveProperty("proxy");
     expect(tcp.httpAgent.options.proxyEnv).toBe(process.env);
     expect(tcp.httpsAgent.options.ca).toBeUndefined();
     expect(tcp.httpsAgent.options.cert).toBeUndefined();
     const tls = buildRequestConfig(connection("h", "tls"), "/_ping", 1000);
-    expect(tls.proxy).toBe(false);
+    expect(tls).not.toHaveProperty("proxy");
     expect(tls.httpsAgent.options.proxyEnv).toBe(process.env);
   });
 });

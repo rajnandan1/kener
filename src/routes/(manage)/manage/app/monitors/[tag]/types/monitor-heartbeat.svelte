@@ -2,6 +2,7 @@
   import { Input } from "$lib/components/ui/input/index.js";
   import { Label } from "$lib/components/ui/label/index.js";
   import { Button } from "$lib/components/ui/button/index.js";
+  import { Checkbox } from "$lib/components/ui/checkbox/index.js";
   import Copy from "@lucide/svelte/icons/copy";
   import * as InputGroup from "$lib/components/ui/input-group/index.js";
   import clientResolve from "$lib/client/resolver.js";
@@ -10,25 +11,23 @@
   import randomName from "@scaleway/random-name";
   import CopyButton from "$lib/components/CopyButton.svelte";
   import { Badge } from "$lib/components/ui/badge";
+  import { HEARTBEAT_SECRET_RULE, IsValidHeartbeatSecret } from "$lib/anywhere";
 
   let { data = $bindable(), tag = "" }: { data: HeartbeatMonitorTypeData; tag?: string } = $props();
 
-  // Initialize defaults if not set
   if (!data.degradedRemainingMinutes) data.degradedRemainingMinutes = 5;
   if (!data.downRemainingMinutes) data.downRemainingMinutes = 10;
+  const storedSecret = data.secretString;
+  if (!data.secretString) refreshSecret();
 
-  $effect(() => {
-    if (!data.secretString) data.secretString = randomName() + "-" + randomName();
-  });
+  const secretValid = $derived(data.secretString === storedSecret || IsValidHeartbeatSecret(data.secretString));
 
-  // Generate heartbeat URL
   let heartbeatUrl = $derived(
     tag
       ? window.location.origin + clientResolve(resolve, `/ext/heartbeat/${tag}/${data.secretString}`)
       : "Save the monitor first to get the heartbeat URL"
   );
 
-  //refresh secret string and thus heartbeat URL
   function refreshSecret() {
     data.secretString = randomName() + "-" + randomName();
   }
@@ -36,26 +35,30 @@
 
 <div class="space-y-4">
   <div class="grid grid-cols-2 gap-4">
-    <div class="flex flex-col">
-      <InputGroup.Root>
-        <InputGroup.Addon>
-          <InputGroup.Text>
-            <span class="text-degraded">DEGRADED</span>
-            if no heartbeat received for
-          </InputGroup.Text>
-        </InputGroup.Addon>
-        <InputGroup.Input
-          class="text-right"
-          id="hb-degraded"
-          bind:value={data.degradedRemainingMinutes}
-          placeholder="5"
-        />
-        <InputGroup.Addon align="inline-end">
-          <InputGroup.Text>minutes</InputGroup.Text>
-        </InputGroup.Addon>
-      </InputGroup.Root>
-      <p class="text-muted-foreground mt-1 text-xs">Mark as DEGRADED if no heartbeat received for this many minutes</p>
-    </div>
+    {#if data.disableDegraded !== true}
+      <div class="flex flex-col">
+        <InputGroup.Root>
+          <InputGroup.Addon>
+            <InputGroup.Text>
+              <span class="text-degraded">DEGRADED</span>
+              if no heartbeat received for
+            </InputGroup.Text>
+          </InputGroup.Addon>
+          <InputGroup.Input
+            class="text-right"
+            id="hb-degraded"
+            bind:value={data.degradedRemainingMinutes}
+            placeholder="5"
+          />
+          <InputGroup.Addon align="inline-end">
+            <InputGroup.Text>minutes</InputGroup.Text>
+          </InputGroup.Addon>
+        </InputGroup.Root>
+        <p class="text-muted-foreground mt-1 text-xs">
+          Mark as DEGRADED if no heartbeat received for this many minutes
+        </p>
+      </div>
+    {/if}
     <div class="flex flex-col">
       <InputGroup.Root>
         <InputGroup.Addon>
@@ -72,8 +75,40 @@
     </div>
   </div>
 
+  <div class="flex items-start gap-3 rounded-lg border p-4">
+    <Checkbox
+      id="hb-skip-degraded"
+      checked={data.disableDegraded === true}
+      onCheckedChange={(checked) => (data.disableDegraded = checked)}
+    />
+    <div class="grid gap-1.5 leading-none">
+      <Label for="hb-skip-degraded" class="cursor-pointer">Skip DEGRADED</Label>
+      <p class="text-muted-foreground text-sm">A late heartbeat goes from UP straight to DOWN.</p>
+    </div>
+  </div>
+
   <div class="flex flex-col gap-2">
-    <Label>Heartbeat URL</Label>
+    <Label for="hb-secret">Heartbeat secret <span class="text-destructive">*</span></Label>
+    <div>
+      <InputGroup.Root>
+        <InputGroup.Input
+          id="hb-secret"
+          bind:value={data.secretString}
+          aria-invalid={!secretValid}
+          aria-describedby="hb-secret-rule"
+        />
+        <InputGroup.Addon align="inline-end">
+          <InputGroup.Button variant="secondary" onclick={refreshSecret}>New URL</InputGroup.Button>
+        </InputGroup.Addon>
+      </InputGroup.Root>
+      <p id="hb-secret-rule" class={["mt-1 text-xs", secretValid ? "text-muted-foreground" : "text-destructive"]}>
+        {HEARTBEAT_SECRET_RULE}
+      </p>
+    </div>
+  </div>
+
+  <div class="flex flex-col gap-2">
+    <Label for="hb-url">Heartbeat URL</Label>
     <div>
       <div class="flex items-center gap-2">
         <InputGroup.Root>
@@ -82,10 +117,8 @@
               <Badge>GET | POST</Badge>
             </InputGroup.Text>
           </InputGroup.Addon>
-          <InputGroup.Input class="text-muted-foreground" id="hb-secret" bind:value={heartbeatUrl} readonly />
+          <InputGroup.Input class="text-muted-foreground" id="hb-url" value={heartbeatUrl} readonly />
           <InputGroup.Addon align="inline-end">
-            <InputGroup.Button variant="secondary" onclick={refreshSecret}>New URL</InputGroup.Button>
-
             <CopyButton variant="ghost" size="icon-sm" text={heartbeatUrl}>
               <Copy class="size-4" />
             </CopyButton>

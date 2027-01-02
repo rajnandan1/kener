@@ -38,7 +38,7 @@ softening the status never hides the cause.
 
 ## Recorded measurement {#recorded-measurement}
 
-The charted per-check number is always the **metric value**, not the HTTP round-trip time. Non-finite values (`NaN`, `±Inf`) and empty results are charted as `0`; status still follows the rules above.
+The charted per-check number is always the **metric value**, not the HTTP round-trip time. Failed queries, non-finite values (`NaN`, `±Inf`), and empty results have no value, so the charts and averages leave them out; status still follows the rules above. [Value display](/docs/v4/monitors/overview#value-display) covers the `0` rows that an earlier version of Kener wrote for them.
 
 ## Configuration fields {#configuration-fields}
 
@@ -55,13 +55,15 @@ The charted per-check number is always the **metric value**, not the HTTP round-
 | `allowSelfSignedCert` | `boolean` | `false`  | Skip TLS certificate verification                                                                                                                              |
 | `proxy`               | `string`  | —        | Optional forward proxy, e.g. `http://user:$PROXY_PASS@proxy.internal:3128`; overrides the [environment proxy](/docs/v4/setup/environment-variables#http-proxy) |
 
+To show the value with a unit and a name, such as `17.3 °C`, set [Value display](/docs/v4/monitors/overview#value-display).
+
 `operator` is one of `>`, `>=`, `<`, `<=`, `==`, `!=`.
 
 ## Example {#example}
 
 ```json
 {
-    "type": "PROMETHEUS",
+    "monitor_type": "PROMETHEUS",
     "type_data": {
         "url": "https://prometheus.example.com",
         "query": "avg(rate(http_requests_total{job=\"api\"}[5m]))",
@@ -80,7 +82,7 @@ The charted per-check number is always the **metric value**, not the HTTP round-
 - **Metric magnitude and precision.** The charted value is stored in Kener's shared `latency` column, defined as `float(8, 2)`. On **MySQL** this caps values at ±999999.99 and rounds to 2 decimal places; on **PostgreSQL** it keeps roughly 7 significant digits; **SQLite** (the default) stores full precision. Status and alerting are unaffected — they're derived from the full-precision value before storage — but for large-magnitude metrics (byte counts, `_total` counters) or values below `0.01` on MySQL/PostgreSQL, scale the query in PromQL (e.g. `... / 1e6` or `... * 100`) so the charted number stays in range.
 - **Float-equality caveat.** Prometheus sample values are floating point. Avoid `==` / `!=` against computed values (rates, averages) — floating-point rounding makes exact matches unreliable. Prefer range operators (`<`, `>`, `<=`, `>=`); reserve `==` / `!=` for integer-valued gauges.
 - **Absent-but-healthy metrics.** For metrics that legitimately disappear (e.g. a counter that only exists while a job runs), append `or vector(0)` to the query so it always returns a value, instead of relying on `noDataStatus`.
-- **Authentication.** Add an `Authorization` header under `headers`; use `$SECRET_NAME` to substitute an environment variable. Secret substitution applies to the URL and header values only — never to the query.
+- **Authentication.** Add an `Authorization` header under `headers`; use `$SECRET_NAME` to substitute the environment variable `KENER_VAR_SECRET_NAME`. Secret substitution applies to the URL, the proxy, and header keys and values only — never to the query. If `url` or the proxy uses plain `http://`, substituted secrets are sent in cleartext — prefer `https://` unless the server is on a trusted network.
 
 ## Troubleshooting {#troubleshooting}
 

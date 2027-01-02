@@ -8,12 +8,17 @@
   import { Spinner } from "$lib/components/ui/spinner/index.js";
   import RefreshCwIcon from "@lucide/svelte/icons/refresh-cw";
   import { toast } from "svelte-sonner";
+  import { untrack } from "svelte";
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   import { DOCKER_DEFAULT_SOCKET_PATH, DOCKER_DEFAULT_TIMEOUT } from "$lib/anywhere.js";
-  import type { DockerMonitorTypeData } from "$lib/types/docker.js";
+  import type { DockerConnectionDefaults, DockerMonitorTypeData } from "$lib/types/docker.js";
 
-  let { data = $bindable({} as Record<string, unknown>) }: { data: Record<string, unknown> } = $props();
+  let {
+    data = $bindable({} as Record<string, unknown>),
+    defaults = { connectionType: "socket", daemon: DOCKER_DEFAULT_SOCKET_PATH },
+    monitorId
+  }: { data: Record<string, unknown>; defaults?: DockerConnectionDefaults; monitorId?: number } = $props();
 
   const formData = data as unknown as DockerMonitorTypeData;
 
@@ -28,11 +33,14 @@
     daemon: "Docker daemon (ping only)"
   };
 
-  // Initialize defaults if not set
-  if (!(formData.connectionType in CONNECTION_TYPES)) formData.connectionType = "socket";
-  if (typeof formData.daemon !== "string") {
-    formData.daemon = formData.connectionType === "socket" ? DOCKER_DEFAULT_SOCKET_PATH : "";
+  function defaultDaemon(connectionType: string) {
+    if (connectionType === defaults.connectionType) return defaults.daemon;
+    return connectionType === "socket" ? DOCKER_DEFAULT_SOCKET_PATH : "";
   }
+
+  // Initialize defaults if not set
+  if (!(formData.connectionType in CONNECTION_TYPES)) formData.connectionType = untrack(() => defaults.connectionType);
+  if (typeof formData.daemon !== "string") formData.daemon = defaultDaemon(formData.connectionType);
   if (formData.checkType !== "daemon") formData.checkType = "container";
   if (typeof formData.containerName !== "string") formData.containerName = "";
   if (!formData.timeout) formData.timeout = DOCKER_DEFAULT_TIMEOUT;
@@ -51,7 +59,7 @@
   function selectConnectionType(value: string | undefined) {
     if (!value || !(value in CONNECTION_TYPES)) return;
     formData.connectionType = value as DockerMonitorTypeData["connectionType"];
-    formData.daemon = value === "socket" ? DOCKER_DEFAULT_SOCKET_PATH : "";
+    formData.daemon = defaultDaemon(value);
     if (value !== "tls") {
       // Otherwise a now-hidden private key would ride along on the next save.
       formData.tlsCa = undefined;
@@ -61,14 +69,14 @@
     containers = [];
   }
 
-  // Sends the unsaved connection fields, so browsing works before the monitor is saved.
+  // Sends the unsaved connection fields, so browsing works before the monitor is saved. The server puts back a masked saved key.
   async function loadContainers() {
     loadingContainers = true;
     try {
       const response = await fetch(clientResolver(resolve, "/manage/api"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "listDockerContainers", data: formData })
+        body: JSON.stringify({ action: "listDockerContainers", data: { monitor_id: monitorId, type_data: formData } })
       });
       const result = await response.json();
       if (result?.error) throw new Error(result.error);
@@ -148,9 +156,10 @@
       </div>
     </div>
     <p class="text-muted-foreground text-xs">
-      Paste PEM, or reference an environment variable such as <code>$DOCKER_TLS_KEY</code> to keep the key out of the database.
-      Leave all three empty for a daemon behind a TLS proxy that does not ask for a client certificate. The certificate and
-      key go together.
+      Paste PEM, or write <code>$DOCKER_TLS_KEY</code> to read the environment variable
+      <code>KENER_VAR_DOCKER_TLS_KEY</code>
+      and keep the key out of the database. Leave all three empty for a daemon behind a TLS proxy that does not ask for a
+      client certificate. The certificate and key go together.
     </p>
   {/if}
 

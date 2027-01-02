@@ -6,10 +6,19 @@ import type { DockerMonitorTypeData } from "$lib/types/docker.js";
 
 export interface MonitoringResult {
   status: string;
-  latency: number;
+  /** null when the check got no reading. */
+  latency: number | null;
   type: string;
   error_message?: string;
   raw_status?: string;
+  /** Absolute SSL certificate expiry (ISO), present for SSL monitor checks only. */
+  expiry_at?: string;
+  /** Certificate issuer Common Name (CN), SSL checks only. */
+  issuer_cn?: string | null;
+  /** Certificate issuer Organization (O), SSL checks only. */
+  issuer_o?: string | null;
+  /** False when the certificate failed chain or host name verification, SSL checks only. */
+  cert_trusted?: boolean;
 }
 
 export interface MonitoringResultTS {
@@ -18,6 +27,13 @@ export interface MonitoringResultTS {
 
 export interface NoneMonitorTypeData {
   overrideWithLastKnownStatus: boolean;
+}
+export interface TokenRequest {
+  url: string;
+  headers?: Array<{ key: string; value: string }>;
+  body?: string;
+  /** Where the token is in the JSON answer, with dots for nested keys. Default "access_token". */
+  token_path?: string;
 }
 export interface ApiMonitorTypeData {
   url: string;
@@ -30,6 +46,8 @@ export interface ApiMonitorTypeData {
   follow_redirects?: boolean;
   max_redirects?: number;
   proxy?: string; // http(s):// proxy URL; `$SECRET` substitution applies; empty = process env proxy
+  /** Sent first, so that the check can use the access token it returns. */
+  token_request?: TokenRequest | null;
 }
 
 export interface DnsMonitorTypeData {
@@ -52,6 +70,12 @@ export interface SslMonitorTypeData {
   port?: string;
   degradedRemainingHours: number;
   downRemainingHours: number;
+  /** TLS handshake timeout in ms (default 10000). */
+  timeout?: number;
+  /** Override SNI; useful when `host` is an IP. */
+  tlsServername?: string;
+  /** When true, a certificate that fails verification does not make the check DOWN. */
+  allowSelfSignedCert?: boolean;
 }
 
 export interface SqlMonitorTypeData {
@@ -65,6 +89,7 @@ export interface HeartbeatMonitorTypeData {
   downRemainingMinutes: number;
   degradedRemainingMinutes: number;
   secretString: string;
+  disableDegraded?: boolean;
 }
 
 export interface GroupMonitorMember {
@@ -73,10 +98,13 @@ export interface GroupMonitorMember {
   weight: number;
 }
 
+export type GroupMemberDisplay = "INLINE" | "DRAWER";
+
 export interface GroupMonitorTypeData extends Record<string, unknown> {
   monitors: GroupMonitorMember[];
   executionDelay: number;
   latencyCalculation: "AVG" | "MAX" | "MIN";
+  memberDisplay?: GroupMemberDisplay;
 }
 
 export interface GamedigMonitorTypeData {

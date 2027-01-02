@@ -1,6 +1,7 @@
 import type { PageServerLoad } from "./$types";
 import { error } from "@sveltejs/kit";
 import db from "$lib/server/db/db";
+import { GroupMembersForViewer, MemberTags } from "$lib/server/groupMembers";
 import {
   GetOngoingIncidentsForMonitorList,
   GetResolvedIncidentsForMonitorList,
@@ -11,25 +12,25 @@ import {
 import type { TimestampStatusCount } from "$lib/server/types/db";
 import { GetNowTimestampUTC, UptimeCalculator } from "$lib/server/tool";
 import GC from "$lib/global-constants.js";
-import { GetStatusColor, GetStatusSummary, ParseLatency } from "$lib/clientTools";
-import { GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
-import type { GroupMonitorTypeData } from "$lib/server/types/monitor";
+import {
+  GetStatusColor,
+  GetStatusSummary,
+  FormatMonitorValue,
+  IsReading,
+  ResolveGroupMemberDisplay,
+  ResolveMonitorValueDisplay,
+  ResolveSslExpiresAtMs,
+} from "$lib/clientTools";
+import { AttachSslCacheFields, GetMonitors, GetMonitorsParsed } from "$lib/server/controllers/monitorsController";
+import type { GroupMemberDisplay, GroupMonitorTypeData } from "$lib/server/types/monitor";
 
 export const load: PageServerLoad = async ({ params, parent }) => {
   const { monitor_tag } = params;
   const parentData = await parent();
-  // Validate monitor exists
-  const monitors = await GetMonitorsParsed({ tag: monitor_tag, status: "ACTIVE", is_hidden: "NO" });
-  if (!monitors || monitors.length === 0) {
-    throw error(404, { message: "Monitor not found" });
-  }
+  const is_hidden = parentData.canSeeHiddenMonitors ? undefined : "NO";
+  const monitors = await GetMonitorsParsed({ tag: monitor_tag, status: "ACTIVE", is_hidden });
   const monitor = monitors[0];
   if (!monitor) {
-    throw error(404, { message: "Monitor not found" });
-  }
-
-  // Check if monitor is hidden
-  if (monitor.is_hidden === "YES") {
     throw error(404, { message: "Monitor not found" });
   }
 
@@ -55,6 +56,9 @@ export const load: PageServerLoad = async ({ params, parent }) => {
 
   //last known status
   const lastStatus = await db.getLatestMonitoringData(monitor.tag);
+  const sslStatus = monitor.monitor_type === "SSL" ? await AttachSslCacheFields(lastStatus) : null;
+  const monitorValueDisplay = ResolveMonitorValueDisplay(monitor.monitor_settings_json);
+  const lastReading = IsReading(lastStatus?.latency, monitorValueDisplay) ? (lastStatus?.latency as number) : null;
   //use uptime calculator tool to parse
   let item: TimestampStatusCount = {
     ts: lastStatus ? lastStatus.timestamp : GetNowTimestampUTC(),
@@ -62,30 +66,26 @@ export const load: PageServerLoad = async ({ params, parent }) => {
     countOfDown: lastStatus && lastStatus.status === GC.DOWN ? 1 : 0,
     countOfDegraded: lastStatus && lastStatus.status === GC.DEGRADED ? 1 : 0,
     countOfMaintenance: lastStatus && lastStatus.status === GC.MAINTENANCE ? 1 : 0,
-    avgLatency: lastStatus && lastStatus.latency ? lastStatus.latency : 0,
-    maxLatency: lastStatus && lastStatus.latency ? lastStatus.latency : 0,
-    minLatency: lastStatus && lastStatus.latency ? lastStatus.latency : 0,
+    avgLatency: lastReading ?? 0,
+    latencyCount: lastReading === null ? 0 : 1,
+    maxLatency: lastReading ?? 0,
+    minLatency: lastReading ?? 0,
   };
 
   //get status summary
   let extendedTags: string[] = [];
-  let monitorGroupMembersByTag: Record<string, string[]> = {};
+  let groupHiddenCount = 0;
+  let groupMemberDisplay: GroupMemberDisplay | undefined;
   if (monitor.monitor_type === "GROUP") {
     const groupData = monitor.type_data as GroupMonitorTypeData;
-    const memberTags = groupData.monitors.map((m) => m.tag);
-    extendedTags = extendedTags.concat(memberTags);
-  }
-
-  if (extendedTags.length > 0) {
-    const parsedExtendedMonitors = await GetMonitorsParsed({ tags: extendedTags, status: "ACTIVE", is_hidden: "NO" });
-    for (const parsedMonitor of parsedExtendedMonitors) {
-      if (parsedMonitor.monitor_type !== "GROUP") continue;
-
-      const groupData = parsedMonitor.type_data as GroupMonitorTypeData;
-      if (!groupData?.monitors || !Array.isArray(groupData.monitors)) continue;
-
-      monitorGroupMembersByTag[parsedMonitor.tag] = groupData.monitors.map((member) => member.tag);
-    }
+    const { membersByTag, hiddenCountByTag } = await GroupMembersForViewer(
+      { [monitor_tag]: MemberTags(groupData) },
+      parentData.canSeeHiddenMonitors,
+      GetMonitors,
+    );
+    extendedTags = membersByTag[monitor_tag];
+    groupHiddenCount = hiddenCountByTag[monitor_tag];
+    groupMemberDisplay = ResolveGroupMemberDisplay(groupData?.memberDisplay);
   }
 
   let maxDays: number = parentData.isMobile
@@ -106,13 +106,20 @@ export const load: PageServerLoad = async ({ params, parent }) => {
       monitorLastStatus: GetStatusSummary(item),
       textClass: GetStatusColor(item),
       monitorLastStatusTimestamp: item.ts,
-      monitorLastLatency: ParseLatency(item.avgLatency),
+      monitorLastLatency: item.latencyCount > 0 ? FormatMonitorValue(item.avgLatency, monitorValueDisplay) : "",
+      monitorValueDisplay,
+      monitorType: monitor.monitor_type,
+      monitorSslExpiresAt: ResolveSslExpiresAtMs(sslStatus),
+      monitorSslTrusted: sslStatus?.cert_trusted ?? null,
+      monitorIssuerCn: sslStatus?.issuer_cn ?? null,
+      monitorIssuerO: sslStatus?.issuer_o ?? null,
       ongoingIncidents,
       ongoingMaintenances,
       upcomingMaintenances,
       externalUrl: monitor.external_url,
       extendedTags,
-      monitorGroupMembersByTag,
+      groupHiddenCount,
+      groupMemberDisplay,
       maxDays,
       monitorSharingOptions: {
         showShareBadgeMonitor: monitor.monitor_settings_json?.sharing_options?.showShareBadgeMonitor ?? true,

@@ -97,8 +97,11 @@ export interface DataRetentionPolicy {
   retentionDays: number;
 }
 
+export type EventListPlacement = "button" | "aside" | "hidden";
+
 export interface EventDisplaySettings {
   showInlineEvents: boolean;
+  eventListPlacement: EventListPlacement;
   incidents: {
     enabled: boolean;
     ongoing: {
@@ -159,6 +162,7 @@ export interface GlobalMaintenanceNotificationSettings {
     ended: boolean;
   };
   reminder_buffer_hours: number;
+  timezone?: string;
 }
 
 export interface OidcSettings {

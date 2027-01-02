@@ -476,7 +476,7 @@ export async function SubscriberLogin(email: string): Promise<{ success: boolean
       template.template_html_body || "",
       template.template_subject || "Your Verification Code",
       emailVars,
-      [normalizedEmail],
+      [user.email],
       undefined,
       template.template_text_body || "",
     );
@@ -505,13 +505,16 @@ export async function VerifySubscriberOTP(
     return { success: false, error: "User not found" };
   }
 
-  // Check verification code
-  if (user.verification_code !== code) {
+  if (
+    typeof code !== "string" ||
+    !user.verification_code ||
+    !user.verification_expires_at ||
+    user.verification_code !== code
+  ) {
     return { success: false, error: "Invalid verification code" };
   }
 
-  // Check expiry
-  if (user.verification_expires_at && new Date(user.verification_expires_at) < new Date()) {
+  if (new Date(user.verification_expires_at) < new Date()) {
     return { success: false, error: "Verification code expired" };
   }
 
@@ -523,12 +526,12 @@ export async function VerifySubscriberOTP(
   });
 
   // Create or get email method
-  let method = await db.getSubscriberMethodByUserAndType(user.id, "email", normalizedEmail);
+  let method = await db.getSubscriberMethodByUserAndType(user.id, "email", user.email);
   if (!method) {
     method = await db.createSubscriberMethod({
       subscriber_user_id: user.id,
       method_type: "email",
-      method_value: normalizedEmail,
+      method_value: user.email,
       status: "ACTIVE",
     });
   }
@@ -537,7 +540,7 @@ export async function VerifySubscriberOTP(
   const tokenPayload: SubscriberTokenPayload = {
     subscriber_user_id: user.id,
     subscriber_method_id: method.id,
-    email: normalizedEmail,
+    email: user.email,
     type: "subscriber",
   };
 
