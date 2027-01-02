@@ -647,6 +647,39 @@ describe("a changed destination never gets a stored secret", () => {
     expect(await storedTypeData("API")).toEqual(MONITORS.API);
   });
 
+  it("stores no masked token request body for a new token URL", async () => {
+    const [row] = await dashboardOk("editor", "getMonitors", { tag: monitorTag("API") });
+    const shown = JSON.parse(row.type_data);
+    const token_request = { ...shown.token_request, url: moved("token") };
+    const { monitor } = await (await v4.getMonitor(monitorTag("API"))).json();
+
+    const saved = await dashboard("editor", "storeMonitorData", {
+      ...row,
+      type_data: JSON.stringify({ ...shown, token_request }),
+    });
+    const patched = await v4.patchMonitor(monitorTag("API"), { type_data: { ...monitor.type_data, token_request } });
+
+    expect(token_request.body).toBe(MASK);
+    expect([saved.status, patched.status]).toEqual([400, 400]);
+    expect(await storedTypeData("API")).toEqual(MONITORS.API);
+  });
+
+  it.each([
+    ["every field", undefined],
+    ["a token URL only", { url: "https://auth.example.com/oauth/token" }],
+  ])("refuses a PATCH that changes the type and keeps a token request with %s", async (_name, token_request) => {
+    const stored = { ...MONITORS.API, ...(token_request && { token_request }) };
+    await knex("monitors")
+      .where({ tag: monitorTag("API") })
+      .update({ type_data: JSON.stringify(stored) });
+    const type_data = { url: "https://prom.example.com", proxy: "", headers: [], body: "", query: "up" };
+
+    const response = await v4.patchMonitor(monitorTag("API"), { monitor_type: "PROMETHEUS", type_data });
+
+    expect(response.status).toBe(400);
+    expect(await storedTypeData("API")).toEqual(stored);
+  });
+
   it("stores no masked Docker login for another host, even with no other secret", async () => {
     const response = await v4.patchMonitor(monitorTag("DOCKER"), {
       type_data: { ...MONITORS.DOCKER, daemon: `tcp://${MASK}@moved.example.com:2375` },
@@ -742,6 +775,14 @@ it("POST /api/v4/monitors rejects a masked URL copied from another monitor", asy
 
   expect(response.status).toBe(400);
   expect(await knex("monitors").where({ tag: "copied" })).toEqual([]);
+});
+
+it("a read shows a token URL as its origin and a mask", () => {
+  const token_request = { url: "https://auth.example.com/oauth/token?tenant=acme", token_path: "data.token" };
+
+  expect(MaskStoredSecrets({ token_request }, MONITOR_LABELS.API)).toEqual({
+    token_request: { url: "https://auth.example.com/********", token_path: "data.token" },
+  });
 });
 
 describe("a Docker address read back", () => {

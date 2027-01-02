@@ -294,6 +294,13 @@ describe("ApplySecretsToHeaders", () => {
     expect(out).toEqual({ "X-Set": "$MISSING" });
   });
 
+  it("turns a number into text, with or without a secret to put in", () => {
+    const headers = [{ key: "X-Api-Version", value: 2 as unknown as string }];
+
+    expect(ApplySecretsToHeaders(headers, [])).toEqual({ "X-Api-Version": "2" });
+    expect(ApplySecretsToHeaders(headers, [secret("$TOKEN", "abc123")])).toEqual({ "X-Api-Version": "2" });
+  });
+
   it("returns an empty object for missing headers", () => {
     expect(ApplySecretsToHeaders(undefined, [])).toEqual({});
     expect(ApplySecretsToHeaders(null, [])).toEqual({});

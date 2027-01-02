@@ -1,5 +1,5 @@
 import axios, { type AxiosRequestConfig } from "axios";
-import { AxiosProxyConfig } from "../proxy.js";
+import { AxiosProxyConfig, RedactErrorText } from "../proxy.js";
 import GC from "../../global-constants.js";
 import version from "../../version.js";
 import { GetRequiredSecrets, ReplaceAllOccurrences, ApplySecretsToHeaders } from "../tool.js";
@@ -101,19 +101,21 @@ class PrometheusCall {
       timeout,
       data: `query=${encodeURIComponent(data.query)}`,
       validateStatus: () => true, // handle non-2xx ourselves
-      ...AxiosProxyConfig(proxy, {}, { rejectUnauthorized: !data.allowSelfSignedCert }),
     };
 
     // 1. Transport errors -> DOWN.
     let response;
     try {
-      response = await axios(endpoint, options);
+      // A proxy URL that does not parse throws here, so it fails like any other request
+      const agents = AxiosProxyConfig(proxy, {}, { rejectUnauthorized: !data.allowSelfSignedCert });
+      response = await axios(endpoint, { ...options, ...agents });
     } catch (err: unknown) {
       const error = err as { code?: string; message?: string };
       if (error.code === "ECONNABORTED" || (error.message && error.message.includes("timeout"))) {
         return this.fail(GC.TIMEOUT, `Request timed out after ${timeout}ms`);
       }
-      return this.fail(GC.ERROR, error.message || "Network error");
+      const values = this.envSecrets.map((s) => s.replace);
+      return this.fail(GC.ERROR, RedactErrorText(error.message || "", values) || "Network error");
     }
 
     // 1b. HTTP non-2xx -> DOWN (surface the prometheus error field if present).

@@ -149,15 +149,17 @@ Cheerio runs about 20 times slower in the sandbox than in Node.js. A 1 MB page t
 ### Replace `fetch` in an eval {#replace-fetch}
 
 - **The second URL is fixed**: add a second [API monitor](/docs/v4/monitors/api). To show one status, add both monitors to a [Group monitor](/docs/v4/monitors/group). When only one of the two is **DOWN**, the group reports **DEGRADED**, so an alert on **DOWN** alone does not fire.
-- **The second URL comes from the first response, or the check needs a login**: run your own script outside Kener. Make the script call the URL of a [Heartbeat monitor](/docs/v4/monitors/heartbeat) when every step passes.
+- **The check needs a login that returns an access token**: use the [token request](/docs/v4/monitors/api#token-request) of an API monitor.
+- **The second URL comes from the first response, or the login gives no access token**: run your own script outside Kener. Make the script call the URL of a [Heartbeat monitor](/docs/v4/monitors/heartbeat) when every step passes.
 
 ## Stored secrets {#stored-secrets}
 
-The dashboard and the REST API show these stored values as `********`: each header value, the request `body`, a SQL `connectionString`, a Docker `tlsKey`, and a heartbeat `secretString`. The `url` and `proxy` of an API or Prometheus monitor show only their origin, for example `https://api.example.com/********`, because a URL can carry a token in its user info, path, or query. A Docker `daemon` address hides only its `user:password`. Monitor checks use the real values.
+The dashboard and the REST API show these stored values as `********`: each header value, the request `body`, the header values and `body` of a [token request](/docs/v4/monitors/api#token-request), a SQL `connectionString`, a Docker `tlsKey`, and a heartbeat `secretString`. The `url` and `proxy` of an API or Prometheus monitor, and the token request `url`, show only their origin, for example `https://api.example.com/********`, because a URL can carry a token in its user info, path, or query. A Docker `daemon` address hides only its `user:password`. Monitor checks use the real values.
 
 - The dashboard shows the heartbeat secret to users with `monitors.write`, so they can copy the heartbeat URL.
 - A save that sends a masked value back keeps the stored value. To change a secret or a URL, type the full new value.
-- Kener sends a stored secret only to the destination it was saved with. The destination is the `url` and `proxy` of an API or Prometheus monitor, and the `daemon` and `connectionType` of a Docker monitor. A save that changes a destination or the monitor type must send every secret again. If it sends a masked value back, or a `PATCH` leaves a stored secret out, the save fails with `400` and names each field to send. A `PATCH` without `type_data` keeps every stored value, even when it changes `monitor_type`.
+- Kener sends a stored secret only to the destination it was saved with. The destination is the `url` and `proxy` of an API or Prometheus monitor, the token request `url` of an API monitor, and the `daemon` and `connectionType` of a Docker monitor. A save that changes a destination or the monitor type must send every secret again. If it sends a masked value back, or a `PATCH` leaves a stored secret out, the save fails with `400` and names each field to send. A `PATCH` without `type_data` keeps every stored value, even when it changes `monitor_type`.
+- A `PATCH` replaces `token_request` as a whole, so a stored header or body that it leaves out is removed.
 - A `$SECRET` reference such as `Bearer $API_TOKEN` is masked too. The value stays in the environment variable `KENER_VAR_API_TOKEN`. Put a URL token in a reference too, for example `?token=$HEALTH_TOKEN`.
 
 ## Related docs {#related-docs}

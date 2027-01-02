@@ -366,6 +366,7 @@ Custom variables (format: `$VARIABLE_NAME`) can be used in:
 7. **Alert Trigger Bodies**
 8. **Monitor Proxy URLs** (API and Prometheus monitors)
 9. **Docker TLS Fields** (`tlsCa`, `tlsCert`, `tlsKey`)
+10. **Token Request URL, Headers and Body** (API monitors)
 
 ### Variable Syntax {#variable-syntax}
 

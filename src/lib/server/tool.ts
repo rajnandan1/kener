@@ -226,8 +226,9 @@ function ApplySecretsToHeaders(
   if (!Array.isArray(headers)) return out;
   for (const header of headers) {
     if (!header || !header.key) continue;
-    let key = header.key;
-    let value = header.value ?? "";
+    // A stored header can hold a number, which has no `replace`
+    let key = String(header.key);
+    let value = String(header.value ?? "");
     for (const secret of secrets) {
       if (secret.replace === undefined) continue;
       key = ReplaceAllOccurrences(key, secret.find, secret.replace);

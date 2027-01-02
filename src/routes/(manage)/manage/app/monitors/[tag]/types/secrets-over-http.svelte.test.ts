@@ -9,6 +9,8 @@ const WARNING = /sent in cleartext/g;
 const warnings = (el: HTMLElement) => (el.textContent?.match(WARNING) ?? []).length;
 const auth = [{ key: "Authorization", value: "Bearer $TOKEN" }];
 
+const tokenRequest = (scheme: string) => ({ url: `${scheme}://auth.internal/token`, body: "client_secret=$SECRET" });
+
 const apiCases: Array<[string, Record<string, unknown>, number]> = [
   ["http url + $ header", { url: "http://a.internal/h", headers: auth }, 1],
   ["https url + $ header", { url: "https://a.example.com/h", headers: auth }, 0],
@@ -19,6 +21,10 @@ const apiCases: Array<[string, Record<string, unknown>, number]> = [
   ["https url + http proxy $", { url: "https://a.example.com", proxy: "http://u:$PASS@p:3128" }, 1],
   ["https url + https proxy $", { url: "https://a.example.com", proxy: "https://u:$PASS@p:3128" }, 0],
   ["https url + http proxy no $", { url: "https://a.example.com", proxy: "http://p:3128", headers: auth }, 0],
+  ["http token URL with $", { url: "https://a.example.com", token_request: tokenRequest("http") }, 1],
+  ["https token URL with $", { url: "https://a.example.com", token_request: tokenRequest("https") }, 0],
+  ["http url + token request", { url: "http://a.internal/h", token_request: { url: "https://auth.example.com" } }, 1],
+  ["http url + http token URL", { url: "http://a.internal/h", token_request: tokenRequest("http") }, 1],
 ];
 
 const promCases: Array<[string, Record<string, unknown>, number]> = [

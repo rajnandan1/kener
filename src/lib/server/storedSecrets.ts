@@ -16,6 +16,7 @@ import type {
   SqlMonitorTypeData,
   SslMonitorTypeData,
   TcpMonitorTypeData,
+  TokenRequest,
 } from "./types/monitor.js";
 
 export const MASKED_SECRET = "********";
@@ -31,7 +32,7 @@ export interface Labels {
   readonly [field: string]: FieldLabel | Labels;
 }
 export type RecordLabels = Labels | "plain" | undefined;
-type LabelsOf<T> = { readonly [K in keyof Required<T>]: FieldLabel };
+type LabelsOf<T> = { readonly [K in keyof Required<T>]: FieldLabel | Labels };
 
 /** v3 saved these fields too. No code reads them now, but a record that v3 saved still has them. */
 interface V3TriggerMeta {
@@ -80,6 +81,12 @@ export const MONITOR_LABELS = {
     follow_redirects: "plain",
     max_redirects: "plain",
     hideURLForGet: "plain",
+    token_request: {
+      url: URL_WITH_SECRET,
+      headers: "secret",
+      body: "secret",
+      token_path: "plain",
+    } satisfies LabelsOf<TokenRequest>,
   },
   PING: { hosts: "destination", pingEval: "plain", hostsV4: "plain", hostsV6: "plain" },
   TCP: { hosts: "destination", tcpEval: "plain" },
@@ -300,6 +307,11 @@ const labelOf = (labels: Labels | undefined, field: string) =>
   labels && Object.hasOwn(labels, field) ? labels[field] : undefined;
 const isBlank = (value: unknown) => value === undefined || value === null || value === "";
 
+function holdsMask(value: unknown, isMask: IsMask): boolean {
+  if (typeof value === "string") return value.includes(MASKED_SECRET) || isMask(value);
+  return !!value && typeof value === "object" && Object.values(value).some((v) => holdsMask(v, isMask));
+}
+
 function has(label: FieldLabel | Labels, want: Label): boolean {
   if (isLabels(label)) return false;
   return typeof label === "string" ? label === want : label.includes(want);
@@ -397,7 +409,11 @@ function restoreValue(
   }
   if (!has(label, "secret")) return sent;
   if (Array.isArray(sent)) return restoreList(sent, stored, label, path, isMask, r);
-  if (typeof sent !== "string") return sent;
+  if (typeof sent !== "string") {
+    // An object that no label describes: a mask inside it cannot be matched to its stored secret
+    if (holdsMask(sent, isMask)) r.lost.push(path);
+    return sent;
+  }
   if (has(label, "destination")) {
     if (maskAfterOrigin(sent) !== sent) return sent;
     if (!isBlank(stored) && sent === maskValue(stored, label, hideAll)) {
