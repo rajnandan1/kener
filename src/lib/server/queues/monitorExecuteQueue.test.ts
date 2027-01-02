@@ -1,10 +1,9 @@
 import { beforeAll, describe, expect, it, vi } from "vitest";
-import type { MonitoringResult } from "../types/monitor";
 
 const { check, incidents, processor, push } = vi.hoisted(() => ({
   check: vi.fn(),
   incidents: vi.fn(),
-  processor: { run: undefined as undefined | ((job: unknown) => Promise<Record<number, MonitoringResult>>) },
+  processor: { run: undefined as undefined | ((job: unknown) => Promise<void>) },
   push: vi.fn(),
 }));
 vi.mock("./q.js", () => ({
@@ -29,8 +28,13 @@ vi.mock("../db/db.js", () => ({
 import { push as schedule } from "./monitorExecuteQueue";
 
 const TS = 1_700_000_040;
-const run = async (monitor: { default_status?: string } = {}) =>
-  (await processor.run!({ data: { monitor: { tag: "t", ...monitor }, ts: TS } }))[TS];
+// The result goes to the response queue, which stores it.
+const run = async (monitor: { default_status?: string } = {}) => {
+  push.mockClear();
+  await processor.run!({ data: { monitor: { tag: "t", ...monitor }, ts: TS } });
+  expect(push).toHaveBeenCalledExactlyOnceWith("t", TS, expect.anything());
+  return push.mock.lastCall![2];
+};
 
 beforeAll(async () => {
   await schedule({ tag: "t" } as Parameters<typeof schedule>[0], TS);

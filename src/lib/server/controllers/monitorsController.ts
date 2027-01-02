@@ -111,13 +111,13 @@ interface InterpolatedDataEntry {
   status: string;
 }
 
-export const InsertMonitoringData = async (data: MonitoringDataInput): Promise<MonitoringData | null> => {
+export const InsertMonitoringData = async (data: MonitoringDataInput): Promise<void> => {
   //do validation if present all fields below
   if (!data.monitor_tag || !data.timestamp || !data.status || !data.type) {
     throw new Error("Invalid data");
   }
 
-  return await db.insertMonitoringData({
+  await db.insertMonitoringData({
     monitor_tag: data.monitor_tag,
     timestamp: data.timestamp,
     status: data.status,

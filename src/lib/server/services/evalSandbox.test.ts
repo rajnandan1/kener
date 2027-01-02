@@ -3,6 +3,7 @@ import { once } from "node:events";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import * as cheerio from "cheerio";
 import { DefaultAPIEval, DefaultGamedigEval, DefaultPingEval, DefaultTCPEval } from "../../anywhere.js";
+import seedMonitorData from "../db/seedMonitorData";
 import { RunMonitorEval } from "./evalSandbox";
 
 const up = `{ status: "UP", latency: 1 }`;
@@ -67,6 +68,70 @@ describe("RunMonitorEval gives the same result as Node.js", () => {
     ["the atob example from issue 246", base64Eval, [200, 15, btoa(JSON.stringify({ status: "DEGRADED" }))]],
   ])("%s", async (_name, code, args) => {
     expect(await RunMonitorEval(code, args)).toEqual(await runInNode(code, args));
+  });
+});
+
+describe("a default eval", () => {
+  const spawned = () =>
+    vi.spyOn(ChildProcess.prototype as ChildProcess & { spawn(options: unknown): unknown }, "spawn");
+  const sampleMonitor = seedMonitorData.find(({ monitor_type }) => monitor_type === "API")!;
+
+  it.each([
+    ["API with 302", DefaultAPIEval, [302, 15, "moved"]],
+    ["API with 429", DefaultAPIEval, [429, 15, "slow down"]],
+    ["API with 404", DefaultAPIEval, [404, 15, "no"]],
+    [
+      "Ping",
+      DefaultPingEval,
+      [
+        [
+          { alive: true, latency: 10 },
+          { alive: false, latency: 5 },
+        ],
+      ],
+    ],
+    ["Ping without a reading", DefaultPingEval, [[{ alive: false, latency: null }]]],
+    ["Ping without a host", DefaultPingEval, [[]]],
+    [
+      "TCP",
+      DefaultTCPEval,
+      [
+        [
+          { status: "open", latency: 3.5 },
+          { status: "open", latency: 1 },
+        ],
+      ],
+    ],
+    ["TCP without a host", DefaultTCPEval, [[]]],
+    ["GameDig", DefaultGamedigEval, [40, { players: [] }]],
+    ["GameDig without a ping", DefaultGamedigEval, [undefined, {}]],
+  ])("gives the result of the sandbox without a process: %s", async (_name, code, args) => {
+    const inSandbox = await RunMonitorEval(`${code} // changed`, args);
+    const spawn = spawned();
+
+    expect(await RunMonitorEval(code, args)).toEqual(inSandbox);
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["brackets, as Kener 3 saved it", `(${DefaultAPIEval})`],
+    ["Windows line ends", DefaultAPIEval.replaceAll("\n", "\r\n")],
+    ["the spelling of the sample monitor", JSON.parse(sampleMonitor.type_data).eval],
+  ])("needs no process with %s", async (_name, code) => {
+    const spawn = spawned();
+
+    expect(await RunMonitorEval(code, [200, 15, "ok"])).toEqual({ status: "UP", latency: 15 });
+    expect(spawn).not.toHaveBeenCalled();
+  });
+
+  it("runs in the sandbox after a change", async () => {
+    const spawn = spawned();
+
+    expect(await RunMonitorEval(DefaultAPIEval.replace("429", "404"), [404, 15, "ok"])).toEqual({
+      status: "UP",
+      latency: 15,
+    });
+    expect(spawn).toHaveBeenCalledOnce();
   });
 });
 

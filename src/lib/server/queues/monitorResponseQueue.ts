@@ -4,7 +4,6 @@ import q from "./q.js";
 import { InsertMonitoringData } from "../controllers/controller.js";
 import { SetLastMonitoringValue } from "../cache/setGet.js";
 import alertingQueue from "./alertingQueue.js";
-import type { MonitoringData } from "../types/db.js";
 let monitorResponseQueue: Queue | null = null;
 let worker: Worker | null = null;
 const queueName = "monitorResponseQueue";
@@ -34,7 +33,7 @@ const getQueue = () => {
 const addWorker = () => {
   if (worker) return worker;
 
-  worker = q.createWorker(getQueue(), async (job: Job): Promise<MonitoringData | null> => {
+  worker = q.createWorker(getQueue(), async (job: Job): Promise<void> => {
     const {
       monitorTag,
       ts,
@@ -49,7 +48,7 @@ const addWorker = () => {
       cert_trusted,
     } = job.data as JobData;
 
-    const dbRes = await InsertMonitoringData({
+    await InsertMonitoringData({
       monitor_tag: monitorTag,
       timestamp: ts,
       status: status,
@@ -58,11 +57,6 @@ const addWorker = () => {
       error_message: error_message,
       raw_status: raw_status,
     });
-
-    if (!dbRes) {
-      console.error("Failed to insert monitoring data for monitorTag:", monitorTag, "timestamp:", ts);
-      throw new Error("Failed to insert monitoring data");
-    }
 
     await SetLastMonitoringValue(monitorTag, {
       monitor_tag: monitorTag,
@@ -73,13 +67,6 @@ const addWorker = () => {
       ...(expiry_at ? { expiry_at, issuer_cn, issuer_o, cert_trusted } : {}),
     });
     alertingQueue.push(monitorTag, ts, status);
-
-    return dbRes;
-  });
-
-  worker.on("completed", (job: Job, returnvalue: any) => {
-    // const { monitorTag, ts, status, latency, type } = job.data as JobData;
-    // console.log(`💾 Store: ${monitorTag} @ ${new Date(ts * 1000).toISOString()}`);
   });
 
   return worker;

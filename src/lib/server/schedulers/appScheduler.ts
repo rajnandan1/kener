@@ -72,13 +72,7 @@ const addWorker = () => {
 
     //we have to update the maintenances events also
     await UpdateMaintenanceEventStatuses();
-
-    return activeMonitors.length;
   });
-
-  // worker.on("completed", (job: Job, returnvalue: any) => {
-  //   console.log(`Queue: `, returnvalue);
-  // });
 
   return worker;
 };

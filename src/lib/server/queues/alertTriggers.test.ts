@@ -223,6 +223,74 @@ describe("an alert with several triggers", () => {
   });
 });
 
+describe("the reads of a check", () => {
+  const addAlert = async () =>
+    CreateMonitorAlertConfig({
+      monitor_tags: [TAG],
+      alert_for: "STATUS",
+      alert_value: "DOWN",
+      failure_threshold: 1,
+      success_threshold: 1,
+      trigger_ids: [
+        await addTrigger("Mail", "email", { to: "ops@example.com", from: "", email_subject: "s", email_body: "b" }),
+      ],
+    });
+
+  beforeEach(() => sendEmail.mockReset());
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it("do not include the monitor when it has no alert", async () => {
+    const getMonitors = vi.spyOn(db, "getMonitors");
+
+    await check("DOWN");
+
+    expect(getMonitors).not.toHaveBeenCalled();
+  });
+
+  it("include the site data only when there is a message to send", async () => {
+    await addAlert();
+    const getAllSiteData = vi.spyOn(db, "getAllSiteData");
+
+    await check("UP");
+    expect(getAllSiteData).not.toHaveBeenCalled();
+
+    await check("DOWN");
+    expect(getAllSiteData).toHaveBeenCalled();
+    expect(sendEmail).toHaveBeenCalledOnce();
+  });
+
+  it("leave the alert and its message to the next check when the site data cannot be read", async () => {
+    await addAlert();
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const fail = () => vi.spyOn(db, "getAllSiteData").mockRejectedValueOnce(new Error("connection lost"));
+
+    fail();
+    await check("DOWN");
+    expect(await alertStatuses()).toEqual([]);
+    await check("DOWN");
+    expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+
+    fail();
+    await check("UP");
+    expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+    await check("UP");
+    expect(await alertStatuses()).toEqual(["RESOLVED"]);
+    expect(sendEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it("fail the job when the alert cannot be read, so that the queue runs it again", async () => {
+    await addAlert();
+    const original = db.getMonitorAlertConfigs;
+    vi.spyOn(db, "getMonitorAlertConfigs")
+      .mockImplementationOnce(original)
+      .mockRejectedValueOnce(new Error("connection lost"));
+
+    await expect(check("DOWN")).rejects.toThrow("connection lost");
+  });
+});
+
 describe("several evaluations of one monitor at the same time", () => {
   type AlertWrite = "insertMonitorAlertV2" | "updateMonitorAlertV2Status" | "addIncidentToAlert";
 

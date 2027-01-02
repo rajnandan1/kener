@@ -120,7 +120,7 @@ async function manualIncident(
 const addWorker = () => {
   if (worker) return worker;
 
-  worker = q.createWorker(getQueue(), async (job: Job): Promise<MonitoringResultTS> => {
+  worker = q.createWorker(getQueue(), async (job: Job): Promise<void> => {
     const { monitor, ts } = job.data as JobData;
     const serviceClient = new Service(monitor as MonitorWithType);
 
@@ -239,13 +239,6 @@ const addWorker = () => {
     for (const timestamp in mergedData) {
       monitorResponseQueue.push(monitor.tag, parseInt(timestamp), mergedData[timestamp]);
     }
-
-    return mergedData;
-  });
-
-  worker.on("completed", (job: Job, returnvalue: any) => {
-    // const { monitor, ts } = job.data as JobData;
-    // console.log(`📀 Execute: ${monitor.tag} @ ${new Date(ts * 1000).toISOString()}`);
   });
 
   return worker;
