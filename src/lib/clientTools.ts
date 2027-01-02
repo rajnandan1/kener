@@ -3,6 +3,7 @@ import type { GroupMemberDisplay } from "$lib/server/types/monitor";
 import GC, { PAGE_STATUS_MESSAGES } from "$lib/global-constants";
 import type { StatusType } from "$lib/types/status";
 import type { EventDisplaySettings, EventListPlacement } from "$lib/types/site";
+import type { PageSettingsLatencyDisplay } from "$lib/types/api";
 
 function ParseLatency(latencyMs: number): string {
   if (!!!latencyMs) {
@@ -93,6 +94,27 @@ function OwnValue<T>(record: Partial<Record<string, T>> | null | undefined, key:
 
 function ResolveGroupMemberDisplay(value: unknown): GroupMemberDisplay {
   return value === "INLINE" ? "INLINE" : "DRAWER";
+}
+
+/** Which values a monitor row shows. A missing or wrong-typed flag takes its default: the average only. */
+function ResolveMonitorLatencyDisplay(value: unknown): PageSettingsLatencyDisplay {
+  const stored = (value ?? {}) as Record<string, unknown>;
+  const flag = (key: keyof PageSettingsLatencyDisplay, fallback: boolean) => {
+    const on = stored[key];
+    return typeof on === "boolean" ? on : fallback;
+  };
+  return { current: flag("current", false), avg: flag("avg", true), min: flag("min", false), max: flag("max", false) };
+}
+
+/** The labelled values of a monitor row, in display order. A value that is off or empty is left out. */
+function BuildLatencyDisplay(
+  display: PageSettingsLatencyDisplay,
+  values: Record<keyof PageSettingsLatencyDisplay, string>,
+  labels: Record<keyof PageSettingsLatencyDisplay, string>,
+): { label: string; value: string }[] {
+  return (["current", "avg", "min", "max"] as const)
+    .filter((key) => display[key] && values[key])
+    .map((key) => ({ label: labels[key], value: values[key] }));
 }
 
 function ResolveSslExpiresAtMs(latestData: { expiry_at?: string | null } | null | undefined): number | null {
@@ -540,6 +562,8 @@ export {
   IsReading,
   ValueDomain,
   ResolveGroupMemberDisplay,
+  ResolveMonitorLatencyDisplay,
+  BuildLatencyDisplay,
   ResolveSslExpiresAtMs,
   GetSslSecurityState,
   SslSecurityLabelKey,

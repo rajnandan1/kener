@@ -29,6 +29,8 @@ export interface MonitorBarResponse {
   toTimeStamp: number;
   maxLatency: string;
   minLatency: string;
+  /** The value of the latest check; empty when it has no reading. */
+  currentLatency: string;
   monitorType?: string;
   display?: MonitorValueDisplay | null;
   sslExpiresAt?: number | null;

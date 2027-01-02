@@ -3,7 +3,12 @@ import { GetMinuteStartNowTimestampUTC, BeginningOfMinute, BeginningOfDay } from
 import { GetPageByPathWithMonitors, GetLatestMonitoringDataAllActive } from "./controller.js";
 import { GetMonitors, GetMonitorsParsed } from "./monitorsController.js";
 import { GroupMembersForViewer, MemberTags } from "../groupMembers.js";
-import { GetStatusSummary, GetStatusBgColor, ResolveGroupMemberDisplay } from "../../clientTools";
+import {
+  GetStatusSummary,
+  GetStatusBgColor,
+  ResolveGroupMemberDisplay,
+  ResolveMonitorLatencyDisplay,
+} from "../../clientTools";
 
 import type {
   IncidentRecord,
@@ -29,6 +34,7 @@ const defaultPageSettings: PageSettingsType = {
     mobile: GC.DEFAULT_STATUS_HISTORY_DAYS_MOBILE,
   },
   monitor_layout_style: GC.DEFAULT_MONITOR_LAYOUT_STYLE,
+  monitor_latency_display: ResolveMonitorLatencyDisplay(undefined),
 };
 
 export interface NotificationPayload {

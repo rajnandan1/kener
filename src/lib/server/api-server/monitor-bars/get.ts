@@ -104,12 +104,13 @@ export default async function get(req: APIServerRequest): Promise<Response> {
       .map(async (tag) => {
         const monitor = monitorByTag.get(tag);
         if (!monitor) return null;
+        const latest = latestDataByTag.get(tag);
         const payload = buildMonitorBarResponseFromRawData(
           monitor,
           aggregatedByTag.get(tag) || [],
           dayStarts,
           latestStatusByTag.get(tag) || GC.NO_DATA,
-          monitor.monitor_type === "SSL" ? await AttachSslCacheFields(latestDataByTag.get(tag)) : null,
+          monitor.monitor_type === "SSL" ? await AttachSslCacheFields(latest) : latest,
         );
         return { tag, payload };
       }),

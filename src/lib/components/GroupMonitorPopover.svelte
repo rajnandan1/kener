@@ -7,6 +7,7 @@
   import { requestMonitorBar } from "$lib/client/monitor-bar-client";
   import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
   import type { GroupMemberDisplay } from "$lib/server/types/monitor";
+  import type { PageSettingsLatencyDisplay } from "$lib/types/api";
   import MonitorBar from "$lib/components/MonitorBar.svelte";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
   import Lock from "@lucide/svelte/icons/lock";
@@ -24,6 +25,7 @@
     endOfDayTodayAtTz: number;
     display?: GroupMemberDisplay;
     compactMembers?: boolean;
+    latencyDisplay?: PageSettingsLatencyDisplay;
     children: Snippet;
   }
 
@@ -34,6 +36,7 @@
     endOfDayTodayAtTz,
     display = "DRAWER",
     compactMembers = false,
+    latencyDisplay,
     children
   }: Props = $props();
   const panelId = $props.id();
@@ -59,14 +62,19 @@
       <div class="{i < tags.length - 1 ? 'border-b' : ''} py-2 pb-4">
         {#if OwnValue(monitorBarPromiseByTag, tag)}
           {#await OwnValue(monitorBarPromiseByTag, tag)}
-            <MonitorBar {tag} {...rowProps} />
+            <MonitorBar {tag} {latencyDisplay} {...rowProps} />
           {:then monitorBarData}
-            <MonitorBar {tag} prefetchedData={monitorBarData} {...rowProps} />
+            <MonitorBar {tag} prefetchedData={monitorBarData} {latencyDisplay} {...rowProps} />
           {:catch err}
-            <MonitorBar {tag} prefetchedError={err instanceof Error ? err.message : "Unknown error"} {...rowProps} />
+            <MonitorBar
+              {tag}
+              prefetchedError={err instanceof Error ? err.message : "Unknown error"}
+              {latencyDisplay}
+              {...rowProps}
+            />
           {/await}
         {:else}
-          <MonitorBar {tag} {...rowProps} />
+          <MonitorBar {tag} {latencyDisplay} {...rowProps} />
         {/if}
       </div>
     {/each}

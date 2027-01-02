@@ -4,7 +4,7 @@ import type { StatusType } from "$lib/types/status";
 import type { MonitorRecord, MonitoringData, TimestampStatusCount } from "$lib/server/types/db";
 import { UptimeCalculator, ValidateURL } from "$lib/server/tool";
 import type { MonitorBarResponse } from "./get";
-import { ResolveMonitorValueDisplay, ResolveSslExpiresAtMs } from "$lib/clientTools";
+import { FormatMonitorValue, IsReading, ResolveMonitorValueDisplay, ResolveSslExpiresAtMs } from "$lib/clientTools";
 import { AttachSslCacheFields } from "$lib/server/controllers/monitorsController";
 import { localDayStarts } from "$lib/zonedClock";
 
@@ -93,22 +93,20 @@ const fillMissingUptimeData = (rawUptimeData: TimestampStatusCount[], dayStarts:
 export const buildMonitorBarResponse = async (
   monitor: MonitorRecord,
   dayStarts: number[],
-  latestStatus?: StatusType,
 ): Promise<MonitorBarResponse> => {
-  const isSsl = monitor.monitor_type === "SSL";
   const [rawUptimeData, latestData] = await Promise.all([
     queryByDay(dayStarts, (start, dayLength, days) =>
       db.getStatusCountsByInterval(monitor.tag, start, dayLength, days),
     ),
-    latestStatus && !isSsl ? Promise.resolve(null) : db.getLatestMonitoringData(monitor.tag),
+    db.getLatestMonitoringData(monitor.tag),
   ]);
-  const latest = isSsl ? await AttachSslCacheFields(latestData) : latestData;
+  const latest = monitor.monitor_type === "SSL" ? await AttachSslCacheFields(latestData) : latestData;
 
   return buildMonitorBarResponseFromRawData(
     monitor,
     rawUptimeData,
     dayStarts,
-    latestStatus || (latest?.status as StatusType) || GC.NO_DATA,
+    (latest?.status as StatusType) || GC.NO_DATA,
     latest,
   );
 };
@@ -141,6 +139,7 @@ export const buildMonitorBarResponseFromRawData = (
     monitorSettings.uptime_formula_denominator,
     display,
   );
+  const current = latestData?.latency;
 
   return {
     name: monitor.name,
@@ -155,6 +154,7 @@ export const buildMonitorBarResponseFromRawData = (
     avgLatency: uptimeCalculationResult.avgLatency,
     maxLatency: uptimeCalculationResult.maxLatency,
     minLatency: uptimeCalculationResult.minLatency,
+    currentLatency: IsReading(current, display) ? FormatMonitorValue(current, display) : "",
     monitorType: monitor.monitor_type,
     display,
     sslExpiresAt: isSsl ? ResolveSslExpiresAtMs(latestData) : null,
