@@ -19,7 +19,7 @@ export interface MonitorBarResponse {
   name: string;
   description: string;
   image: string | null;
-  /** The monitor's Service URL, only when it is an http or https URL. */
+  /** The monitor's Service URL, only when it is an http or https URL, without a user name or password. */
   externalUrl?: string | null;
   currentStatus: StatusType;
   uptime: string;
