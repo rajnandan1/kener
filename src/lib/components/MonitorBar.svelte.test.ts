@@ -81,6 +81,18 @@ describe("MonitorBar latency display", () => {
     );
     expect(lines(container)).toEqual(["Time Remaining: —"]);
   });
+
+  it("isolates each label and value of the certificate lines", async () => {
+    const { container } = await bar({}, { monitorType: "SSL", sslExpiresAt: Date.now() + 41 * 86400000 });
+    const parts = [...container.querySelectorAll("bdi")].map((el) => el.textContent?.trim());
+    expect(parts).toEqual([
+      "Time Remaining:",
+      "41.0d",
+      "Expires At:",
+      expect.stringMatching(/\d{4} \d{2}:\d{2}:\d{2}$/),
+    ]);
+    expect(lines(container)[0]).toBe("Time Remaining: 41.0d");
+  });
 });
 
 const data = (externalUrl: string | null): MonitorBarResponse => ({
