@@ -197,3 +197,26 @@ describe("the latest value of a monitor with a value display", () => {
     });
   });
 });
+
+describe("the Service URL on the monitor page", () => {
+  it.each([
+    ["https://example.com/health?id=1", "https://example.com/health?id=1"],
+    ["https://alice:s3cret@example.com/health", "https://example.com/health"],
+    ["/relative/path", null],
+    ["example.com", null],
+    ["mailto:ops@example.com", null],
+  ])("sends %s as %s", async (external_url, sent) => {
+    const tag = external_url.replace(/\W+/g, "-");
+    await db.insertMonitor({
+      tag,
+      name: tag,
+      status: "ACTIVE",
+      is_hidden: "NO",
+      monitor_type: "NONE",
+      type_data: null,
+      external_url,
+    });
+
+    expect(await loadGroup(false, tag)).toMatchObject({ externalUrl: sent });
+  });
+});
