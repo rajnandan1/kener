@@ -257,7 +257,7 @@ From the maintenances list:
 
 **Warning:** Changing schedule settings affects event generation:
 
-- **One-Time:** Non-completed events deleted, new event created
+- **One-Time:** The open event moves to the new schedule
 - **Recurring:** SCHEDULED and READY events that have not started are deleted, new events generated
 
 ### Editing Schedule {#editing-schedule}
@@ -266,9 +266,8 @@ When you edit start time, RRULE, timezone, or duration:
 
 **For One-Time Maintenances:**
 
-1. All non-completed events are deleted
-2. A new event is generated with the updated schedule
-3. ONGOING or COMPLETED events are preserved
+1. The open event (SCHEDULED, READY, or ONGOING) moves to the updated schedule and keeps its page address
+2. COMPLETED and CANCELLED events are preserved as history
 
 **For Recurring Maintenances:**
 
@@ -309,7 +308,8 @@ Toggle between ACTIVE and INACTIVE:
 
 - Stops new event generation
 - Existing events remain (must manually cancel/delete if needed)
-- Maintenance hidden from users
+- Leaves the lists of ongoing and upcoming maintenances on status pages and monitor pages, and the live events embed
+- Its events stay public and keep their updates. They show on their own pages, on the events page, in the RSS feed, and in the day details of a monitor. Past maintenances still list the completed ones. Delete an event to remove it from all of these
 
 **INACTIVE → ACTIVE:**
 
@@ -323,7 +323,7 @@ Click the **Delete** button at the bottom of the edit page.
 **Warning:** This action:
 
 1. Deletes the maintenance record permanently
-2. Deletes **all** associated events (past and future)
+2. Deletes **all** associated events (past and future) and their updates
 3. Cannot be undone
 
 **Confirmation Required:** You must confirm deletion before it proceeds.

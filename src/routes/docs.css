@@ -19,6 +19,16 @@ body:has(.kener-docs) {
   --primary: oklch(0.58 0.175 43);
   --primary-foreground: oklch(0.985 0.005 43);
   --ring: oklch(0.58 0.175 43);
+  /* Page margin shared by the navigation bar, the landing page and the docs pages. */
+  --docs-margin: 16px;
+
+  @media (min-width: 600px) {
+    --docs-margin: 32px;
+  }
+
+  @media (min-width: 1240px) {
+    --docs-margin: 40px;
+  }
 
   .dark & {
     --primary: oklch(0.7 0.18 43);
@@ -40,12 +50,30 @@ body:has(.kener-docs) {
     --tw-prose-pre-bg: var(--muted);
   }
 
+  .prose :is(h1, h2, h3, h4) {
+    font-weight: 500;
+    letter-spacing: -0.025em;
+    scroll-margin-top: 96px;
+  }
+
+  .prose :is(pre, .code-block) {
+    border-radius: 12px;
+  }
+
+  /* A wide table scrolls inside the article instead of running under the table of contents. */
+  .prose table {
+    display: block;
+    width: max-content;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
   /* Markdown Alerts (from marked-alert) */
   .markdown-alert {
     padding: 0.75rem 1rem;
     margin: 1.5rem 0;
-    border: 2px solid;
-    border-radius: 1rem;
+    border: 1px solid;
+    border-radius: 12px;
     background-color: var(--secondary);
   }
 

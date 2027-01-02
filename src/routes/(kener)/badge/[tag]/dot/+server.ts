@@ -6,6 +6,8 @@ import type { StatusType } from "$lib/types/status.js";
 import { GetLastMonitoringValue } from "$lib/server/cache/setGet.js";
 import type { RequestHandler } from "./$types";
 
+const SAFE_COLOR = /^[#\w(),.% ]{1,40}$/;
+
 export const GET: RequestHandler = async ({ params, url }) => {
   let lastObj: { status: string };
   const { tag } = params;
@@ -28,7 +30,8 @@ export const GET: RequestHandler = async ({ params, url }) => {
   const myColors: StatusColors = await StatusColor();
   const statusToMap = (lastObj?.status as StatusType) || GC.NO_DATA;
 
-  const fillColor = query.get("fillColor") || myColors[statusToMap];
+  const requestedColor = query.get("fillColor");
+  const fillColor = requestedColor && SAFE_COLOR.test(requestedColor) ? requestedColor : myColors[statusToMap];
   let svg = `
 	<svg width="32" height="32"  xmlns="http://www.w3.org/2000/svg">
 		<circle cx="16" cy="16" r="8" fill="${fillColor}" />

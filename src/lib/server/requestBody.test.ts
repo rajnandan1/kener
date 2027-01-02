@@ -63,6 +63,17 @@ describe("readRequestBody", () => {
   });
 });
 
+it.each([
+  [{}, "type_data.token_request.url is required"],
+  [{ token_path: "x" }, "type_data.token_request.url is required"],
+  ["https://auth.example.com/token", "type_data.token_request must be an object or null"],
+  [null, undefined],
+])("the spec answers a token_request of %j with %s", (token_request, message) => {
+  const body = { tag: "api", name: "API", type_data: { token_request } };
+
+  expect(findBodyError(spec.components.schemas.CreateMonitorRequest as unknown as Schema, body)).toBe(message);
+});
+
 it("the spec allows the same monitor types as MONITOR_TYPES", () => {
   for (const name of ["CreateMonitorRequest", "UpdateMonitorRequest"] as const) {
     expect(spec.components.schemas[name].properties.monitor_type.enum).toEqual([...MONITOR_TYPES]);

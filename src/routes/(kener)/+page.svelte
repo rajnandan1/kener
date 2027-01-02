@@ -18,6 +18,7 @@
   import { SveltePurify } from "@humanspeak/svelte-purify";
   import type { PageMonitorLayoutStyle } from "$lib/types/api";
   import GC from "$lib/global-constants.js";
+  import { OwnValue } from "$lib/clientTools";
   let { data } = $props();
   let pageSettings = $derived(data.pageDetails.page_settings);
   let barCount = $derived.by(() =>
@@ -88,7 +89,7 @@
     void Promise.all(
       tags.map(async (tag) => {
         try {
-          const monitorBarData = await requestMonitorBar(tag, days, endOfDayTodayAtTz);
+          const monitorBarData = await requestMonitorBar(tag, days, endOfDayTodayAtTz, $selectedTimezone);
           return { tag, ok: true as const, monitorBarData };
         } catch (err) {
           const errorMessage = err instanceof Error ? err.message : "Unknown error";
@@ -219,14 +220,16 @@
               >
                 <MonitorBar
                   {tag}
-                  prefetchedData={monitorBarDataByTag[tag]}
-                  prefetchedError={monitorBarErrorByTag[tag]}
+                  prefetchedData={OwnValue(monitorBarDataByTag, tag)}
+                  prefetchedError={OwnValue(monitorBarErrorByTag, tag)}
                   days={barCount}
                   {endOfDayTodayAtTz}
-                  groupChildTags={data.monitorGroupMembersByTag?.[tag] || []}
-                  groupMemberDisplay={data.monitorGroupMemberDisplayByTag?.[tag]}
+                  groupChildTags={OwnValue(data.monitorGroupMembersByTag, tag) || []}
+                  groupHiddenCount={OwnValue(data.monitorGroupHiddenCountByTag, tag) || 0}
+                  groupMemberDisplay={OwnValue(data.monitorGroupMemberDisplayByTag, tag)}
                   compact={isCompact}
                   grid={viewType === "compact-grid" || viewType === "default-grid"}
+                  latencyDisplay={pageSettings?.monitor_latency_display}
                 />
               </div>
             {/each}

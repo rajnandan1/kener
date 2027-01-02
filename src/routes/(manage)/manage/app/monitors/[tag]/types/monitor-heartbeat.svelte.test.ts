@@ -48,6 +48,49 @@ describe("monitor-heartbeat form", () => {
     await expect.element(input).toBeValid();
   });
 
+  it("hides the DEGRADED minutes when skipped and keeps their value for later", async () => {
+    const data = $state({
+      secretString: "my-alertmanager-hb-01",
+      degradedRemainingMinutes: 7,
+      downRemainingMinutes: 12,
+    } as HeartbeatMonitorTypeData);
+    const before = JSON.stringify(data);
+    const screen = await render(MonitorHeartbeat, { data, tag: "hb-mon" });
+    const skip = screen.getByRole("checkbox", { name: "Skip DEGRADED" });
+    const degraded = () => screen.container.querySelector<HTMLInputElement>("#hb-degraded");
+
+    await expect.element(skip).not.toBeChecked();
+    expect(degraded()?.value).toBe("7");
+    expect(JSON.stringify(data)).toBe(before);
+
+    await skip.click();
+    await expect.element(skip).toBeChecked();
+    expect(degraded()).toBeNull();
+    expect(data).toMatchObject({ disableDegraded: true, degradedRemainingMinutes: 7 });
+
+    await skip.click();
+    await expect.element(skip).not.toBeChecked();
+    expect(degraded()?.value).toBe("7");
+    expect(data.disableDegraded).toBe(false);
+  });
+
+  it.each([
+    [true, true],
+    ["false", false],
+  ])("reads a saved disableDegraded of %j as checked: %j", async (saved, checked) => {
+    const data = $state({
+      secretString: "my-alertmanager-hb-01",
+      disableDegraded: saved,
+    } as unknown as HeartbeatMonitorTypeData);
+    const screen = await render(MonitorHeartbeat, { data, tag: "hb-mon" });
+    const skip = screen.getByRole("checkbox", { name: "Skip DEGRADED" });
+
+    if (checked) await expect.element(skip).toBeChecked();
+    else await expect.element(skip).not.toBeChecked();
+    expect(screen.container.querySelector("#hb-degraded") === null).toBe(checked);
+    expect(data.disableDegraded).toBe(saved);
+  });
+
   it("generates a secret once on load and lets the user clear it", async () => {
     const data = $state({} as HeartbeatMonitorTypeData);
     const screen = await render(MonitorHeartbeat, { data, tag: "hb-mon" });

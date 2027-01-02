@@ -63,7 +63,7 @@ async function manualMaintenance(
   let manualData = {
     [startTs]: {
       status: impact,
-      latency: 0,
+      latency: null,
       type: GC.MAINTENANCE,
       error_message: "Status set by manual maintenance",
     },
@@ -109,7 +109,7 @@ async function manualIncident(
   let manualData = {
     [startTs]: {
       status: impact,
-      latency: 0,
+      latency: null,
       type: GC.INCIDENT,
       error_message: "Status set by manual incident",
     },
@@ -170,7 +170,7 @@ const addWorker = () => {
       if (([GC.UP, GC.DOWN, GC.DEGRADED] as string[]).indexOf(monitor.default_status) !== -1) {
         defaultData[ts] = {
           status: monitor.default_status,
-          latency: 0,
+          latency: null,
           type: GC.DEFAULT_STATUS,
         };
         if (monitor.default_status !== GC.UP) {
@@ -222,7 +222,7 @@ const addWorker = () => {
     // Incident/maintenance override status but should keep the actual latency from monitoring
     for (const timestamp in mergedData) {
       const ts = parseInt(timestamp);
-      if (realtimeData[ts]?.latency !== undefined && realtimeData[ts].latency > 0) {
+      if (realtimeData[ts]?.latency != null) {
         mergedData[ts].latency = realtimeData[ts].latency;
       }
     }

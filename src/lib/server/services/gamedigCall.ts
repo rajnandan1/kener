@@ -42,7 +42,7 @@ class GamedigCall {
       console.log(`Error while requesting game's information for ${tag}: `, errorMessage);
       return {
         status: GC.DOWN,
-        latency: 0,
+        latency: null,
         type: GC.ERROR,
         error_message: errorMessage,
       };
@@ -50,13 +50,13 @@ class GamedigCall {
 
     try {
       const { status, latency } = await RunMonitorEval(gamedigEval, [responseTime, responseRaw]);
-      return { status, latency: latency ?? 0, type: GC.REALTIME };
+      return { status, latency: latency ?? null, type: GC.REALTIME };
     } catch (error: unknown) {
       const errorMessage = error instanceof Error ? error.message : String(error);
       console.log(`Error in gamedigEval for ${tag}: `, errorMessage);
       return {
         status: GC.DOWN,
-        latency: 0,
+        latency: null,
         type: GC.ERROR,
         error_message: errorMessage,
       };

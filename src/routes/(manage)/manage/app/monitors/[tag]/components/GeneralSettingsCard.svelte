@@ -17,6 +17,8 @@
   import { resolve } from "$app/paths";
   import clientResolver from "$lib/client/resolver.js";
   import GC from "$lib/global-constants.js";
+  import { IsTypeSettingsValid, monitorTypeLabels } from "./typeSettings.js";
+  import type { MonitorType } from "$lib/types/monitor.js";
 
   interface Props {
     monitor: MonitorRecord;
@@ -28,6 +30,8 @@
 
   let savingGeneral = $state(false);
   let uploadingImage = $state(false);
+  // Create Monitor saves the type settings too, so it takes only what the Configuration card can save
+  const incompleteType = $derived(isNew && !IsTypeSettingsValid(monitor.monitor_type, typeData));
 
   async function handleImageUpload(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
@@ -167,7 +171,11 @@
     </div>
     <div class="flex flex-col gap-2">
       <Label for="monitor-external_url">Service URL</Label>
-      <Input id="monitor-external_url" bind:value={monitor.external_url} placeholder="https://example.com/api/health" />
+      <Input id="monitor-external_url" bind:value={monitor.external_url} placeholder="https://example.com" />
+      <p class="text-muted-foreground text-xs">
+        The public address of the service. An http or https URL shows as a link on the status page (not in compact
+        layouts) and as a button on the monitor page. Do not put a password or token in it.
+      </p>
     </div>
 
     <div class="grid grid-cols-2 gap-4">
@@ -283,8 +291,17 @@
       </div>
     </div>
   </Card.Content>
-  <Card.Footer class="flex justify-end">
-    <Button onclick={saveGeneralSettings} disabled={savingGeneral}>
+  <Card.Footer class="flex items-center justify-end gap-4">
+    {#if incompleteType}
+      <p id="create-blocked" class="text-destructive text-xs">
+        To create this monitor, complete the {monitorTypeLabels[monitor.monitor_type as MonitorType]} settings in Configuration.
+      </p>
+    {/if}
+    <Button
+      onclick={saveGeneralSettings}
+      disabled={savingGeneral || incompleteType}
+      aria-describedby={incompleteType ? "create-blocked" : undefined}
+    >
       {#if savingGeneral}
         <Loader class="size-4 animate-spin" />
       {:else}

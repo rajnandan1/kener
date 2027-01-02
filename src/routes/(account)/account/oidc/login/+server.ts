@@ -1,6 +1,7 @@
 import { redirect, error } from "@sveltejs/kit";
 import type { RequestHandler } from "./$types";
 import { GetOidcSettings, BuildAuthorizationUrl } from "$lib/server/controllers/oidcController";
+import { CookieConfig } from "$lib/server/controllers/commonController";
 
 export const GET: RequestHandler = async ({ url, cookies }) => {
   const settings = await GetOidcSettings();
@@ -14,13 +15,12 @@ export const GET: RequestHandler = async ({ url, cookies }) => {
   try {
     const { url: authUrl, state, nonce, codeVerifier } = await BuildAuthorizationUrl(settings, callbackUrl);
 
-    const isSecure = process.env.ORIGIN?.startsWith("https://") ?? false;
-    const cookiePath = process.env.KENER_BASE_PATH || "/";
+    const { path, secure } = CookieConfig(url.protocol);
 
     const cookieOptions = {
-      path: cookiePath,
+      path,
       httpOnly: true,
-      secure: isSecure,
+      secure,
       sameSite: "lax" as const,
       maxAge: 600,
     };

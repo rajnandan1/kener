@@ -3,6 +3,7 @@ import subscriptionUpdateTemplate from "../src/lib/server/templates/general/subs
 import forgotPasswordTemplate from "../src/lib/server/templates/general/forgot_password_template.ts";
 import inviteUserTemplate from "../src/lib/server/templates/general/invite_user_template.ts";
 import verifyEmailTemplate from "../src/lib/server/templates/general/verify_email_template.ts";
+import maintenanceUpdateTemplate from "../src/lib/server/templates/general/maintenance_update_template.ts";
 import type { Knex } from "knex";
 
 export async function seed(knex: Knex): Promise<void> {
@@ -17,6 +18,25 @@ export async function seed(knex: Knex): Promise<void> {
       template_subject: subscriptionAccountCodeTemplate.template_subject,
       template_html_body: subscriptionAccountCodeTemplate.template_html_body,
       template_text_body: subscriptionAccountCodeTemplate.template_text_body,
+    });
+  }
+
+  count = await knex("general_email_templates")
+    .where({ template_id: maintenanceUpdateTemplate.template_id })
+    .count("template_id as CNT")
+    .first();
+
+  if (count && count.CNT == 0) {
+    const source = await knex("general_email_templates")
+      .where({ template_id: subscriptionUpdateTemplate.template_id })
+      .select("template_subject", "template_html_body", "template_text_body")
+      .first();
+    const content = source ?? maintenanceUpdateTemplate;
+    await knex("general_email_templates").insert({
+      template_id: maintenanceUpdateTemplate.template_id,
+      template_subject: content.template_subject,
+      template_html_body: content.template_html_body,
+      template_text_body: content.template_text_body,
     });
   }
 

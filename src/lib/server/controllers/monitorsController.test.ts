@@ -6,14 +6,28 @@ vi.mock("$lib/server/db/db", () => ({
     updateMonitor: vi.fn().mockResolvedValue(1),
     getMonitorsByTag: vi.fn(),
     getMonitors: vi.fn().mockResolvedValue([]),
+    getStatusCountsByIntervalGroupedByMonitor: vi.fn(),
+    getStatusCountsForLastN: vi.fn(),
+    getStatusCountsByInterval: vi.fn(),
   },
 }));
 
+vi.mock("$lib/server/cache/cache", () => ({
+  getCache: vi.fn(),
+  setCache: vi.fn(),
+  deleteCache: vi.fn(),
+}));
+
 import db from "$lib/server/db/db";
+import { getCache } from "$lib/server/cache/cache";
 import {
   CloneMonitor,
   CreateMonitor,
   CreateUpdateMonitor,
+  GetBadge,
+  GetStatusCountsByIntervalGroupedByMonitor,
+  IsUptimeAtLeastXPercent,
+  IsUptimeLessThanXPercent,
   MaskMonitorSecrets,
   mergeLatestMonitoringWithSslCache,
   RestoreMonitorSecrets,
@@ -95,6 +109,26 @@ describe("monitor save: type_data.proxy scheme check", () => {
     await CreateUpdateMonitor({ tag: "none", name: "None", monitor_type: "NONE", type_data: null });
     await CreateUpdateMonitor({ tag: "bad", name: "Bad", monitor_type: "API", type_data: "{not json" });
     expect(mockedDb.insertMonitor).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("monitor save: type_data.token_request shape check", () => {
+  const rejection = "token_request must be an object with a url";
+
+  it("rejects a value that is not an object with a url", async () => {
+    for (const token_request of ["https://auth.example.com", [], {}, { url: " " }, { url: 5 }, 0, false]) {
+      await expect(CreateMonitor(apiMonitor({ token_request }))).rejects.toThrow(rejection);
+    }
+    await expect(CreateUpdateMonitor(apiMonitor({ token_request: "text" }, 7))).rejects.toThrow(rejection);
+    expect(mockedDb.insertMonitor).not.toHaveBeenCalled();
+    expect(mockedDb.updateMonitor).not.toHaveBeenCalled();
+  });
+
+  it("accepts an object with a url, null, and no token_request", async () => {
+    await CreateUpdateMonitor(apiMonitor({ token_request: { url: "$TOKEN_URL" } }));
+    await CreateUpdateMonitor(apiMonitor({ token_request: null }));
+    await CreateUpdateMonitor(apiMonitor({}));
+    expect(mockedDb.insertMonitor).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -228,34 +262,41 @@ describe("monitor type_data secrets", () => {
       { key: "Authorization", value: "********" },
       { key: "Accept", value: "********" },
     ],
+    url: "https://example.com/********",
     body: "********",
-    proxy: "********",
+    proxy: "http://proxy.internal:3128/********",
     connectionString: "********",
     secretString: "********",
     tlsKey: "********",
   };
   const monitor = { id: 1, tag: "api", monitor_type: "API", type_data: secrets };
+  const restore = (typeData: Record<string, unknown>, stored: Record<string, unknown>) =>
+    RestoreMonitorSecrets({ monitor_type: "API", type_data: typeData }, { monitor_type: "API", type_data: stored });
 
   it("masks every secret field and header value, and nothing else", () => {
     expect(MaskMonitorSecrets(monitor as never)).toEqual({ ...monitor, type_data: masked });
     expect(monitor.type_data).toBe(secrets);
   });
 
-  it("leaves empty, missing, and non-string values alone", () => {
+  it("leaves empty and missing values alone, and masks a secret that is not a string whole", () => {
     const typeData = { proxy: { host: "x" }, body: "", headers: [{ key: "X" }, "junk"], secretString: null };
 
-    expect(MaskMonitorSecrets({ ...monitor, type_data: typeData } as never).type_data).toEqual(typeData);
+    expect(MaskMonitorSecrets({ ...monitor, type_data: typeData } as never).type_data).toEqual({
+      ...typeData,
+      proxy: "********",
+      headers: [{ key: "X" }, "********"],
+    });
     expect(MaskMonitorSecrets({ ...monitor, type_data: null } as never).type_data).toBeNull();
   });
 
   it("puts every stored secret back when the masked type_data comes back", () => {
-    expect(RestoreMonitorSecrets(masked, secrets)).toEqual(secrets);
+    expect(restore(masked, secrets)).toEqual(secrets);
   });
 
   it("finds a masked header by key when the headers moved", () => {
     const headers = [{ key: "X-New", value: "plain" }, ...masked.headers.slice().reverse()];
 
-    expect(RestoreMonitorSecrets({ headers }, secrets).headers).toEqual([
+    expect(restore({ headers }, { headers: secrets.headers }).headers).toEqual([
       { key: "X-New", value: "plain" },
       ...secrets.headers.slice().reverse(),
     ]);
@@ -264,7 +305,7 @@ describe("monitor type_data secrets", () => {
   it("finds a masked header whose name changed only in case", () => {
     const headers = [{ key: "authorization", value: "********" }];
 
-    expect(RestoreMonitorSecrets({ headers }, secrets).headers).toEqual([
+    expect(restore({ headers }, { headers: secrets.headers }).headers).toEqual([
       { key: "authorization", value: "Bearer sk-prod-abc123secret" },
     ]);
   });
@@ -277,7 +318,7 @@ describe("monitor type_data secrets", () => {
       ],
     };
 
-    expect(RestoreMonitorSecrets({ headers: [{ key: "Authorization", value: "********" }] }, stored).headers).toEqual([
+    expect(restore({ headers: [{ key: "Authorization", value: "********" }] }, stored).headers).toEqual([
       { key: "Authorization", value: "token-B" },
     ]);
   });
@@ -295,7 +336,7 @@ describe("monitor type_data secrets", () => {
       { key: "X-Token", value: "********" },
     ];
 
-    expect(RestoreMonitorSecrets({ headers }, stored).headers).toEqual([
+    expect(restore({ headers }, stored).headers).toEqual([
       { key: "X-New", value: "plain" },
       { key: "X-Token", value: "first" },
       { key: "X-Token", value: "second" },
@@ -304,7 +345,7 @@ describe("monitor type_data secrets", () => {
 
   it("uses each stored header value at most once when names repeat in mixed case", () => {
     const restored = (stored: [string, string][], sent: string[]) =>
-      RestoreMonitorSecrets(
+      restore(
         { headers: sent.map((key) => ({ key, value: "********" })) },
         { headers: stored.map(([key, value]) => ({ key, value })) },
       ).headers as { key: string; value: string }[];
@@ -333,7 +374,7 @@ describe("monitor type_data secrets", () => {
   });
 
   it("pairs rows in order, so an added same-name row and an edited first row both keep the stored values", () => {
-    const appended = RestoreMonitorSecrets(
+    const appended = restore(
       {
         headers: [
           { key: "X-Auth", value: "********" },
@@ -347,7 +388,7 @@ describe("monitor type_data secrets", () => {
       { key: "X-Auth", value: "new" },
     ]);
 
-    const editedFirst = RestoreMonitorSecrets(
+    const editedFirst = restore(
       {
         headers: [
           { key: "X-Auth", value: "new" },
@@ -370,7 +411,7 @@ describe("monitor type_data secrets", () => {
   it("keeps a real value that only looks masked", () => {
     const stored = { headers: [{ key: "Accept", value: "application/json" }], body: "old" };
 
-    expect(RestoreMonitorSecrets({ headers: [{ key: "Accept", value: "*/*" }], body: "**" }, stored)).toEqual({
+    expect(restore({ headers: [{ key: "Accept", value: "*/*" }], body: "**" }, stored)).toEqual({
       headers: [{ key: "Accept", value: "*/*" }],
       body: "**",
     });
@@ -383,10 +424,92 @@ describe("monitor type_data secrets", () => {
       headers: [{ key: "X-Key", value: "********" }],
     };
 
-    expect(RestoreMonitorSecrets(typeData, { headers: secrets.headers })).toEqual({
+    expect(restore(typeData, { headers: secrets.headers })).toEqual({
       secretString: "new-hb-secret-0001",
       body: "",
       headers: [{ key: "X-Key", value: "" }],
     });
+  });
+});
+describe("GetStatusCountsByIntervalGroupedByMonitor cache", () => {
+  it("reads the database, not rows an older version cached without latencyCount", async () => {
+    const oldRows = [{ timestamp: 1000, monitor_tag: "a" }] as never;
+    const freshRows = [{ timestamp: 1000, monitor_tag: "a", latencyCount: 2 }] as never;
+    vi.mocked(getCache).mockImplementation(
+      async (key: string) => (key === "status_counts_grouped:a,b:1000:60:10" ? oldRows : null) as never,
+    );
+    mockedDb.getStatusCountsByIntervalGroupedByMonitor.mockResolvedValue(freshRows);
+
+    const result = await GetStatusCountsByIntervalGroupedByMonitor(["b", "a"], 1000, 60, 10);
+
+    expect(mockedDb.getStatusCountsByIntervalGroupedByMonitor).toHaveBeenCalledOnce();
+    expect(result).toEqual(freshRows);
+  });
+});
+
+describe("uptime alerts compare the exact uptime, not the displayed one", () => {
+  const check = async (up: number, down: number, threshold: number) => {
+    mockedDb.getStatusCountsForLastN.mockResolvedValue({
+      countOfUp: up,
+      countOfDown: down,
+      countOfDegraded: 0,
+      countOfMaintenance: 0,
+    } as never);
+    return {
+      below: await IsUptimeLessThanXPercent("api", up + down, threshold, "", ""),
+      atLeast: await IsUptimeAtLeastXPercent("api", up + down, threshold, "", ""),
+    };
+  };
+
+  it("sees 1998 of 1999 (displayed as 99.95) as below 99.95", async () => {
+    expect(await check(1998, 1, 99.95)).toEqual({ below: true, atLeast: false });
+  });
+
+  it("sees 57 of 100 as at least 57", async () => {
+    expect(await check(57, 43, 57)).toEqual({ below: false, atLeast: true });
+  });
+
+  it("is neither below nor at least for a window without counted checks", async () => {
+    expect(await check(0, 0, 99)).toEqual({ below: false, atLeast: false });
+  });
+});
+
+describe("latency badge of a monitor with a value display", () => {
+  const badge = async (display: object | undefined, metric: string) => {
+    mockedDb.getMonitors.mockResolvedValueOnce([
+      {
+        tag: "temp",
+        name: "Temp",
+        monitor_type: "API",
+        type_data: "{}",
+        monitor_settings_json: JSON.stringify({ value_display: display }),
+      },
+    ] as never);
+    vi.mocked(db.getStatusCountsByInterval).mockResolvedValueOnce([
+      {
+        ts: 0,
+        countOfUp: 2,
+        countOfDown: 0,
+        countOfDegraded: 0,
+        countOfMaintenance: 0,
+        avgLatency: 17.3,
+        latencyCount: 2,
+        maxLatency: 1500,
+        minLatency: 16,
+      },
+    ]);
+    return (await GetBadge("latency", { tag: "temp", metric })).text();
+  };
+
+  it.each([
+    ["average", "17.3 °C"],
+    ["maximum", "1500 °C"],
+    ["minimum", "16 °C"],
+  ])("shows the %s with the unit", async (metric, message) => {
+    expect(await badge({ unit: "°C" }, metric)).toContain(message);
+  });
+
+  it("shows a duration without one", async () => {
+    expect(await badge(undefined, "maximum")).toContain("1.50s");
   });
 });

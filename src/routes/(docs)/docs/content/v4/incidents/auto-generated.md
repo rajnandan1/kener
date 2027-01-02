@@ -24,7 +24,7 @@ When an alert's failure threshold is reached:
 **1. Alert Triggers**
 
 - Monitor consistently fails alert condition
-- Failure threshold consecutive checks exceeded
+- Failure threshold consecutive checks exceeded, or for `UPTIME` the uptime of that many latest checks is below the value
 - Alert status changes to TRIGGERED
 
 **2. Check Incident Setting**
@@ -59,7 +59,7 @@ When an alert's failure threshold is reached:
 
 **7. Send Notifications**
 
-- All configured triggers receive TRIGGERED notification
+- Configured triggers that are switched on receive TRIGGERED notification
 - Email, Slack, Discord, Webhook as configured
 - Users see incident on status page
 
@@ -70,7 +70,7 @@ When the alert resolves:
 **1. Alert Resolves**
 
 - Monitor consistently passes alert condition
-- Success threshold consecutive checks exceeded
+- Success threshold consecutive checks exceeded, or for `UPTIME` the uptime of the last failure threshold checks and of the last success threshold checks is at or above the value ([details](/docs/v4/alerting/alert-configurations#threshold-behavior))
 - Alert status changes to RESOLVED
 
 **2. Check for Linked Incident**
@@ -93,7 +93,7 @@ When the alert resolves:
 
 **5. Send Notifications**
 
-- All configured triggers receive RESOLVED notification
+- Configured triggers that are switched on receive RESOLVED notification
 - Status page updated to show resolution
 
 ## Incident Title Format {#incident-title}
@@ -335,7 +335,7 @@ When incident is auto-created:
 
 **TRIGGERED Notification Sent:**
 
-- To all triggers configured on the alert
+- To the alert's triggers that are switched on
 - Includes alert details
 - Uses configured templates
 - Variable: `is_triggered = true`
@@ -344,7 +344,7 @@ When incident is auto-resolved:
 
 **RESOLVED Notification Sent:**
 
-- To same triggers
+- To the triggers that are switched on at that time
 - Includes resolution details and duration
 - Uses configured templates
 - Variable: `is_resolved = true`
@@ -381,7 +381,7 @@ Every alert trigger creates an alert event log:
 - Timestamp (triggered and resolved)
 - Status (TRIGGERED or RESOLVED)
 - Associated incident ID (if created)
-- Actions: View incident, Change status, Delete
+- Actions: View incident, Change status, Delete (see [alert permissions](/docs/v4/alerting/alert-configurations#permissions) to delete the incident too)
 
 **Use Cases:**
 

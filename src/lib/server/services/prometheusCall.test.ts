@@ -108,6 +108,12 @@ describe("PrometheusCall.execute", () => {
     expect(r.type).toBe("REALTIME");
   });
 
+  it.each(["0", "-4.5"])("keeps a sample value of %s", async (value) => {
+    mockedAxios.mockResolvedValue({ status: 200, data: successBody("vector", [vec(value)]) });
+    const r = await new PrometheusCall(makeMonitor()).execute();
+    expect(r.latency).toBe(Number(value));
+  });
+
   it("parses the first series of a multi-series vector result", async () => {
     mockedAxios.mockResolvedValue({ status: 200, data: successBody("vector", [vec("3"), vec("9")]) });
     const r = await new PrometheusCall(makeMonitor()).execute();
@@ -140,11 +146,11 @@ describe("PrometheusCall.execute", () => {
     expect(r.status).toBe("UP");
   });
 
-  it("uses noDataStatus (default DOWN) for an empty vector, charting 0", async () => {
+  it("uses noDataStatus (default DOWN) for an empty vector, with no value", async () => {
     mockedAxios.mockResolvedValue({ status: 200, data: successBody("vector", []) });
     const r = await new PrometheusCall(makeMonitor()).execute();
     expect(r.status).toBe("DOWN");
-    expect(r.latency).toBe(0);
+    expect(r.latency).toBeNull();
     expect(r.type).toBe("REALTIME");
   });
 
@@ -158,22 +164,22 @@ describe("PrometheusCall.execute", () => {
     mockedAxios.mockResolvedValue({ status: 200, data: successBody("vector", [vec("NaN")]) });
     const r = await new PrometheusCall(makeMonitor({ noDataStatus: "DEGRADED" })).execute();
     expect(r.status).toBe("DEGRADED");
-    expect(r.latency).toBe(0);
+    expect(r.latency).toBeNull();
   });
 
-  it("evaluates +Inf against thresholds but charts 0", async () => {
+  it("evaluates +Inf against thresholds but stores no value", async () => {
     mockedAxios.mockResolvedValue({ status: 200, data: successBody("vector", [vec("+Inf")]) });
     const r = await new PrometheusCall(makeMonitor({ down: { operator: ">", value: 0.95 } })).execute();
     expect(r.status).toBe("DOWN"); // Infinity > 0.95
-    expect(r.latency).toBe(0); // non-finite clamped
+    expect(r.latency).toBeNull();
     expect(r.type).toBe("REALTIME");
   });
 
-  it("evaluates -Inf against thresholds but charts 0", async () => {
+  it("evaluates -Inf against thresholds but stores no value", async () => {
     mockedAxios.mockResolvedValue({ status: 200, data: successBody("vector", [vec("-Inf")]) });
     const r = await new PrometheusCall(makeMonitor({ down: { operator: "<", value: 0 } })).execute();
     expect(r.status).toBe("DOWN"); // -Infinity < 0
-    expect(r.latency).toBe(0);
+    expect(r.latency).toBeNull();
     expect(r.type).toBe("REALTIME");
   });
 
@@ -363,7 +369,7 @@ describe("PrometheusCall.execute", () => {
     expect(r.status).toBe("DEGRADED");
     expect(r.type).toBe("TIMEOUT");
     expect(r.error_message).toBe("Request timed out after 4200ms");
-    expect(r.latency).toBe(0);
+    expect(r.latency).toBeNull();
   });
 
   it("falls back to DOWN for an unrecognized errorStatus rather than recording it verbatim", async () => {

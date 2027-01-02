@@ -50,7 +50,7 @@
       }
 
       emailSent = true;
-      toast.success("Password reset email sent!");
+      toast.success("Request received. Check your email.");
     } catch (e) {
       toast.error("An error occurred. Please try again.");
     } finally {
@@ -231,13 +231,17 @@
           </div>
           <Card.Title>Check Your Email</Card.Title>
           <Card.Description>
-            We've sent a password reset link to <strong>{email}</strong>. Please check your inbox and click the link to
-            reset your password.
+            If <strong>{email}</strong> can reset its password, we've sent a link to it. Please check your inbox and click
+            the link to reset your password.
           </Card.Description>
         </Card.Header>
         <Card.Content>
           <p class="text-muted-foreground mb-4 text-center text-sm">
             Didn't receive the email? Check your spam folder or try again.
+          </p>
+          <p class="text-muted-foreground mb-4 text-center text-sm">
+            We send no link to an account that uses SSO, is deactivated, or has an invitation that is not accepted yet.
+            To accept an invitation, use the link in the invitation email. If you need help, contact an administrator.
           </p>
           <Button variant="outline" class="w-full" onclick={() => (emailSent = false)}>Try Again</Button>
           <div class="mt-4 text-center">

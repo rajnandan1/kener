@@ -5,6 +5,8 @@ description: Ready-to-use API monitor eval functions for UP, DEGRADED, and DOWN 
 
 Use these snippets directly in an API monitor. Eval code runs in a [sandbox](/docs/v4/monitors/overview#eval-sandbox).
 
+The `latency` that an eval returns can be any number, such as a queue length. To show it with a unit and a name, set [Value display](/docs/v4/monitors/overview#value-display).
+
 ## JSONPlaceholder todos threshold eval {#todos-threshold-eval}
 
 API: `https://jsonplaceholder.typicode.com/todos`
@@ -72,11 +74,11 @@ async function (statusCode, responseTime, responseRaw) {
 ```
 
 ```env
-SECRET_PARAM=your_real_secret_value
+KENER_VAR_SECRET_PARAM=your_real_secret_value
 ```
 
 > [!IMPORTANT]
-> `$SECRET_PARAM` is resolved from environment variables at runtime. If `SECRET_PARAM` is not set in `.env` (or process env), your request body will not be populated with the secret value.
+> `$SECRET_PARAM` is resolved from the environment variable `KENER_VAR_SECRET_PARAM` at runtime. If `KENER_VAR_SECRET_PARAM` is not set in `.env` (or process env), your request body will not be populated with the secret value.
 
 ## Cheerio HTML content check {#cheerio-html-check-eval}
 

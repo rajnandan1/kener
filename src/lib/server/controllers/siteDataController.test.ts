@@ -19,6 +19,23 @@ describe("HasRequiredEnv", () => {
     expect(HasRequiredEnv()).toBe(true);
     vi.unstubAllEnvs();
   });
+
+  it("accepts HOST_HEADER in place of ORIGIN", () => {
+    vi.stubEnv("KENER_SECRET_KEY", "a-real-secret");
+    vi.stubEnv("REDIS_URL", "redis://localhost:6379");
+    vi.stubEnv("ORIGIN", undefined);
+    vi.stubEnv("HOST_HEADER", undefined);
+
+    expect(HasRequiredEnv()).toBe(false);
+
+    // Docker Compose passes an empty string for a variable with no value
+    vi.stubEnv("HOST_HEADER", "");
+    expect(HasRequiredEnv()).toBe(false);
+
+    vi.stubEnv("HOST_HEADER", "x-forwarded-host");
+    expect(HasRequiredEnv()).toBe(true);
+    vi.unstubAllEnvs();
+  });
 });
 
 const captcha = (secret?: string) => ({
@@ -96,5 +113,46 @@ describe("InsertKeyValue", () => {
     await InsertKeyValue("oidcSettings", JSON.stringify({ client_secret: "" }));
     expect(written()).toEqual({ client_secret: "rotated" });
     expect(JSON.parse(db.insertOrUpdateSiteData.mock.calls[1][1])).toEqual({ client_secret: "" });
+  });
+});
+
+describe("style settings", () => {
+  it.each(["", "body { color: #222 }", "a:hover { font-weight: bold }", 'code::after { content: "</stylesheet>"; }'])(
+    "accepts CSS %j",
+    async (css) => {
+      await InsertKeyValue("customCSS", css);
+    },
+  );
+  it.each(["</style>", "body {} </StYle >", "</STYLE/", "</style\t>", "</style"])(
+    "rejects style end tags in %j",
+    async (css) => {
+      await expect(InsertKeyValue("customCSS", css)).rejects.toThrow("Invalid value for key: customCSS");
+    },
+  );
+  it.each([
+    { family: "", cssSrc: "" },
+    { family: "Source Sans_3-Bold", cssSrc: "https://fonts.googleapis.com/css2?family=Source+Sans+3" },
+    { family: "Lato", cssSrc: "https://fonts.bunny.net/css?family=lato:400,700&display=swap" },
+  ])("accepts font %j", async (font) => {
+    await InsertKeyValue("font", JSON.stringify(font));
+  });
+  it("rejects a font array", async () => {
+    await expect(InsertKeyValue("font", "[]")).rejects.toThrow("Invalid value for key: font");
+  });
+  it.each([
+    null,
+    { family: ["Lato"] },
+    { family: "Lato'" },
+    { family: "Lato\n" },
+    { cssSrc: 12 },
+    { cssSrc: "http://fonts.bunny.net/css" },
+    { cssSrc: "https:fonts.bunny.net/css" },
+    { cssSrc: "https:/fonts.googleapis.com/css" },
+    { cssSrc: "https://fonts.bunny.net.example.com/css" },
+    { cssSrc: "https://user@fonts.googleapis.com/css" },
+    { cssSrc: "/fonts.css" },
+    { cssSrc: "invalid" },
+  ])("rejects invalid font %j", async (font) => {
+    await expect(InsertKeyValue("font", JSON.stringify(font))).rejects.toThrow("Invalid value for key: font");
   });
 });

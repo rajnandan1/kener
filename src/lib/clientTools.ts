@@ -1,8 +1,9 @@
-import type { TimestampStatusCount } from "$lib/server/types/db";
+import type { MonitorValueDisplay, TimestampStatusCount } from "$lib/server/types/db";
 import type { GroupMemberDisplay } from "$lib/server/types/monitor";
 import GC, { PAGE_STATUS_MESSAGES } from "$lib/global-constants";
 import type { StatusType } from "$lib/types/status";
 import type { EventDisplaySettings, EventListPlacement } from "$lib/types/site";
+import type { PageSettingsLatencyDisplay } from "$lib/types/api";
 
 function ParseLatency(latencyMs: number): string {
   if (!!!latencyMs) {
@@ -19,8 +20,101 @@ function ParseLatency(latencyMs: number): string {
   }
 }
 
+/**
+ * A monitor's value display, or null when it has none. Takes monitor_settings_json as an object or as the
+ * JSON string on a MonitorRecord, in any shape. It copies only the three display fields, so public
+ * responses can carry the result.
+ */
+function ResolveMonitorValueDisplay(monitorSettings: unknown): MonitorValueDisplay | null {
+  let settings = monitorSettings;
+  if (typeof settings === "string") {
+    try {
+      settings = JSON.parse(settings);
+    } catch {
+      return null;
+    }
+  }
+  const raw = (settings as { value_display?: Record<string, unknown> } | null | undefined)?.value_display;
+  // A control character, such as U+0000, would make the SVG badge invalid XML
+  const text = (value: unknown) =>
+    typeof value === "string" && !/\p{Cc}/u.test(value.trim()) ? value.trim() : undefined;
+  const unit = text(raw?.unit);
+  const label = text(raw?.label) ?? "";
+  const decimals = raw?.decimals;
+
+  const display: MonitorValueDisplay = {};
+  if (unit !== undefined && unit.length <= 16) display.unit = unit;
+  // Decimals formats a number only, and without a unit the value is a time
+  if (
+    display.unit !== undefined &&
+    typeof decimals === "number" &&
+    Number.isInteger(decimals) &&
+    decimals >= 0 &&
+    decimals <= 6
+  ) {
+    display.decimals = decimals;
+  }
+  if (label && label.length <= 64) display.label = label;
+  return Object.keys(display).length > 0 ? display : null;
+}
+
+/** A monitor's value as text: a duration without `display.unit`, else the number and that unit. */
+function FormatMonitorValue(value: number, display: MonitorValueDisplay | null | undefined): string {
+  if (display?.unit === undefined) return ParseLatency(value);
+  if (!Number.isFinite(value)) return "";
+  // Without decimals: at most 2, and Number() drops the trailing zeros.
+  let text = display.decimals === undefined ? String(Number(value.toFixed(2))) : value.toFixed(display.decimals);
+  if (Number(text) === 0) text = text.replace("-", "");
+  return display.unit ? `${text} ${display.unit}` : text;
+}
+
+/**
+ * Whether a public view shows a stored value. With `display.unit` every number is a reading. Without it the value is
+ * a time, and 0 or less stays hidden. null is a check without a reading.
+ */
+function IsReading(value: number | null | undefined, display: MonitorValueDisplay | null | undefined): value is number {
+  return typeof value === "number" && (display?.unit !== undefined || value > 0);
+}
+
+/** A chart's y range: it includes 0 and every value. Only zeros still give a range. */
+function ValueDomain(values: number[]): [number, number] {
+  const min = Math.min(0, ...values);
+  const max = Math.max(0, ...values);
+  return [min, max > min ? max : 1];
+}
+
+/**
+ * The value stored under `key` in `record`, or `undefined` when `record` has
+ * no own property of that name. A plain `record[key]` returns inherited members
+ * such as `Object.prototype.constructor` for a tag named `constructor`.
+ */
+function OwnValue<T>(record: Partial<Record<string, T>> | null | undefined, key: string): T | undefined {
+  return record != null && Object.hasOwn(record, key) ? record[key] : undefined;
+}
+
 function ResolveGroupMemberDisplay(value: unknown): GroupMemberDisplay {
   return value === "INLINE" ? "INLINE" : "DRAWER";
+}
+
+/** Which values a monitor row shows. A missing or wrong-typed flag takes its default: the average only. */
+function ResolveMonitorLatencyDisplay(value: unknown): PageSettingsLatencyDisplay {
+  const stored = (value ?? {}) as Record<string, unknown>;
+  const flag = (key: keyof PageSettingsLatencyDisplay, fallback: boolean) => {
+    const on = stored[key];
+    return typeof on === "boolean" ? on : fallback;
+  };
+  return { current: flag("current", false), avg: flag("avg", true), min: flag("min", false), max: flag("max", false) };
+}
+
+/** The labelled values of a monitor row, in display order. A value that is off or empty is left out. */
+function BuildLatencyDisplay(
+  display: PageSettingsLatencyDisplay,
+  values: Record<keyof PageSettingsLatencyDisplay, string>,
+  labels: Record<keyof PageSettingsLatencyDisplay, string>,
+): { label: string; value: string }[] {
+  return (["current", "avg", "min", "max"] as const)
+    .filter((key) => display[key] && values[key])
+    .map((key) => ({ label: labels[key], value: values[key] }));
 }
 
 function ResolveSslExpiresAtMs(latestData: { expiry_at?: string | null } | null | undefined): number | null {
@@ -186,7 +280,9 @@ const ValidateIpAddress = function (input: string): "IP4" | "IP6" | "DOMAIN" | "
 };
 
 function IsValidHost(domain: string): boolean {
-  const regex = /^[a-zA-Z0-9]+([\-\.]{1}[a-zA-Z0-9]+)*\.[a-zA-Z]{2,}$/;
+  // Labels can hold hyphens in a row, and a Punycode top-level label starts with xn--. Each repeat starts with a
+  // separator, so the pattern matches a text in one way only and cannot backtrack for long.
+  const regex = /^[a-z0-9]+((-+|\.)[a-z0-9]+)*\.([a-z]{2,}|xn--[a-z0-9]+(-+[a-z0-9]+)*)$/i;
   return regex.test(domain);
 }
 function IsValidNameServer(nameServer: string): boolean {
@@ -317,7 +413,10 @@ function isValidRange(value: string | number, min: number, max: number): boolean
   return !isNaN(num) && num >= min && num <= max;
 }
 function IsValidPort(port: number | string): boolean {
-  return isValidRange(port, 1, 65535);
+  // Number() alone reads "443.5", "0x1bb" and "4.43e2" as ports in range.
+  // A port is a whole number, written in decimal when it arrives as text.
+  const value = typeof port === "string" ? (/^\d+$/.test(port.trim()) ? Number(port.trim()) : NaN) : port;
+  return Number.isInteger(value) && value >= 1 && value <= 65535;
 }
 
 export interface MonitorItem {
@@ -430,6 +529,15 @@ function GetInitials(name: string): string {
     .toUpperCase()
     .slice(0, 2);
 }
+// Short label for a monitor's Service URL link: host and path, no scheme or trailing slash
+function FormatServiceUrl(value: string): string {
+  try {
+    const url = new URL(value);
+    return url.host + url.pathname.replace(/\/$/, "");
+  } catch {
+    return value;
+  }
+}
 const EVENT_LIST_PLACEMENTS: EventListPlacement[] = ["button", "aside", "hidden"];
 
 function ResolveEventListPlacement(settings: Partial<EventDisplaySettings> | null | undefined): EventListPlacement {
@@ -439,6 +547,7 @@ function ResolveEventListPlacement(settings: Partial<EventDisplaySettings> | nul
   return settings?.showInlineEvents === true ? "aside" : "button";
 }
 export {
+  OwnValue,
   AllRecordTypes,
   ValidateIpAddress,
   IsValidHost,
@@ -451,12 +560,19 @@ export {
   GetStatusColor,
   GetStatusBgColor,
   ParseLatency,
+  ResolveMonitorValueDisplay,
+  FormatMonitorValue,
+  IsReading,
+  ValueDomain,
   ResolveGroupMemberDisplay,
+  ResolveMonitorLatencyDisplay,
+  BuildLatencyDisplay,
   ResolveSslExpiresAtMs,
   GetSslSecurityState,
   SslSecurityLabelKey,
   SslSecurityTextClass,
   FormatSslRemaining,
   GetInitials,
+  FormatServiceUrl,
   ResolveEventListPlacement,
 };

@@ -7,6 +7,8 @@
   import type { MonitorBarResponse } from "$lib/server/api-server/monitor-bar/get";
   import { t } from "$lib/stores/i18n";
   import clientResolver from "$lib/client/resolver.js";
+  import { FormatSslRemaining, GetSslSecurityState, SslSecurityLabelKey, SslSecurityTextClass } from "$lib/clientTools";
+  import { getSslNowMs } from "$lib/client/sslClock.svelte";
   interface Props {
     data: {
       monitorTag: string;
@@ -30,13 +32,16 @@
   let displayUptime = $derived(overviewData?.uptime ?? "--");
   let displayAvgLatency = $derived(overviewData?.avgLatency ?? "--");
   let displayData = $derived(overviewData?.uptimeData ?? []);
+  let display = $derived(overviewData?.display ?? null);
+  // An SSL monitor with a value display shows that value, like any other monitor
+  let showSslStats = $derived(overviewData?.monitorType === "SSL" && !display);
 
   async function fetchData() {
     loading = true;
     error = null;
 
     try {
-      const url = `?tag=${data.monitorTag}&endOfDayTodayAtTz=${data.endOfDayTodayAtTz}&days=${data.days}`;
+      const url = `?tag=${data.monitorTag}&endOfDayTodayAtTz=${data.endOfDayTodayAtTz}&days=${data.days}&timezone=${encodeURIComponent(data.localTz)}`;
       const response = await fetch(clientResolver(resolve, "/dashboard-apis/monitor-bar") + url);
 
       if (!response.ok) {
@@ -75,13 +80,43 @@
   {:else}
     <!-- Stats row -->
     <div class="flex items-center justify-between text-xs font-semibold">
-      <span class="text-foreground">{displayUptime}% {$t("Uptime")}</span>
-      {#if displayAvgLatency !== "--"}
-        <span class="">{displayAvgLatency} {$t("Avg Latency")}</span>
+      {#if showSslStats}
+        {@const sslNowMs = getSslNowMs()}
+        {@const sslSecurity = GetSslSecurityState(overviewData?.sslExpiresAt, sslNowMs, overviewData?.sslTrusted)}
+        <!-- The row must not wrap in the fixed iframe height, so only the two word labels can be cut -->
+        <span class="text-foreground shrink-0">
+          <bdi class={SslSecurityTextClass(sslSecurity)}>{$t(SslSecurityLabelKey(sslSecurity))}</bdi>
+          · {displayUptime}%
+        </span>
+        <span class="text-foreground min-w-0 truncate pl-1" title={$t("Uptime")}>{$t("Uptime")}</span>
+        <span class="text-muted-foreground ml-auto shrink-0 pl-2 font-medium">
+          {FormatSslRemaining(overviewData?.sslExpiresAt, sslNowMs) || "—"}
+        </span>
+        <span class="text-muted-foreground min-w-0 truncate pl-1 font-medium" title={$t("Time Remaining")}>
+          {$t("Time Remaining")}
+        </span>
+      {:else}
+        <span class="text-foreground">{displayUptime}% {$t("Uptime")}</span>
+        {#if !!displayAvgLatency && displayAvgLatency !== "--"}
+          <span
+            class={display ? "min-w-0 flex-1 truncate pl-2 text-right" : ""}
+            title={display ? (display.label ?? $t("Value")) : undefined}
+          >
+            {displayAvgLatency}
+            {display ? `${display.label ?? $t("Value")} (${$t("Average")})` : $t("Avg Latency")}
+          </span>
+        {/if}
       {/if}
     </div>
 
     <!-- Status bar calendar -->
-    <StatusBarCalendar data={displayData} monitorTag={data.monitorTag} barHeight={30} radius={4} disableClick={true} />
+    <StatusBarCalendar
+      data={displayData}
+      {display}
+      monitorTag={data.monitorTag}
+      barHeight={30}
+      radius={4}
+      disableClick={true}
+    />
   {/if}
 </div>

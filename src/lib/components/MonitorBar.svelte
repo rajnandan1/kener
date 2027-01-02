@@ -9,7 +9,10 @@
   import clientResolver from "$lib/client/resolver.js";
   import { formatDate } from "$lib/stores/datetime";
   import {
+    BuildLatencyDisplay,
+    ResolveMonitorLatencyDisplay,
     GetInitials,
+    FormatServiceUrl,
     GetSslSecurityState,
     SslSecurityLabelKey,
     SslSecurityTextClass,
@@ -18,6 +21,7 @@
   import { getSslNowMs } from "$lib/client/sslClock.svelte";
   import GroupMonitorPopover from "./GroupMonitorPopover.svelte";
   import type { GroupMemberDisplay } from "$lib/server/types/monitor";
+  import type { PageSettingsLatencyDisplay } from "$lib/types/api";
   import { t } from "$lib/stores/i18n";
   import { page } from "$app/state";
 
@@ -26,11 +30,13 @@
     prefetchedData?: MonitorBarResponse;
     prefetchedError?: string;
     groupChildTags?: string[];
+    groupHiddenCount?: number;
     groupMemberDisplay?: GroupMemberDisplay;
     days?: number;
     endOfDayTodayAtTz?: number;
     compact?: boolean;
     grid?: boolean;
+    latencyDisplay?: PageSettingsLatencyDisplay;
   }
 
   let {
@@ -38,17 +44,32 @@
     prefetchedData,
     prefetchedError,
     groupChildTags = [],
+    groupHiddenCount = 0,
     groupMemberDisplay,
     days,
     endOfDayTodayAtTz,
     compact = false,
-    grid = false
+    grid = false,
+    latencyDisplay
   }: Props = $props();
   let data = $derived(prefetchedData ?? null);
   let error = $derived(prefetchedError ?? null);
   let loading = $derived(!data && !error);
+  let shown = $derived(ResolveMonitorLatencyDisplay(latencyDisplay));
+  // The average alone is the bare value, as it was before the setting
+  let averageOnly = $derived(shown.avg && !shown.current && !shown.min && !shown.max);
+  // SSL rows show certificate details instead
+  let latencyParts = $derived(
+    data && data.monitorType !== "SSL" && !averageOnly
+      ? BuildLatencyDisplay(
+          shown,
+          { current: data.currentLatency, avg: data.avgLatency, min: data.minLatency, max: data.maxLatency },
+          { current: $t("now:"), avg: $t("avg:"), min: $t("min:"), max: $t("max:") }
+        )
+      : []
+  );
   let showGroupPopover = $derived(
-    groupChildTags.length > 0 && typeof days === "number" && typeof endOfDayTodayAtTz === "number"
+    groupChildTags.length + groupHiddenCount > 0 && typeof days === "number" && typeof endOfDayTodayAtTz === "number"
   );
 
   const STATUS_ICON = {
@@ -131,11 +152,21 @@
         {#if data.description}
           <Item.Description class="line-clamp-2 wrap-break-word">{data.description}</Item.Description>
         {/if}
+        {#if data.externalUrl && !compact}
+          <a
+            class="text-muted-foreground hover:text-foreground block w-fit max-w-full truncate text-xs hover:underline"
+            href={data.externalUrl}
+            target="_blank"
+            rel="noopener noreferrer">{FormatServiceUrl(data.externalUrl)}</a
+          >
+        {/if}
       </Item.Content>
 
       <Item.Content class="order-3 w-full text-left sm:order-0 sm:w-auto sm:flex-none sm:text-center">
         <Item.Title class="items-start text-2xl">
-          <StatusIcon class="{STATUS_STROKE[data.currentStatus]} {grid ? 'mt-1 size-5' : 'mt-1.5 size-6'}" />
+          {#if !latencyParts.length}
+            <StatusIcon class="{STATUS_STROKE[data.currentStatus]} {grid ? 'mt-1 size-5' : 'mt-1.5 size-6'}" />
+          {/if}
           <div class="flex flex-col items-start gap-1 sm:items-end">
             {#if data.monitorType === "SSL" && sslSecurity}
               <span
@@ -146,18 +177,37 @@
                 {$t(SslSecurityLabelKey(sslSecurity))}
               </span>
               <span class="text-muted-foreground text-right text-xs">
-                {$t("Time Remaining")}: {sslRemainingLive || "—"}
+                <bdi>{$t("Time Remaining")}:</bdi> <bdi>{sslRemainingLive || "—"}</bdi>
               </span>
               {#if data.sslExpiresAt}
                 <span class="text-muted-foreground text-right text-[10px] leading-tight sm:text-xs">
-                  {$t("Expires At")}: {$formatDate(data.sslExpiresAt, "MMMM d, yyyy HH:mm:ss")}
+                  <bdi>{$t("Expires At")}:</bdi> <bdi>{$formatDate(data.sslExpiresAt, "MMMM d, yyyy HH:mm:ss")}</bdi>
                 </span>
               {/if}
+            {:else if latencyParts.length}
+              <!-- The icon sits by the uptime, not at the far edge of the longer line below -->
+              <span class="flex items-center gap-2 {grid ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'}">
+                <StatusIcon class="{STATUS_STROKE[data.currentStatus]} {grid ? 'size-5' : 'size-6'}" />
+                {data.uptime}%
+              </span>
+              <span
+                class="text-muted-foreground text-left text-xs sm:text-right {grid ? 'sm:max-w-32' : 'sm:max-w-56'}"
+              >
+                <!-- A line breaks between parts. bdi keeps a right-to-left label from reordering its number. -->
+                {#each latencyParts as part, i (i)}
+                  <span class="inline-block">
+                    <bdi>{part.label}</bdi>
+                    <bdi>{part.value}</bdi>{#if i < latencyParts.length - 1}&nbsp;·{/if}
+                  </span>{" "}
+                {/each}
+              </span>
             {:else}
               <span class={grid ? "text-base sm:text-lg" : "text-lg sm:text-xl"}>{data.uptime}%</span>
-              <span class="text-muted-foreground text-right text-xs">
-                {data.avgLatency}
-              </span>
+              {#if averageOnly}
+                <span class="text-muted-foreground text-right text-xs">
+                  {data.avgLatency}
+                </span>
+              {/if}
             {/if}
           </div>
         </Item.Title>
@@ -165,7 +215,7 @@
     </Item.Root>
     {#if !compact}
       <div class="mx-auto flex w-full flex-col gap-1 px-4">
-        <StatusBarCalendar data={data.uptimeData} monitorTag={tag} barHeight={40} radius={8} />
+        <StatusBarCalendar data={data.uptimeData} display={data.display} monitorTag={tag} barHeight={40} radius={8} />
         <div class="flex min-w-0 justify-between gap-3">
           <p class="text-muted-foreground min-w-0 truncate text-xs font-medium">
             {$formatDate(new Date(data.fromTimeStamp * 1000), page.data.dateAndTimeFormat.dateOnly)}
@@ -181,12 +231,14 @@
       <div class="mt-2 flex justify-center gap-2 px-4">
         <GroupMonitorPopover
           tags={groupChildTags}
+          hiddenCount={groupHiddenCount}
           days={days as number}
           endOfDayTodayAtTz={endOfDayTodayAtTz as number}
           display={groupMemberDisplay}
           compactMembers={compact && grid}
+          {latencyDisplay}
         >
-          {$t("Included Monitors (%count)", { count: String(groupChildTags.length) })}
+          {$t("Included Monitors (%count)", { count: String(groupChildTags.length + groupHiddenCount) })}
         </GroupMonitorPopover>
       </div>
     {/if}

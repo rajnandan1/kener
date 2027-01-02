@@ -60,7 +60,8 @@ export const GET: RequestHandler = async ({ locals, url }) => {
     monitor_tag: d.monitor_tag,
     timestamp: d.timestamp,
     status: d.status,
-    latency: d.latency,
+    // The response has a number: a check without a reading is 0 here.
+    latency: d.latency ?? 0,
     type: d.type,
   }));
 
