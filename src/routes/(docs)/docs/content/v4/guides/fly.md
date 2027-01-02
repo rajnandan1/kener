@@ -5,7 +5,7 @@ description: Run Kener on Fly.io with Managed Postgres and Redis
 
 [Fly.io](https://fly.io) runs the Kener Docker image, with Postgres and Redis on the same private network.
 
-[Install flyctl](https://docs.fly.io/flyctl/install) v0.5.15 or later (`fly version upgrade` updates an old one) and log in with `fly auth login` before you start.
+[Install flyctl](https://docs.fly.io/flyctl/install) v0.5.36 or later (`fly version upgrade` updates an old one) and log in with `fly auth login` before you start.
 
 ## Create the app {#create-the-app}
 
