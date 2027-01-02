@@ -236,6 +236,7 @@ describe("FormatMonitorValue", () => {
     expect(FormatMonitorValue(93, { unit: "" })).toBe("93");
   });
 });
+
 describe("FormatServiceUrl", () => {
   it("shows the host and path without the scheme or a trailing slash", () => {
     expect(FormatServiceUrl("https://status.example.com/")).toBe("status.example.com");

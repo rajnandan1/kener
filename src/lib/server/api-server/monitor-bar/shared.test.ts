@@ -27,6 +27,7 @@ it.each([-1e15, -1e11, 0, 1e11, 1e13, Number.MAX_SAFE_INTEGER])(
     expect(starts.every(Number.isSafeInteger)).toBe(true);
   },
 );
+
 describe("publicServiceUrl", () => {
   it("links absolute http and https URLs", () => {
     expect(publicServiceUrl("https://example.com/health")).toBe("https://example.com/health");
