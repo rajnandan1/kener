@@ -171,7 +171,11 @@
     </div>
     <div class="flex flex-col gap-2">
       <Label for="monitor-external_url">Service URL</Label>
-      <Input id="monitor-external_url" bind:value={monitor.external_url} placeholder="https://example.com/api/health" />
+      <Input id="monitor-external_url" bind:value={monitor.external_url} placeholder="https://example.com" />
+      <p class="text-muted-foreground text-xs">
+        The public address of the service. An http or https URL shows as a link on the status page (not in compact
+        layouts) and as a button on the monitor page. Do not put a password or token in it.
+      </p>
     </div>
 
     <div class="grid grid-cols-2 gap-4">

@@ -14,6 +14,7 @@ const baseData: MonitorBarResponse = {
   maxLatency: "900ms",
   currentLatency: "123ms",
   uptimeData: [],
+  externalUrl: null,
   fromTimeStamp: 1768478400,
   toTimeStamp: 1768564799,
 };
@@ -69,5 +70,40 @@ describe("MonitorBar latency display", () => {
       { monitorType: "SSL", sslExpiresAt: null },
     );
     expect(lines(container)).toEqual(["Time Remaining: —"]);
+  });
+});
+
+const data = (externalUrl: string | null): MonitorBarResponse => ({
+  ...baseData,
+  name: "API",
+  monitorType: "API",
+  externalUrl,
+});
+
+const url = "https://example.com:8080/api/health?region=eu";
+const label = "example.com:8080/api/health";
+
+describe("MonitorBar Service URL", () => {
+  it.each([{ grid: false }, { grid: true }])("links to the Service URL, grid: $grid", async ({ grid }) => {
+    const screen = await render(MonitorBar, { tag: "api", prefetchedData: data(url), grid });
+
+    const link = screen.getByRole("link", { name: label });
+    await expect.element(link).toHaveAttribute("href", url);
+    await expect.element(link).toHaveAttribute("target", "_blank");
+    await expect.element(link).toHaveAttribute("rel", "noopener noreferrer");
+  });
+
+  it.each([{ grid: false }, { grid: true }])("has no link when compact, grid: $grid", async ({ grid }) => {
+    const screen = await render(MonitorBar, { tag: "api", prefetchedData: data(url), compact: true, grid });
+
+    await expect.element(screen.getByRole("link", { name: "API" })).toBeInTheDocument();
+    await expect.element(screen.getByRole("link", { name: label })).not.toBeInTheDocument();
+  });
+
+  it("has only the title link without a Service URL", async () => {
+    const screen = await render(MonitorBar, { tag: "api", prefetchedData: data(null) });
+
+    await expect.element(screen.getByRole("link", { name: "API" })).toBeInTheDocument();
+    expect(screen.container.querySelectorAll("a")).toHaveLength(1);
   });
 });

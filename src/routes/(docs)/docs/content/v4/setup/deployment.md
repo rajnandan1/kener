@@ -19,19 +19,20 @@ For most teams, Docker Compose is the fastest path to production.
 Minimum required values:
 
 - `KENER_SECRET_KEY`
-- `ORIGIN`
+- `ORIGIN` (for [several domains](/docs/v4/setup/environment-variables#several-domains), use `HOST_HEADER` instead)
 - `REDIS_URL`
 
 ## Required and common variables {#required-and-common-variables}
 
-| Variable           | Required | Notes                         |
-| :----------------- | :------- | :---------------------------- |
-| `KENER_SECRET_KEY` | Yes      | Use a strong random secret    |
-| `ORIGIN`           | Yes      | Public URL, no trailing slash |
-| `REDIS_URL`        | Yes      | `redis://` or `rediss://`     |
-| `DATABASE_URL`     | No       | Defaults to SQLite if omitted |
-| `PORT`             | No       | Defaults to `3000`            |
-| `KENER_BASE_PATH`  | No       | Example: `/status`            |
+| Variable           | Required | Notes                                                                                         |
+| :----------------- | :------- | :-------------------------------------------------------------------------------------------- |
+| `KENER_SECRET_KEY` | Yes      | Use a strong random secret                                                                    |
+| `ORIGIN`           | Yes      | Public URL, no trailing slash                                                                 |
+| `HOST_HEADER`      | No       | Replaces `ORIGIN` for [several domains](/docs/v4/setup/environment-variables#several-domains) |
+| `REDIS_URL`        | Yes      | `redis://` or `rediss://`                                                                     |
+| `DATABASE_URL`     | No       | Defaults to SQLite if omitted                                                                 |
+| `PORT`             | No       | Defaults to `3000`                                                                            |
+| `KENER_BASE_PATH`  | No       | Example: `/status`                                                                            |
 
 For full variable reference, see [Environment Variables](/docs/v4/setup/environment-variables).
 

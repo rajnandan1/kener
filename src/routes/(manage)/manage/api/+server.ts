@@ -159,7 +159,7 @@ import { ACTION_PERMISSION_MAP, IsSubscriptionTemplate } from "$lib/allPerms.js"
 import { TestOidcConnection } from "$lib/server/controllers/oidcController.js";
 import { uploadImage } from "$lib/server/controllers/imageController.js";
 
-export async function POST({ request, cookies }) {
+export async function POST({ request, cookies, url }) {
   const payload = await request.json();
   let action = payload.action;
   let data = payload.data || {};
@@ -203,7 +203,7 @@ export async function POST({ request, cookies }) {
       const passwordHash = await UpdatePassword(data);
       // The change ends every session of this user, so this browser gets a new one. It keeps the version of the session
       // that made the request, so a "Log out everywhere" after the session check ends the new one too.
-      const { name, ...options } = CookieConfig();
+      const { name, ...options } = CookieConfig(url.protocol);
       const sessionVersion = (await VerifyToken(cookies.get(name)!))?.sessionVersion ?? 0;
       cookies.set(name, await GenerateSessionToken(userDB, passwordHash, sessionVersion), options);
       resp = { success: true };

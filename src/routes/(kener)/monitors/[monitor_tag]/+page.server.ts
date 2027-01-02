@@ -12,6 +12,7 @@ import {
 import type { TimestampStatusCount } from "$lib/server/types/db";
 import { GetNowTimestampUTC, UptimeCalculator } from "$lib/server/tool";
 import GC from "$lib/global-constants.js";
+import { publicServiceUrl } from "$lib/server/api-server/monitor-bar/shared";
 import {
   GetStatusColor,
   GetStatusSummary,
@@ -116,7 +117,7 @@ export const load: PageServerLoad = async ({ params, parent }) => {
       ongoingIncidents,
       ongoingMaintenances,
       upcomingMaintenances,
-      externalUrl: monitor.external_url,
+      externalUrl: publicServiceUrl(monitor.external_url),
       extendedTags,
       groupHiddenCount,
       groupMemberDisplay,

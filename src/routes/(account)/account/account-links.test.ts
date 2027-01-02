@@ -77,7 +77,13 @@ async function signIn(email: string, password: string, jar: Jar = browser()) {
 }
 
 const manage = async (jar: Jar, action: string, data: Record<string, unknown> = {}) =>
-  answer(await manageApi({ request: jsonRequest({ action, data }), cookies: jar } as never));
+  answer(
+    await manageApi({
+      request: jsonRequest({ action, data }),
+      cookies: jar,
+      url: new URL("http://localhost/manage/api"),
+    } as never),
+  );
 const accept = async (receivedToken: string, newPassword = PASSWORD) =>
   answer(await acceptInvitation({ request: jsonRequest({ receivedToken, newPassword }) } as never));
 const reset = async (receivedToken: string, newPassword = NEW_PASSWORD) =>
@@ -452,7 +458,7 @@ describe("a password change ends the other sessions", () => {
   it("does not move a session to another account that gets the same address", async () => {
     const jar = browser();
     const first = await addSsoUser();
-    jar.values.set("kener-user", (await GenerateOidcSession(first)).token);
+    jar.values.set("kener-user", (await GenerateOidcSession(first, "https:")).token);
     expect(await signedIn(jar)).toBe(true);
     await knex("users").where({ id: first.id }).update({ email: "moved@example.com", oidc_sub: "moved" });
 
@@ -464,7 +470,7 @@ describe("a password change ends the other sessions", () => {
   it("keeps an SSO session working", async () => {
     const user = await addSsoUser();
     const jar = browser();
-    jar.values.set("kener-user", (await GenerateOidcSession(user)).token);
+    jar.values.set("kener-user", (await GenerateOidcSession(user, "https:")).token);
 
     expect(await signedIn(jar)).toBe(true);
   });
@@ -477,7 +483,9 @@ describe("a password change ends the other sessions", () => {
       form.set(key, value);
     const jar = browser();
     const request = new Request("http://localhost/account/signin", { method: "POST", body: form });
-    await expect(signin.signup({ request, cookies: jar } as never)).rejects.toMatchObject({ status: 302 });
+    await expect(signin.signup({ request, cookies: jar, url: new URL(request.url) } as never)).rejects.toMatchObject({
+      status: 302,
+    });
 
     const { loggedInUser } = await GetLayoutServerData(jar as never, new Request("http://localhost/"));
     expect(loggedInUser).toMatchObject({ email: ADMIN });
@@ -497,7 +505,7 @@ describe("ending sessions", () => {
       method: "POST",
       body: new URLSearchParams(fields),
     });
-    await expect(logout.default({ request, cookies: jar } as never)).rejects.toMatchObject({
+    await expect(logout.default({ request, cookies: jar, url: new URL(request.url) } as never)).rejects.toMatchObject({
       status: 302,
       location: "/account/signin",
     });
@@ -571,14 +579,17 @@ describe("ending sessions", () => {
 
   it("works for an SSO user", async () => {
     const jar = browser();
-    jar.values.set("kener-user", (await GenerateOidcSession(await addSsoUser())).token);
+    jar.values.set("kener-user", (await GenerateOidcSession(await addSsoUser(), "https:")).token);
     const copied = copy(jar);
 
     await logOut(jar, { everywhere: "1" });
 
     expect(await signedIn(copied)).toBe(false);
     const again = browser();
-    again.values.set("kener-user", (await GenerateOidcSession((await db.getUserByEmail("sso@example.com"))!)).token);
+    again.values.set(
+      "kener-user",
+      (await GenerateOidcSession((await db.getUserByEmail("sso@example.com"))!, "https:")).token,
+    );
     expect(await signedIn(again)).toBe(true);
   });
 
@@ -605,7 +616,9 @@ describe("ending sessions", () => {
         body: "broken",
       });
 
-      await expect(logout.default({ request, cookies: jar } as never)).rejects.toMatchObject({ status: 302 });
+      await expect(logout.default({ request, cookies: jar, url: new URL(request.url) } as never)).rejects.toMatchObject(
+        { status: 302 },
+      );
 
       expect(jar.get("kener-user")).toBeUndefined();
       expect(await signedIn(admin)).toBe(true);
@@ -682,7 +695,7 @@ describe("a password write", () => {
   it("is refused for an SSO account, by the user and by an admin", async () => {
     const user = await addSsoUser();
     const jar = browser();
-    jar.values.set("kener-user", (await GenerateOidcSession(user)).token);
+    jar.values.set("kener-user", (await GenerateOidcSession(user, "https:")).token);
     const error = "This account signs in with SSO and has no password in Kener";
 
     const own = await manage(jar, "updatePassword", { newPassword: NEW_PASSWORD, newPlainPassword: NEW_PASSWORD });

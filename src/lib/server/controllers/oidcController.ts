@@ -317,13 +317,16 @@ async function SyncOidcUserRoles(userId: number, oidcGroups: string[], settings:
 /**
  * Generate a JWT token and cookie configuration for an OIDC user.
  */
-export async function GenerateOidcSession(user: UserRecordPublic): Promise<{
+export async function GenerateOidcSession(
+  user: UserRecordPublic,
+  protocol: string,
+): Promise<{
   token: string;
   cookieConfig: ReturnType<typeof CookieConfig>;
 }> {
   const stored = await db.getUserPasswordHashById(user.id);
   const token = await GenerateSessionToken(user, stored?.password_hash ?? "", stored?.session_version ?? 0);
-  const cookieConfig = CookieConfig();
+  const cookieConfig = CookieConfig(protocol);
   return { token, cookieConfig };
 }
 

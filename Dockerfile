@@ -111,9 +111,10 @@ RUN apk add --no-cache \
     tzdata \
     iputils \
     curl \
-    libcap && \
-    # Grant ping the NET_RAW capability so non-root users can send ICMP packets
-    setcap cap_net_raw+ep /bin/ping || true
+    libcap
+# Grant ping the NET_RAW capability so non-root users can send ICMP packets.
+# Own RUN, so that `|| true` cannot hide a failed `apk add`.
+RUN setcap cap_net_raw+ep /bin/ping || true
 
 # ---------- Debian runtime ----------
 FROM node:${NODE_VERSION}-slim AS final-debian
@@ -123,11 +124,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     iputils-ping \
     curl \
     libcap2-bin && \
-    setcap cap_net_raw+ep /usr/bin/ping || true && \
     rm -rf /var/lib/apt/lists/*
+# Own RUN, so that `|| true` cannot hide a failed `apt-get install`.
+RUN setcap cap_net_raw+ep /usr/bin/ping || true
 
 # ---------- Selected variant ----------
 FROM final-${VARIANT} AS final
+
+# The runtime starts Kener with `node` (CMD, docker-entrypoint.sh) and never with a package
+# manager. The npm and corepack bundled with the Node.js base image would only add their own
+# dependencies, which container scanners report against this image.
+RUN rm -rf /usr/local/lib/node_modules/npm /usr/local/lib/node_modules/corepack \
+    /usr/local/bin/npm /usr/local/bin/npx /usr/local/bin/corepack
 
 ARG PORT=3000
 ARG KENER_BASE_PATH=
