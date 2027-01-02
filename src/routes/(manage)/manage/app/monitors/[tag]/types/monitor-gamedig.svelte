@@ -125,8 +125,8 @@
       />
     </div>
     <p class="text-muted-foreground mt-1 text-xs">
-      Function receives (responseTime, responseRaw) and should return {`{ status, latency }`}. It runs in a sandbox with
-      no Node.js features such as fetch or process.
+      Function receives (responseTime, responseRaw) and should return {`{ status, latency }`}. A changed function runs
+      in a sandbox with no Node.js features such as fetch or process.
     </p>
   </div>
 </div>

@@ -261,33 +261,39 @@ describe("the reads of a check", () => {
     expect(sendEmail).toHaveBeenCalledOnce();
   });
 
-  it("leave the alert and its message to the next check when the site data cannot be read", async () => {
-    await addAlert();
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const fail = () => vi.spyOn(db, "getAllSiteData").mockRejectedValueOnce(new Error("connection lost"));
+  describe("that fail", () => {
+    const lost = new Error("connection lost");
+    // The queue runs a failed job again, without a new result.
+    const again = (status: string) => alertingQueue.push(TAG, minute, status);
 
-    fail();
-    await check("DOWN");
-    expect(await alertStatuses()).toEqual([]);
-    await check("DOWN");
-    expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+    beforeEach(async () => {
+      await addAlert();
+      vi.spyOn(console, "error").mockImplementation(() => {});
+    });
 
-    fail();
-    await check("UP");
-    expect(await alertStatuses()).toEqual(["TRIGGERED"]);
-    await check("UP");
-    expect(await alertStatuses()).toEqual(["RESOLVED"]);
-    expect(sendEmail).toHaveBeenCalledTimes(2);
-  });
+    it("run again and send each message once", async () => {
+      vi.spyOn(db, "getAllSiteData").mockRejectedValueOnce(lost);
+      await expect(check("DOWN")).rejects.toThrow(lost);
+      expect(await alertStatuses()).toEqual([]);
+      await again("DOWN");
+      expect(await alertStatuses()).toEqual(["TRIGGERED"]);
 
-  it("fail the job when the alert cannot be read, so that the queue runs it again", async () => {
-    await addAlert();
-    const original = db.getMonitorAlertConfigs;
-    vi.spyOn(db, "getMonitorAlertConfigs")
-      .mockImplementationOnce(original)
-      .mockRejectedValueOnce(new Error("connection lost"));
+      vi.spyOn(db, "getAllSiteData").mockRejectedValueOnce(lost);
+      await expect(check("UP")).rejects.toThrow(lost);
+      expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+      await again("UP");
+      expect(await alertStatuses()).toEqual(["RESOLVED"]);
+      expect(sendEmail).toHaveBeenCalledTimes(2);
+    });
 
-    await expect(check("DOWN")).rejects.toThrow("connection lost");
+    it("do not run again after the alert changed", async () => {
+      vi.spyOn(db, "getTriggersByIDs").mockRejectedValueOnce(lost);
+
+      await check("DOWN");
+
+      expect(await alertStatuses()).toEqual(["TRIGGERED"]);
+      expect(console.error).toHaveBeenCalledWith("Error processing alerting job:", lost);
+    });
   });
 });
 

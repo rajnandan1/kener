@@ -180,18 +180,16 @@ const addWorker = () => {
 
   worker = q.createWorker(getQueue(), async function evaluate(job: Job): Promise<void> {
     const { monitor_name, monitor_tag, numerator, denominator } = job.data as JobData;
-    // Use the config as it is now. Evaluations with an old and a new threshold would undo each other's change.
-    // Outside the try, so that the queue runs the job again when the database does not answer.
-    const [monitor_alerts_configured] = await GetMonitorAlertConfigs({
-      id: (job.data as JobData).monitor_alerts_configured.id,
-      is_active: GC.YES,
-    });
-    if (!monitor_alerts_configured) return;
-    // Only a message needs the site data. Read it before the alert changes: a failure then leaves the change, and its
-    // message, to the next check.
-    const readSiteVars = async () => siteDataToVariables(await GetAllSiteData());
-
+    // Until the alert changes, a failed job can run again and still send the message.
+    let alertChanged = false;
     try {
+      // Use the config as it is now. Evaluations with an old and a new threshold would undo each other's change.
+      const [monitor_alerts_configured] = await GetMonitorAlertConfigs({
+        id: (job.data as JobData).monitor_alerts_configured.id,
+        is_active: GC.YES,
+      });
+      if (!monitor_alerts_configured) return;
+
       const typeOfConfig = monitor_alerts_configured.alert_for;
       const alertValue = monitor_alerts_configured.alert_value;
       const failureThreshold = monitor_alerts_configured.failure_threshold;
@@ -225,7 +223,8 @@ const addWorker = () => {
       if (isAffected) {
         // Trigger alert if not already active for this monitor
         if (!activeAlert) {
-          const templateSiteVars = await readSiteVars();
+          const templateSiteVars = siteDataToVariables(await GetAllSiteData());
+          alertChanged = true;
           activeAlert = await CreateMonitorAlertV2(monitor_alerts_configured.id, monitor_tag, latestAlert?.id ?? 0);
           // Another evaluation created an alert, the dashboard reopened one, or the monitor is no longer in the config
           if (!activeAlert) return;
@@ -282,8 +281,9 @@ const addWorker = () => {
             return;
           }
 
-          const templateSiteVars = await readSiteVars();
+          const templateSiteVars = siteDataToVariables(await GetAllSiteData());
           //resolve the alert
+          alertChanged = true;
           activeAlert = await ResolveMonitorAlertV2(activeAlert.id);
           // Another evaluation resolved the alert, and that one notifies
           if (!activeAlert) return;
@@ -301,6 +301,7 @@ const addWorker = () => {
       }
     } catch (error) {
       console.error("Error processing alerting job:", error);
+      if (!alertChanged) throw error;
     }
   });
 
