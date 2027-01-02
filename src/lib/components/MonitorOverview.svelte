@@ -112,6 +112,8 @@
   let latestRequest = 0;
   // background refreshes keep the current view so open menus and drawers stay open
   async function fetchData(days: number, background = false) {
+    // a visible load is already fetching fresh data and must keep its own error handling
+    if (background && loading) return;
     const request = ++latestRequest;
     if (!background) {
       loading = true;
