@@ -115,8 +115,7 @@ export function IsTypeSettingsValid(
       const transport = data.transport || "UDP";
       if (transport === "TLS") {
         if (!nameServer || !IsValidDnsResolver(nameServer)) return false;
-        const tlsPort = Number(data.tlsPort ?? 853);
-        if (!IsValidPort(String(tlsPort))) return false;
+        if (!IsValidPort(data.tlsPort ?? 853)) return false;
         const tlsServername = (data.tlsServername || "").trim();
         if (tlsServername && !IsValidHost(tlsServername)) return false;
       } else if (nameServer && !IsValidNameServer(nameServer)) {
@@ -202,7 +201,7 @@ export function IsTypeSettingsValid(
     case "GRPC": {
       const data = typeData as any;
       if (!data.host) return false;
-      if (!data.port || data.port < 1 || data.port > 65535) return false;
+      if (!IsValidPort(data.port)) return false;
       if (!data.timeout || data.timeout < 1) return false;
       return true;
     }

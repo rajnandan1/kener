@@ -14,6 +14,7 @@ import {
   OwnValue,
   ResolveMonitorValueDisplay,
   FormatMonitorValue,
+  IsValidPort,
   FormatServiceUrl,
 } from "./clientTools";
 
@@ -236,6 +237,16 @@ describe("FormatMonitorValue", () => {
   it("puts one space before every unit, and none before an empty one", () => {
     expect(FormatMonitorValue(93, { unit: "%" })).toBe("93 %");
     expect(FormatMonitorValue(93, { unit: "" })).toBe("93");
+  });
+});
+
+describe("IsValidPort", () => {
+  it.each([1, 443, 65535, "443", " 443 "])("accepts %j", (port) => {
+    expect(IsValidPort(port)).toBe(true);
+  });
+
+  it.each([0, 65536, 443.5, NaN, "", "443.5", "0x1bb", "4.43e2", "-443", "443a"])("refuses %j", (port) => {
+    expect(IsValidPort(port)).toBe(false);
   });
 });
 
